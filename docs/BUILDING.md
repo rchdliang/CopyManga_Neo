@@ -134,7 +134,7 @@ ARM64 改用 `windows-arm64`。输出位于 `desktopApp/build/compose/jars`，�
 
 打包前置任务会检查重复类、服务描述符、签名块和多版本 JAR 语义；不要绕过检查来强行合并依赖。诊断文件位于 `desktopApp/build/reports/portable-jar`。
 
-桌面默认关闭开发专用行为。需要调试界面时，把 `-Dcopymanga.debug=true` 传给应用进程，而不是仅传给 Gradle。Native Image EXE 和 JVM 都接受 `-Dcopymanga.dataDir=...`；不要让多个运行时同时写入同一目录。图片转换与普通剪贴板仍使用兼容的 AWT/ImageIO 适配层；Tao 窗口、敏感剪贴板、文件对话框、托盘、通知和任务栏使用原生接口。Native Image 所需的项目 JNA 代理登记位于 `desktopApp/src/main/resources/META-INF/native-image`。
+桌面默认关闭开发专用行为。需要调试界面时，把 `-Dcopymanga.debug=true` 传给应用进程。Native Image EXE 和 JVM 都接受 `-Dcopymanga.dataDir=...`，请勿让多个运行时同时写入同一目录。Windows 的 Tao 宿主通过 Win32 分享链接、分享图片和读写登录凭据，图片解码使用 ImageIO。原生窗口和系统通知设置在 AWT 无图形桌面时也可用。Native Image 所需的 JNA 代理登记位于 `desktopApp/src/main/resources/META-INF/native-image`。
 
 ### macOS
 

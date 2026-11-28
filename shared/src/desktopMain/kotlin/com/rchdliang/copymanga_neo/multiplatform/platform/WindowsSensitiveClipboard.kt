@@ -1,8 +1,15 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.domain.platform.ClipboardAccessException
+import com.rchdliang.copymanga_neo.domain.platform.ClipboardFailure
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+
 /** All handles are opaque; tests inject this boundary without loading JNA or opening a clipboard. */
 internal interface WindowsClipboardApi {
     val owner: Long
+    val lastError: Int
     fun registerFormat(name: String): Int
     /** Allocate, lock, fill, and unlock GMEM_MOVEABLE memory; clean up internally if this fails. */
     fun allocate(bytes: ByteArray): Long
@@ -14,9 +21,24 @@ internal interface WindowsClipboardApi {
     fun wipeAndFree(handle: Long)
 }
 
+/** Retry only before taking ownership; once open, the native transaction stays on the same thread. */
+internal suspend fun WindowsClipboardApi.openWithRetry() {
+    repeat(6) { attempt ->
+        currentCoroutineContext().ensureActive()
+        if (open()) return
+        val code = lastError
+        if (code == 1400) throw ClipboardAccessException(ClipboardFailure.WINDOW_UNAVAILABLE, code)
+        if (attempt == 5) {
+            val reason = if (code == 5 || code == 0) ClipboardFailure.BUSY else ClipboardFailure.OPEN
+            throw ClipboardAccessException(reason, code)
+        }
+        delay(40)
+    }
+}
+
 internal class WindowsSensitiveClipboard(private val api: WindowsClipboardApi) {
-    fun copy(text: String) {
-        require(api.owner != 0L) { "无法取得应用窗口，未复制敏感内容" }
+    suspend fun copy(text: String) {
+        if (api.owner == 0L) throw ClipboardAccessException(ClipboardFailure.WINDOW_UNAVAILABLE)
         val plaintext = unicodeText(text)
         val owned = linkedSetOf<Long>()
         var opened = false
@@ -24,35 +46,38 @@ internal class WindowsSensitiveClipboard(private val api: WindowsClipboardApi) {
         var failure: Throwable? = null
         try {
             val formats = SUPPRESSION_FORMATS.map { name ->
-                api.registerFormat(name).also { check(it != 0) { "无法设置 Windows 剪贴板保护标记，未复制敏感内容" } }
+                api.registerFormat(name).also { if (it == 0) throw ClipboardAccessException(ClipboardFailure.PROTECTION, api.lastError) }
             }
             val payloads = listOf(byteArrayOf(1), ByteArray(4), ByteArray(4), plaintext)
             val handles = payloads.map { bytes ->
                 api.allocate(bytes).also {
-                    check(it != 0L) { "无法分配剪贴板内存，未复制敏感内容" }
+                    if (it == 0L) throw ClipboardAccessException(ClipboardFailure.MEMORY, api.lastError)
                     check(owned.add(it)) { "剪贴板返回了重复内存句柄" }
                 }
             }
-            check(api.open()) { "剪贴板正在被其他应用使用，请稍后重试" }
+            api.openWithRetry()
             opened = true
-            check(api.empty()) { "无法取得剪贴板所有权，未复制敏感内容" }
+            if (!api.empty()) throw ClipboardAccessException(ClipboardFailure.EMPTY, api.lastError)
             emptied = true
             // No plaintext is submitted until every exclusion marker has been accepted.
             (formats + CF_UNICODETEXT).zip(handles).forEach { (format, handle) ->
-                check(api.publish(format, handle)) { "Windows 剪贴板写入失败；未使用普通剪贴板回退" }
+                if (!api.publish(format, handle)) {
+                    val reason = if (format == CF_UNICODETEXT) ClipboardFailure.WRITE else ClipboardFailure.PROTECTION
+                    throw ClipboardAccessException(reason, api.lastError)
+                }
                 owned.remove(handle)
             }
         } catch (error: Throwable) {
             failure = error
             if (opened && emptied) {
                 // Still holding the clipboard lock: discard our partial metadata, never a later owner's data.
-                try { check(api.empty()) { "未能清除部分剪贴板标记" } }
+                try { if (!api.empty()) throw ClipboardAccessException(ClipboardFailure.EMPTY, api.lastError) }
                 catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
             }
         } finally {
             plaintext.fill(0)
             if (opened) {
-                try { check(api.close()) { "无法确认剪贴板已关闭；复制结果可能已写入" } }
+                try { if (!api.close()) throw ClipboardAccessException(ClipboardFailure.CLOSE, api.lastError) }
                 catch (close: Throwable) { failure?.addSuppressed(close) ?: run { failure = close } }
             }
             owned.forEach { handle ->

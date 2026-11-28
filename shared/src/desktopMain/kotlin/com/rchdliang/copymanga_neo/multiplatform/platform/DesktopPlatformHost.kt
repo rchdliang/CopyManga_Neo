@@ -70,6 +70,8 @@ class DesktopPlatformHost(
 ) : UiPlatform, ReaderPlatform, DesktopReaderKeyboard, NovelReaderPlatform, ComicExportPlatform,
     ProfilePlatform, DownloadNotificationPlatform {
     private val macOS = System.getProperty("os.name").startsWith("Mac", true)
+    private val windowsClipboardOwner = nativeWindowHandle?.takeIf { System.getProperty("os.name").startsWith("Windows", true) }
+    private val headlessDesktop get() = nativeWindowHandle == null && GraphicsEnvironment.isHeadless()
     override val appReleaseTarget = desktopAppReleaseTarget(System.getProperty("os.name"), System.getProperty("os.arch"))
     override val imageQuality = if (System.getProperty("os.name").startsWith("Windows", true))
         com.rchdliang.copymanga_neo.multiplatform.ui.reader.windowsReaderImageQuality else null
@@ -82,7 +84,7 @@ class DesktopPlatformHost(
 
     override val notificationSettingsUnavailableReason: String?
         get() = desktopNotificationSettingsUnavailableReason(
-            System.getProperty("os.name"), GraphicsEnvironment.isHeadless())
+            System.getProperty("os.name"), headlessDesktop)
     override fun batteryStatuses() = desktopReaderBatteryStatuses()
     private val pendingToasts = Channel<String>(Channel.BUFFERED)
     override val toastMessages = pendingToasts.receiveAsFlow()
@@ -166,21 +168,21 @@ class DesktopPlatformHost(
     }
 
     override suspend fun shareText(title: String, text: String): Result<Unit> = result {
-        if (macOS) {
-            withContext(nativeUiDispatcher) { MacClipboard.put(text.toByteArray(Charsets.UTF_8), "public.utf8-plain-text") }
-            pendingToasts.trySend("链接已复制到剪贴板")
-            return@result
+        when {
+            macOS -> withContext(nativeUiDispatcher) { MacClipboard.put(text.toByteArray(Charsets.UTF_8), "public.utf8-plain-text") }
+            windowsClipboardOwner != null -> withContext(nativeUiDispatcher) { copyWindowsText(windowsClipboardOwner(), text) }
+            else -> withContext(Dispatchers.Swing) {
+                requireGui()
+                currentCoroutineContext().ensureActive()
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+            }
         }
-        withContext(Dispatchers.Swing) {
-            requireGui()
-            currentCoroutineContext().ensureActive()
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
-            pendingToasts.trySend("链接已复制到剪贴板")
-        }
+        pendingToasts.trySend("链接已复制到剪贴板")
     }
 
     override suspend fun readClipboardText(): Result<String?> = result {
         if (macOS) return@result withContext(nativeUiDispatcher) { MacClipboard.text() }
+        if (windowsClipboardOwner != null) return@result withContext(nativeUiDispatcher) { readWindowsText(windowsClipboardOwner()) }
         withContext(Dispatchers.Swing) {
             requireGui()
             val clipboard = Toolkit.getDefaultToolkit().systemClipboard
@@ -196,12 +198,13 @@ class DesktopPlatformHost(
             return@result
         }
         withContext(if (nativeWindowHandle != null) nativeUiDispatcher else Dispatchers.Swing) {
-            requireGui()
             if (System.getProperty("os.name").startsWith("Windows", true)) {
+                // Tao provides its own HWND even when GraalVM runs AWT in headless mode.
                 if (nativeWindowHandle != null) copyWindowsSensitiveText(nativeWindowHandle.invoke(), text)
                 else copyWindowsSensitiveText(owner, text)
                 warn("已请求 Windows 不记录或同步此剪贴板内容；其他应用仍可能读取，请使用后及时清除")
             } else {
+                requireGui()
                 Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
                 warn("桌面剪贴板无法保证隐藏敏感内容预览或阻止系统剪贴板历史，请使用后及时清除")
             }
@@ -218,7 +221,10 @@ class DesktopPlatformHost(
         }
         var published = false
         try {
-            if (macOS) {
+            if (windowsClipboardOwner != null) {
+                val dib = withContext(Dispatchers.IO) { windowsClipboardDib(picture.image) }
+                withContext(nativeUiDispatcher) { copyWindowsImage(windowsClipboardOwner(), dib) }
+            } else if (macOS) {
                 val png = withContext(Dispatchers.IO) {
                     java.io.ByteArrayOutputStream().use { output ->
                         check(javax.imageio.ImageIO.write(picture.image, "png", output)) { "图片无法转换为 PNG" }
@@ -229,18 +235,16 @@ class DesktopPlatformHost(
                     currentCoroutineContext().ensureActive()
                     MacClipboard.put(png, "public.png")
                 }
-                pendingToasts.trySend(if (picture.firstFrameOnly)
-                    "图片首帧已复制到剪贴板；保存原图可保留动画" else "图片已复制到剪贴板")
-                return@result
+            } else {
+                withContext(Dispatchers.Swing) {
+                    requireGui()
+                    currentCoroutineContext().ensureActive()
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageTransferable(picture.image), null)
+                    published = true // Clipboard owns the raster from here; do not flush it on return.
+                }
             }
-            withContext(Dispatchers.Swing) {
-                requireGui()
-                currentCoroutineContext().ensureActive()
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageTransferable(picture.image), null)
-                published = true // Clipboard owns the raster from here; do not flush it on return.
-                pendingToasts.trySend(if (picture.firstFrameOnly)
-                    "图片首帧已复制到剪贴板；保存原图可保留动画" else "图片已复制到剪贴板")
-            }
+            pendingToasts.trySend(if (picture.firstFrameOnly)
+                "图片首帧已复制到剪贴板；保存原图可保留动画" else "图片已复制到剪贴板")
         } finally { if (!published) picture.image.flush() }
     }
 
@@ -319,7 +323,7 @@ class DesktopPlatformHost(
     }
     override suspend fun openNotificationSettings(): Result<Unit> = result {
         withContext(Dispatchers.IO) {
-            openDesktopNotificationSettings(System.getProperty("os.name"), GraphicsEnvironment.isHeadless())
+            openDesktopNotificationSettings(System.getProperty("os.name"), headlessDesktop)
         }
     }
 

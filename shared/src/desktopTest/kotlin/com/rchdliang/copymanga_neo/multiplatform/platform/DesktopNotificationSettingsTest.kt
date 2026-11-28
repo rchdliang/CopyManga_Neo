@@ -22,6 +22,15 @@ class DesktopNotificationSettingsTest {
         assertEquals(listOf("init", "ms-settings:notifications", "cleanup"), api.calls)
     }
 
+    @Test fun nativeWindowsHostOffersSettingsWithoutConsultingAnAwtWindow() {
+        if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
+        val host = DesktopPlatformHost(
+            nativeWindowHandle = { error("Checking availability must not access the window handle") },
+            nativeUiDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        assertNull(host.notificationSettingsUnavailableReason)
+    }
+
     @Test fun unsupportedDesktopAndHeadlessNeverLoadNativeLibraries() {
         for ((os, headless) in listOf("Linux" to false, "Mac OS X" to false, "Windows 11" to true)) {
             assertNotNull(desktopNotificationSettingsUnavailableReason(os, headless))
