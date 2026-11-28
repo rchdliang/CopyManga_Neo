@@ -328,7 +328,7 @@ jobs:
   ios:
     if: ${{ inputs.ios }}
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       # Also reaches the Gradle call made inside the Xcode shell build phase.
       ORG_GRADLE_PROJECT_enableAndroid: 'false'
