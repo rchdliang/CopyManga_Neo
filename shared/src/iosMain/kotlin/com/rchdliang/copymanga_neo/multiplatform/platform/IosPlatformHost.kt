@@ -18,6 +18,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfilePlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderImageSaveTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ScreenOrientationSetting
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
@@ -143,6 +144,8 @@ class IosPlatformHost(
         try { onMain { pick(UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(source)), asCopy = false)) }.getOrThrow() }
         finally { NSFileManager.defaultManager.removeItemAtPath(directory, null) }
     }
+    override val imageSaveTarget get() = ReaderImageSaveTarget.PHOTOS
+
     override suspend fun chooseImageDestination(image: ReaderExportImage) = createDocument(image.displayName, image.mimeType)
         .mapCatching { selected -> selected?.also(IosExportDestinations::reserve) }
     override suspend fun pickDestination(location: ComicExportLocation) = if (location.directory)

@@ -23,6 +23,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -81,6 +84,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.multiplatform.resources.Res
 import com.rchdliang.copymanga_neo.multiplatform.resources.preview_avatar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
@@ -186,6 +191,7 @@ private fun ProfileScreenContent(
                         onLoginClick = viewModel::showLoginDialog,
                         savedPasswordProvider = viewModel::getSavedPasswordSync,
                         onLogin = viewModel::login,
+                        onLoginRequestModeChange = viewModel::switchLoginRequestMode,
                         onRegisterClick = viewModel::showRegisterDialog,
                         onRegister = viewModel::register,
                         onDismissRegister = viewModel::hideRegisterDialog,
@@ -254,10 +260,7 @@ private fun ProfileScreenContent(
                 onOpenLogs = { open(ProfilePage.DIAGNOSTIC_LOGS) },
                 onNavigateBack = back
             )
-            ProfilePage.DIAGNOSTIC_LOGS -> ProfileSettingsScaffold("诊断日志", back) {
-                ErrorLogCard(services.errorLogs)
-                NetworkLogCard(services.logs)
-            }
+            ProfilePage.DIAGNOSTIC_LOGS -> DiagnosticLogsPage(services.errorLogs, services.logs, back)
 
             ProfilePage.NETWORK, ProfilePage.NETWORK_ADVANCED -> NetworkSettingsScreen(
                 viewModel = services.network,
@@ -302,7 +305,8 @@ internal fun ProfileMainPage(
     onRetryProfile: () -> Unit = {},
     onSaveProfile: (String, ByteArray?, Int?) -> Unit = { _, _, _ -> },
     onDismissProfile: () -> Unit = {},
-    avatarViewModel: ProfileAvatarViewModel? = null
+    avatarViewModel: ProfileAvatarViewModel? = null,
+    onLoginRequestModeChange: (RequestMode) -> Unit = {}
 ) {
     val pageScroll = rememberLazyListState()
 
@@ -366,6 +370,9 @@ internal fun ProfileMainPage(
     if (uiState.showLoginDialog) {
         LoginDialog(
             isLoading = uiState.isLoginLoading,
+            requestMode = uiState.requestMode,
+            onRequestModeChange = if (uiState.canChooseRequestMode) onLoginRequestModeChange else null,
+            isSwitchingMode = uiState.isSwitchingLoginMode,
             error = uiState.loginError,
             savedUsername = uiState.registeredUsername ?: uiState.savedUsername,
             savedPasswordProvider = if (uiState.registeredUsername == null) savedPasswordProvider else ({ null }),
@@ -643,8 +650,12 @@ internal fun LoginDialog(
     onDismiss: () -> Unit,
     onRegister: () -> Unit = {},
     onClearError: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    requestMode: RequestMode = RequestMode.WEB,
+    onRequestModeChange: ((RequestMode) -> Unit)? = null,
+    isSwitchingMode: Boolean = false
 ) {
+    val busy = isLoading || isSwitchingMode
     val usernameState = rememberTextFieldState()
     val passwordState = remember { TextFieldState() }
     var showPassword by remember { mutableStateOf(false) }
@@ -685,14 +696,14 @@ internal fun LoginDialog(
         val username = usernameState.text.toString().trim()
         val password = passwordState.text.toString()
         submitted = true
-        if (!isLoading && username.isNotBlank() && password.isNotBlank()) {
+        if (!busy && username.isNotBlank() && password.isNotBlank()) {
             onLogin(username, password, rememberPasswordChecked, auto)
         }
     }
 
     if (LocalRouteActive.current) AlertDialog(
         modifier = modifier,
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = { if (!busy) onDismiss() },
         text = {
             CompositionLocalProvider(LocalBringIntoViewSpec provides relocationSpec) {
                 Column(
@@ -714,11 +725,7 @@ internal fun LoginDialog(
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineSmall
                         )
-                        Text(
-                            "登录当前模式。登录另一模式后，原会话会失效。",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        LoginRequestModeGroup(requestMode, onRequestModeChange, enabled = !busy)
                         OutlinedTextField(
                             state = usernameState,
                             label = {
@@ -816,30 +823,65 @@ internal fun LoginDialog(
             }
         },
         confirmButton = {
-            Button(onClick = ::submit, enabled = !isLoading) {
+            Button(onClick = ::submit, enabled = !busy) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (isLoading) LoadingIndicator(Modifier.size(24.dp))
+                    if (busy) LoadingIndicator(Modifier.size(24.dp))
                     Text(
-                        if (isLoading) "正在登录" else "登录",
-                        color = if (isLoading) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                        when {
+                            isSwitchingMode -> "正在切换模式"
+                            isLoading -> "正在登录"
+                            else -> "登录"
+                        }
                     )
                 }
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onRegister, enabled = !isLoading) {
+                TextButton(onClick = onRegister, enabled = !busy) {
                     Text("注册账号", color = MaterialTheme.colorScheme.primary)
                 }
-                TextButton(onClick = onDismiss, enabled = !isLoading) {
+                TextButton(onClick = onDismiss, enabled = !busy) {
                     Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LoginRequestModeGroup(current: RequestMode, onChange: ((RequestMode) -> Unit)?, enabled: Boolean) {
+    if (onChange == null) {
+        Text("当前请求模式 · ${current.profileLabel}", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("请求模式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+        ) {
+            listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB).forEach { mode ->
+                ToggleButton(
+                    checked = current == mode,
+                    onCheckedChange = { if (it) onChange(mode) },
+                    enabled = enabled,
+                    shapes = if (mode == RequestMode.OFFICIAL_APP) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
+                ) { Text(mode.profileLabel, style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+        Text(
+            "此选择与网络设置同步。登录另一模式后，原会话可能失效。",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 /**
@@ -951,9 +993,11 @@ private fun ProfileNotLoggedInPreview() {
 @Preview(showBackground = true, name = "我的 - 登录对话框")
 @Composable
 private fun LoginDialogPreview() {
+    var mode by remember { mutableStateOf(RequestMode.OFFICIAL_APP) }
     CopyManga_NeoTheme {
         ProfileMainPage(
             uiState = ProfileUiState(
+                requestMode = mode,
                 isLoggedIn = false,
                 showLoginDialog = true,
                 savedUsername = "preview_user",
@@ -964,6 +1008,7 @@ private fun LoginDialogPreview() {
             onLogout = {},
             onLoginClick = {},
             savedPasswordProvider = { "preview_password" },
+            onLoginRequestModeChange = { mode = it },
             onLogin = { _, _, _, _ -> },
             onDismissLogin = {},
             onExportCredential = {},

@@ -15,6 +15,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfilePlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderImageSaveTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ScreenOrientationSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -210,6 +211,8 @@ class DesktopPlatformHost(
             }
         }
     }
+
+    override val imageSaveTarget get() = ReaderImageSaveTarget.PICTURES
 
     override suspend fun chooseImageDestination(image: ReaderExportImage): Result<String?> =
         createDocument(image.displayName, image.mimeType)

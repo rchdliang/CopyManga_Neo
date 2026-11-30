@@ -72,15 +72,15 @@ fun DownloadingCard(
     }
 
     val stateText = when (progressInfo.status) {
-        DownloadTaskStatus.IDLE -> "空闲"
-        DownloadTaskStatus.WAITING -> "等待中"
+        DownloadTaskStatus.IDLE -> "尚未开始"
+        DownloadTaskStatus.WAITING -> "等待下载"
         DownloadTaskStatus.WAITING_FOR_WIFI -> "等待 Wi-Fi"
-        DownloadTaskStatus.REQUESTING_PAGE -> "下载中"
+        DownloadTaskStatus.REQUESTING_PAGE -> "准备下载"
         DownloadTaskStatus.DOWNLOADING -> "下载中"
         DownloadTaskStatus.PAUSED -> "已暂停"
         DownloadTaskStatus.PAUSED_BY_RISK -> "风控暂停"
         DownloadTaskStatus.COMPLETED -> "已完成"
-        DownloadTaskStatus.ERROR -> "出错"
+        DownloadTaskStatus.ERROR -> "下载失败"
     }
 
     val chapterText = when (progressInfo.status) {

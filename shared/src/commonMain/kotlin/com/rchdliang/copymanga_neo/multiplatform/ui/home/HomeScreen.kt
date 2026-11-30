@@ -819,7 +819,7 @@ private fun ComicGrid(
                 name = comic.name,
                 cover = comic.cover,
                 subtitle = comic.author?.firstOrNull()?.name,
-                statusText = if (ranked) "第 ${rankPositions[comic.pathWord] ?: (index + 1)} 位" else null,
+                rank = if (ranked) rankPositions[comic.pathWord] ?: (index + 1) else null,
                 sharedTransitionKey = "$transitionGroupKey:${comic.pathWord}",
                 comicPathWord = comic.pathWord,
                 enableExpansion = true,

@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -23,6 +24,30 @@ class LoginDialogScrollTest {
     @Test fun typingPasswordInVeryShortDialog() = checkViewport(300f)
     @Test fun typingPasswordInTinyDialog() = checkViewport(250f)
 
+    @Test fun switchingRequestModeKeepsCredentialsAndBlocksSubmissionUntilSaved() =
+        runSkikoComposeUiTest(size = Size(412f, 760f)) {
+            var mode by mutableStateOf(RequestMode.OFFICIAL_APP)
+            var pending by mutableStateOf<RequestMode?>(null)
+            val attempts = mutableListOf<Triple<RequestMode, String, String>>()
+            setContent {
+                MaterialTheme {
+                    LoginDialog(false, null, null, { null }, false, false,
+                        { user, password, _, _ -> attempts += Triple(mode, user, password) }, {},
+                        requestMode = mode, onRequestModeChange = { pending = it }, isSwitchingMode = pending != null)
+                }
+            }
+            onNodeWithText("App 模式").assertIsOn()
+            onNode(hasSetTextAction() and hasText("账号")).performTextInput("sample")
+            onNode(hasSetTextAction() and hasText("密码")).performTextInput("sample-password")
+            onNodeWithText("网页模式").performScrollTo().performClick()
+            onNodeWithText("正在切换模式").assertIsNotEnabled()
+            onNodeWithText("App 模式").assertIsNotEnabled()
+            runOnIdle { mode = requireNotNull(pending); pending = null }
+            onNodeWithText("网页模式").assertIsOn()
+            onNodeWithText("登录").performClick()
+            runOnIdle { assertEquals(listOf(Triple(RequestMode.WEB, "sample", "sample-password")), attempts) }
+        }
+
     @Test fun retryUsesEditedPassword() = runSkikoComposeUiTest {
         val attempts = mutableListOf<Pair<String, String>>()
         setContent {
@@ -31,6 +56,8 @@ class LoginDialogScrollTest {
                     { user, password, _, _ -> attempts += user to password }, {})
             }
         }
+        onNodeWithText("当前请求模式 · 网页模式").assertExists()
+        onNodeWithText("App 模式").assertDoesNotExist()
         onNode(hasSetTextAction() and hasText("账号")).performTextInput("dummy-account")
         val password = onNode(hasSetTextAction() and hasText("密码"))
         password.performTextInput("wrong-password")
@@ -152,9 +179,11 @@ class LoginDialogScrollTest {
     }
 
     private fun checkViewport(height: Float) = runSkikoComposeUiTest(size = Size(480f, height)) {
+        var mode by mutableStateOf(RequestMode.OFFICIAL_APP)
         setContent {
             MaterialTheme {
-                LoginDialog(false, null, null, { null }, false, false, { _, _, _, _ -> }, {})
+                LoginDialog(false, null, null, { null }, false, false, { _, _, _, _ -> }, {},
+                    requestMode = mode, onRequestModeChange = { mode = it })
             }
         }
         val account = onNode(hasSetTextAction() and hasText("账号"))

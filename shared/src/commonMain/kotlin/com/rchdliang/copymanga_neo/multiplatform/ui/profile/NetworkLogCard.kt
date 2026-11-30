@@ -4,15 +4,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,9 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,40 +111,10 @@ internal fun NetworkLogCard(viewModel: NetworkLogViewModel) {
     ActiveRouteLaunchedEffect(message) {
         message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "本地网络日志",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "记录网络请求",
-                    Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Switch(state.enabled, viewModel::setEnabled, enabled = !busy)
-            }
-            Text(
-                "开启记录，复现问题后导出。登录凭据已隐藏。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                "已保存：${fixedDecimal(state.bytes / (1024.0 * 1024.0), 2)} MB",
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = viewModel::chooseExport, enabled = !busy && state.bytes > 0) {
-                    Text("导出日志", color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = { confirmClear = true }, enabled = !busy && state.bytes > 0) {
-                    Text("清空日志", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
+    DiagnosticLogCard("网络请求日志", "网络日志", state.bytes, busy, state.error,
+        onExport = viewModel::chooseExport, onClear = { confirmClear = true }) {
+        Switch(state.enabled, viewModel::setEnabled, enabled = !busy,
+            modifier = Modifier.semantics { contentDescription = "记录网络请求" })
     }
     if (confirmClear) if (LocalRouteActive.current) AlertDialog(
         onDismissRequest = { confirmClear = false },

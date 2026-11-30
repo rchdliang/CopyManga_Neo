@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -49,7 +48,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +74,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -368,7 +369,7 @@ private fun NovelReaderBody(
     val textMenu = remember { NovelReaderTextMenuState() }
     var controlsVisible by rememberSaveable { mutableStateOf(initiallyShowControls) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    var seek by remember { mutableStateOf(false) }
+    var seek by rememberSaveable { mutableStateOf(false) }
     var galleryKey by rememberSaveable {
         mutableStateOf(initialPosition?.section?.takeIf { key ->
             document.images.any { it.key == key } && document.imageItem(key) == null
@@ -389,14 +390,12 @@ private fun NovelReaderBody(
             character = document.source.clampCharacter(location.line, location.character)
         )
     }
-    fun jump(line: Int, section: String = "") {
-        val target = document.source.clampLine(line)
-        val imageAtLine =
-            document.entries.firstOrNull { it is NovelReaderEntry.Image && it.line == target } as? NovelReaderEntry.Image
-        location = NovelReaderLocation(target, section = imageAtLine?.section?.key ?: section)
+    fun navigate(target: NovelReaderLocation) {
+        location = target
         navigation++
         controlsVisible = false
     }
+    fun jump(line: Int, section: String = "") = navigate(document.locationAtLineStart(line, section))
 
     val chapters = volume.sections.filter { it.type == 1 && it.start < document.source.lines.size }
     val chapter = chapters.indexOfLast { location.line >= it.start }.coerceAtLeast(0)
@@ -715,27 +714,25 @@ private fun NovelReaderBody(
         }
     }
     if (seek) {
-        var value by remember { mutableStateOf((fraction * 100).roundToInt().toString()) }
-        val progress = value.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..100f }
+        val initialProgress = rememberSaveable { fraction }
+        var targetProgress by rememberSaveable { mutableFloatStateOf(initialProgress) }
         if (LocalRouteActive.current) AlertDialog(
             onDismissRequest = { seek = false },
             title = { Text("跳转阅读进度", color = MaterialTheme.colorScheme.onSurface) },
             text = {
-                OutlinedTextField(
-                    value = value, onValueChange = { value = it }, singleLine = true,
-                    label = {
-                        Text(
-                            "百分比（0–100）",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
+                Column {
+                    Text("本卷进度 ${(targetProgress * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+                    Slider(
+                        value = targetProgress,
+                        onValueChange = { targetProgress = it },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "本卷阅读进度" }
+                    )
+                }
             },
             confirmButton = {
-                TextButton(enabled = progress != null, onClick = {
-                    progress?.let { jump((it / 100 * document.source.lines.lastIndex).roundToInt()) }; seek =
-                    false
+                TextButton(onClick = {
+                    if (targetProgress != initialProgress) navigate(document.locationAtProgress(targetProgress))
+                    seek = false
                 }) { Text("跳转", color = MaterialTheme.colorScheme.primary) }
             },
             dismissButton = {
@@ -748,6 +745,26 @@ private fun NovelReaderBody(
             }
         )
     }
+}
+
+private fun NovelReaderDocument.locationAtLineStart(line: Int, section: String = ""): NovelReaderLocation {
+    val target = source.clampLine(line)
+    val illustration = entries.firstOrNull { it is NovelReaderEntry.Image && it.line == target } as? NovelReaderEntry.Image
+    return NovelReaderLocation(target, section = illustration?.section?.key ?: section)
+}
+
+/** 与工具栏的卷内进度使用相同行、行内字符坐标，单行长文本也能定位。 */
+internal fun NovelReaderDocument.locationAtProgress(progress: Float): NovelReaderLocation {
+    val position = progress.coerceIn(0f, 1f).toDouble() * source.lines.size
+    val line = source.clampLine(position.toInt())
+    if (position >= source.lines.size) {
+        return when (val end = entries.last()) {
+            is NovelReaderEntry.Image -> NovelReaderLocation(line, fraction = 1.0, section = end.section.key)
+            is NovelReaderEntry.Text -> NovelReaderLocation(line, end.text.length)
+        }
+    }
+    val character = source.clampCharacter(line, ((position - line) * source.lines[line].length).toInt())
+    return if (character == 0) locationAtLineStart(line) else NovelReaderLocation(line, character)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

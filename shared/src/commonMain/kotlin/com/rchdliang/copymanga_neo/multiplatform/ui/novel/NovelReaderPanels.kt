@@ -77,7 +77,7 @@ internal fun ColumnScope.NovelReaderSettings(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // A restored selection may still point at the removed Offline tab.
     val selectedTab = tab.coerceIn(0, 1)
-    PrimaryTabRow(selectedTabIndex = selectedTab) {
+    PrimaryTabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
         listOf("排版", "阅读").forEachIndexed { index, title ->
             Tab(
                 selected = selectedTab == index, onClick = { tab = index },

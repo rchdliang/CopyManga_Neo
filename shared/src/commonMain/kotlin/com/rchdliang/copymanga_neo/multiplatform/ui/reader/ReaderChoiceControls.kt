@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 
 internal enum class ReaderChoicePresentation { SEGMENTED, MENU }
 
@@ -65,15 +66,33 @@ private fun <T> ReaderChoiceMenu(icon: ImageVector, label: String, selected: T, 
             Text(title(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Icon(Icons.Outlined.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.onPreviewKeyEvent {
-            // Consume Escape in this popup before a containing reader dialog can handle it.
-            if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { expanded = false; true } else false
-        }) {
-            choices.forEach { option ->
-                DropdownMenuItem(text = { Text(title(option)) }, onClick = { onSelect(option); expanded = false },
-                    trailingIcon = { if (option == selected) Icon(Icons.Outlined.Check, null) },
-                    modifier = Modifier.testTag("reader-option-$label-${title(option)}"))
-            }
+        ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
+    }
+}
+
+@Composable
+internal fun <T> ReaderGroupedChoice(
+    icon: ImageVector, label: String, selected: T, choices: List<T>, title: (T) -> String,
+    first: Boolean = true, last: Boolean = true, supporting: String = title(selected), onSelect: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        GroupedListRow(icon, label, supporting, first, last, modifier = Modifier.testTag("reader-menu-$label"),
+            onClick = { expanded = true })
+        ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
+    }
+}
+
+@Composable
+private fun <T> ReaderOptionsMenu(label: String, selected: T, choices: List<T>, title: (T) -> String,
+    expanded: Boolean, dismiss: () -> Unit, onSelect: (T) -> Unit) {
+    DropdownMenu(expanded, onDismissRequest = dismiss, modifier = Modifier.onPreviewKeyEvent {
+        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { dismiss(); true } else false
+    }) {
+        choices.forEach { option ->
+            DropdownMenuItem(text = { Text(title(option)) }, onClick = { onSelect(option); dismiss() },
+                trailingIcon = { if (option == selected) Icon(Icons.Outlined.Check, null) },
+                modifier = Modifier.testTag("reader-option-$label-${title(option)}"))
         }
     }
 }

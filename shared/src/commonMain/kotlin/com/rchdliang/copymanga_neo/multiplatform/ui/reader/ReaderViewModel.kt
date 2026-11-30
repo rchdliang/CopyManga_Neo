@@ -576,7 +576,7 @@ class ReaderViewModel constructor(
                     mutableCatalog.value = ReaderCatalogUiState(
                         chapters = local,
                         downloadedOnly = true,
-                        error = "访问受到限制，显示已下载章节"
+                        error = "在线目录访问受限，点击重试"
                     )
                     return@launch
                 }

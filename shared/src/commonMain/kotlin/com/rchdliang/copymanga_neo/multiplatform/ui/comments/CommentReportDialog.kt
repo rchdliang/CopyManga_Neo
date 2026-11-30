@@ -2,7 +2,17 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.groupedListShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,35 +51,39 @@ internal fun CommentReportDialog(
     val reasonTooLong = reasonLength > CommentText.MAX_LENGTH
     val canSubmit = state.reportConfig?.types?.any { it.type == selected } == true &&
             !reasonTooLong && !state.reportLoading && !state.reporting
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = { if (!state.reporting) onDismiss() },
-        title = { Text("举报评论", color = MaterialTheme.colorScheme.onSurface) },
+        title = "举报评论",
         text = {
             Column(Modifier.verticalScrollWithMouse(rememberScrollState())) {
                 Text(
                     state.reportTarget?.content.orEmpty(),
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
+                        .padding(12.dp),
                     maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(12.dp))
                 if (state.reportLoading) CircularProgressIndicator(Modifier.size(24.dp))
                 else {
-                    state.reportConfig?.types.orEmpty().forEach { type ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !state.reporting) { selected = type.type },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selected == type.type, onClick = null,
-                                enabled = !state.reporting
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(type.name, color = MaterialTheme.colorScheme.onSurface)
+                    val types = state.reportConfig?.types.orEmpty()
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                        types.forEachIndexed { index, type ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(groupedListShape(index == 0, index == types.lastIndex))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .selectable(selected == type.type, enabled = !state.reporting, role = Role.RadioButton) { selected = type.type }
+                                    .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selected == type.type, onClick = null, enabled = !state.reporting)
+                                Spacer(Modifier.width(12.dp))
+                                Text(type.name, color = MaterialTheme.colorScheme.onSurface)
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = reason, onValueChange = { reason = it },
                         enabled = !state.reporting, modifier = Modifier.fillMaxWidth(),

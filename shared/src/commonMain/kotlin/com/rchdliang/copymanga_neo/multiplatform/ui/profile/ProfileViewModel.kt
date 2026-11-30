@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.Theme
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.domain.repository.ThemeBlacklistRepository
 import com.rchdliang.copymanga_neo.domain.repository.UserRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -27,7 +28,7 @@ import kotlinx.coroutines.launch
  * 注意：密码不再通过 UiState 暴露，改用 [ProfileViewModel.getSavedPasswordSync] 同步读取
  */
 data class ProfileUiState(
-    val requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode = com.rchdliang.copymanga_neo.domain.model.RequestMode.WEB,
+    val requestMode: RequestMode = RequestMode.WEB,
     val isLoggedIn: Boolean = false,
     val username: String? = null,
     val isLoginLoading: Boolean = false,
@@ -57,7 +58,8 @@ data class ProfileUiState(
     val isBlacklistLoading: Boolean = true,
     val isBlacklistSaving: Boolean = false,
     val blacklistError: String? = null,
-    val canChooseRequestMode: Boolean = true
+    val canChooseRequestMode: Boolean = true,
+    val isSwitchingLoginMode: Boolean = false
 )
 
 /** 账号页一次性事件。敏感凭据只通过事件传递，不进入可恢复的 UiState。 */
@@ -393,14 +395,32 @@ class ProfileViewModel constructor(
         _uiState.update { it.copy(loginError = null) }
     }
 
+    fun switchLoginRequestMode(mode: RequestMode) {
+        val form = _uiState.value
+        if (!form.showLoginDialog || form.isLoginLoading || form.isRegisterLoading || form.isSwitchingLoginMode ||
+            mode !in networkSettings.supportedRequestModes || mode == networkSettings.settings.value.requestMode) return
+        _uiState.update { it.copy(isSwitchingLoginMode = true, loginError = null) }
+        viewModelScope.launch(exceptionHandler) {
+            try {
+                val failure = networkSettings.setRequestMode(mode).exceptionOrNull()
+                _uiState.update { it.copy(
+                    requestMode = networkSettings.settings.value.requestMode,
+                    loginError = failure?.let { error -> userFacingError(error, "切换请求模式失败，请重试") }
+                ) }
+            } finally {
+                _uiState.update { it.copy(isSwitchingLoginMode = false) }
+            }
+        }
+    }
+
     /** 隐藏登录对话框 */
     fun hideLoginDialog() {
-        if (_uiState.value.isLoginLoading) return
+        if (_uiState.value.isLoginLoading || _uiState.value.isSwitchingLoginMode) return
         _uiState.update { it.copy(showLoginDialog = false, loginError = null) }
     }
 
     fun showRegisterDialog() {
-        if (_uiState.value.isRegisterLoading || _uiState.value.isLoginLoading || _uiState.value.isLoggedIn) return
+        if (_uiState.value.isRegisterLoading || _uiState.value.isLoginLoading || _uiState.value.isSwitchingLoginMode || _uiState.value.isLoggedIn) return
         _uiState.update {
             it.copy(
                 showLoginDialog = false, showRegisterDialog = true, registerError = null,
@@ -420,7 +440,7 @@ class ProfileViewModel constructor(
 
     /** 注册和登录分两步；注册已成功后登录失败，不再回到注册提交。 */
     fun register(username: String, password: String, confirmation: String) {
-        if (_uiState.value.isRegisterLoading || _uiState.value.isLoginLoading) return
+        if (_uiState.value.isRegisterLoading || _uiState.value.isLoginLoading || _uiState.value.isSwitchingLoginMode) return
         val account = username.trim()
         val error = com.rchdliang.copymanga_neo.domain.model.RegistrationPolicy
             .validationError(account, password)
@@ -494,16 +514,21 @@ class ProfileViewModel constructor(
         rememberPassword: Boolean,
         autoLogin: Boolean
     ) {
-        if (_uiState.value.isLoginLoading || _uiState.value.isRegisterLoading) return
+        val form = _uiState.value
+        if (form.isLoginLoading || form.isRegisterLoading || form.isSwitchingLoginMode) return
         if (username.isBlank() || password.isBlank()) {
             _uiState.update { it.copy(loginError = "账号和密码不能为空") }
             return
         }
 
+        _uiState.update { it.copy(isLoginLoading = true, loginError = null) }
         viewModelScope.launch(exceptionHandler) {
-            _uiState.update { it.copy(isLoginLoading = true, loginError = null) }
             userRepository.isAuthCacheReady().first { it }
             val generation = userRepository.sessionVersionSync()
+            if (networkSettings.settings.value.requestMode != form.requestMode) {
+                _uiState.update { it.copy(isLoginLoading = false, loginError = "请求模式已更改，请确认后重新登录") }
+                return@launch
+            }
             userRepository.loginWithOptions(
                 username, password, rememberPassword, autoLogin, generation
             ).fold(

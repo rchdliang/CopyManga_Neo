@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,7 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -38,34 +41,50 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.ViewWeek
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListHeading
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.ReaderBookmark
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShareAction
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 @Composable
@@ -137,9 +156,10 @@ fun ReaderBottomBar(
     onPrevious: () -> Unit, onNext: () -> Unit, onCatalog: () -> Unit,
     onBookmarks: () -> Unit, onComments: () -> Unit, commentsEnabled: Boolean,
     commentCount: Int?,
-    autoRunning: Boolean, onAuto: () -> Unit, modifier: Modifier = Modifier, visiblePageLabel: String? = null
+    autoRunning: Boolean, onAuto: () -> Unit, modifier: Modifier = Modifier, visiblePageLabel: String? = null,
+    previewRangeLabel: String? = null
 ) {
-    val haptic = LocalHapticFeedback.current
+    val pageLabel = visiblePageLabel ?: (sliderValue.roundToInt() + 1).coerceAtMost(totalPages).toString()
     Surface(
         modifier,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -156,26 +176,15 @@ fun ReaderBottomBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    visiblePageLabel ?: (sliderValue.roundToInt() + 1).coerceAtMost(totalPages).toString(),
+                    pageLabel,
                     modifier = Modifier.widthIn(min = 28.dp),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
                     style = MaterialTheme.typography.labelLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
                 )
-                Slider(
-                    value = sliderValue, enabled = totalPages > 1,
-                    steps = (totalPages - 2).coerceAtLeast(0),
-                    valueRange = 0f..maxOf(totalPages - 1, 1).toFloat(),
-                    modifier = Modifier.weight(1f),
-                    onValueChange = { value ->
-                        val page = value.roundToInt().coerceIn(0, (totalPages - 1).coerceAtLeast(0))
-                        if (page != sliderValue.roundToInt()) haptic.performHapticFeedback(
-                            HapticFeedbackType.SegmentFrequentTick
-                        )
-                        onSliderValueChange(page.toFloat())
-                    }, onValueChangeFinished = onSliderValueChangeFinished
-                )
+                ReaderPageSlider(sliderValue, totalPages, previewRangeLabel ?: pageLabel, Modifier.weight(1f),
+                    onChange = onSliderValueChange, onFinished = onSliderValueChangeFinished)
                 Text(
                     totalPages.toString(),
                     modifier = Modifier.widthIn(min = 28.dp),
@@ -248,11 +257,22 @@ fun ReaderToolsOptions(
     settings: ReaderToolsSettings,
     onChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit
 ) {
-    ReaderSettingSwitch("翻页动画", settings.pageAnimation) { value -> onChange { it.copy(pageAnimation = value) } }
-    ReaderSettingSwitch("跨章阅读", settings.continuousChapters) { value -> onChange { it.copy(continuousChapters = value) } }
-    ReaderSettingSwitch("音量键翻页", settings.volumeKeys) { value -> onChange { it.copy(volumeKeys = value) } }
-    ReaderSettingSwitch("章节评论区", settings.inlineComments) { value -> onChange { it.copy(inlineComments = value) } }
-    ReaderInlineChoice(Icons.Outlined.Timer, "自动阅读间隔", settings.autoIntervalSeconds, listOf(3, 5, 8, 12, 20), { "$it 秒" }, presentation = ReaderChoicePresentation.MENU) { value ->
+    Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+        ReaderSettingSwitch(Icons.Outlined.Animation, "翻页动画", settings.pageAnimation, last = false) { value ->
+            onChange { it.copy(pageAnimation = value) }
+        }
+        ReaderSettingSwitch(Icons.AutoMirrored.Outlined.MenuBook, "跨章阅读", settings.continuousChapters, first = false, last = false) { value ->
+            onChange { it.copy(continuousChapters = value) }
+        }
+        ReaderSettingSwitch(Icons.AutoMirrored.Outlined.VolumeUp, "音量键翻页", settings.volumeKeys, first = false, last = false) { value ->
+            onChange { it.copy(volumeKeys = value) }
+        }
+        ReaderSettingSwitch(Icons.AutoMirrored.Filled.Comment, "章节评论区", settings.inlineComments, first = false) { value ->
+            onChange { it.copy(inlineComments = value) }
+        }
+    }
+    ReaderGroupedChoice(Icons.Outlined.Timer, "自动阅读间隔", settings.autoIntervalSeconds, listOf(3, 5, 8, 12, 20),
+        { "$it 秒" }, supporting = "${settings.autoIntervalSeconds} 秒 · 从阅读工具栏启动") { value ->
         onChange { it.copy(autoIntervalSeconds = value) }
     }
 }
@@ -265,16 +285,15 @@ fun ReaderLoadingOptions(settings: ReaderToolsSettings, onChange: ((ReaderToolsS
 }
 
 @Composable
-internal fun ReaderSettingSwitch(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Switch(checked = checked, onCheckedChange = change, enabled = enabled, modifier = Modifier.testTag("reader-setting-$label"))
-    }
+internal fun ReaderSettingSwitch(icon: ImageVector, label: String, checked: Boolean,
+    first: Boolean = true, last: Boolean = true, change: (Boolean) -> Unit) {
+    GroupedListRow(icon, label, first = first, last = last,
+        modifier = Modifier.testTag("reader-setting-$label").semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
+        },
+        onClick = { change(!checked) },
+        trailing = { Switch(checked = checked, onCheckedChange = null) })
 }
 
 @Composable
@@ -307,17 +326,30 @@ fun ReaderCatalogDialog(
     state: ReaderCatalogUiState, current: String, onSelect: (String) -> Unit,
     onRetry: () -> Unit, onDismiss: () -> Unit
 ) {
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = onDismiss,
-        title = { Text("章节目录", color = MaterialTheme.colorScheme.onSurface) },
+        title = "章节目录",
         text = {
+            val listState = rememberLazyListState()
+            var userScrolled by rememberSaveable { mutableStateOf(false) }
+            // 下载目录可能先于完整目录到达。用户自行浏览后，后续数据只更新列表。
+            LaunchedEffect(state.chapters, current) {
+                if (userScrolled || state.chapters.isEmpty()) return@LaunchedEffect
+                snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == state.chapters.size }
+                if (!listState.isScrollInProgress) {
+                    val index = state.chapters.indexOfFirst { it.uuid == current }
+                    if (index >= 0) listState.scrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+                    val firstIndex = listState.firstVisibleItemIndex
+                    val firstOffset = listState.firstVisibleItemScrollOffset
+                    snapshotFlow {
+                        listState.isScrollInProgress || listState.firstVisibleItemIndex != firstIndex ||
+                            listState.firstVisibleItemScrollOffset != firstOffset
+                    }.first { it }
+                }
+                userScrolled = true
+            }
             Column {
                 if (state.loading) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-                if (state.downloadedOnly && state.chapters.isNotEmpty()) Text(
-                    "已下载章节",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
                 state.error?.let { message ->
                     TextButton(onClick = onRetry) {
                         Text(
@@ -326,14 +358,17 @@ fun ReaderCatalogDialog(
                         )
                     }
                 }
-                MouseDragLazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(state.chapters, key = { it.uuid }) { chapter ->
-                        TextButton(onClick = { onSelect(chapter.uuid) }) {
-                            Text(
-                                metadataText(chapter.name),
-                                color = if (chapter.uuid == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                MouseDragLazyColumn(Modifier.heightIn(max = 440.dp), state = listState,
+                    verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    itemsIndexed(state.chapters, key = { _, chapter -> chapter.uuid }) { index, chapter ->
+                        val isCurrent = chapter.uuid == current
+                        GroupedListRow(
+                            Icons.Outlined.Description, metadataText(chapter.name),
+                            supporting = if (isCurrent) "正在阅读" else null,
+                            first = index == 0, last = index == state.chapters.lastIndex,
+                            onClick = { onSelect(chapter.uuid) },
+                            modifier = Modifier.semantics { selected = isCurrent }
+                        )
                     }
                 }
             }
@@ -354,22 +389,29 @@ fun ReaderBookmarksDialog(
     onSelect: (ReaderBookmark) -> Unit,
     onDismiss: () -> Unit
 ) {
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = onDismiss,
-        title = { Text("本漫画的书签", color = MaterialTheme.colorScheme.onSurface) },
+        title = "本漫画的书签",
         text = {
             if (bookmarks.isEmpty()) EmptyContent(
                 icon = Icons.Outlined.BookmarkBorder,
                 title = "还没有书签",
                 description = "点击顶栏书签图标收藏当前页。"
             )
-            else MouseDragLazyColumn(Modifier.heightIn(max = 440.dp)) {
-                items(bookmarks, key = { "${it.chapterUuid}:${it.page}" }) { mark ->
-                    TextButton(onClick = { onSelect(mark) }) {
-                        Text(
-                            "${metadataText(mark.chapterName)} · 第 ${mark.page + 1} 页",
-                            color = MaterialTheme.colorScheme.primary
-                        )
+            else MouseDragLazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                itemsIndexed(bookmarks) { index, mark ->
+                    val first = !mark.sameChapterAs(bookmarks.getOrNull(index - 1))
+                    val last = !mark.sameChapterAs(bookmarks.getOrNull(index + 1))
+                    val chapterTitle = metadataText(mark.chapterName).ifBlank { "未命名章节" }
+                    val pageLabel = "第 ${mark.page + 1} 页"
+                    Column {
+                        if (first) {
+                            if (index > 0) Spacer(Modifier.height(8.dp))
+                            GroupedListHeading(chapterTitle)
+                        }
+                        GroupedListRow(Icons.Outlined.BookmarkBorder, pageLabel, first = first, last = last,
+                            modifier = Modifier.semantics { onClick(label = "跳转至$chapterTitle · $pageLabel", action = null) },
+                            onClick = { onSelect(mark) })
                     }
                 }
             }
@@ -383,6 +425,9 @@ fun ReaderBookmarksDialog(
             }
         })
 }
+
+private fun ReaderBookmark.sameChapterAs(other: ReaderBookmark?): Boolean =
+    other != null && comicPathWord == other.comicPathWord && chapterUuid == other.chapterUuid && group == other.group
 
 internal fun readerPageRangeLabel(rawPages: List<Int>): String? = if (rawPages.isEmpty()) null else
     "${rawPages.minOrNull()}" + (if (rawPages.size > 1) "–${rawPages.maxOrNull()}" else "")

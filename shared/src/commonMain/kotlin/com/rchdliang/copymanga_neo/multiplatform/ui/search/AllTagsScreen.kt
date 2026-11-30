@@ -61,10 +61,11 @@ fun AllTagsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     BackHandler(onBack = onBack)
     val displayNames = tags.associateWith { metadataText(it.name) }
+    val keyword = query.trim()
     val visible = tags.filter {
-        it.name.contains(query.trim(), ignoreCase = true) ||
-                displayNames.getValue(it).contains(query.trim(), ignoreCase = true) ||
-                it.pathWord.contains(query.trim(), ignoreCase = true)
+        it.name.contains(keyword, ignoreCase = true) ||
+                displayNames.getValue(it).contains(keyword, ignoreCase = true) ||
+                it.pathWord.contains(keyword, ignoreCase = true)
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -138,7 +139,7 @@ fun AllTagsScreen(
                     }
                 )
                 Text(
-                    "共 ${tags.size} 个题材",
+                    if (keyword.isEmpty()) "共 ${tags.size} 个题材" else "匹配 ${visible.size} 个题材 · 共 ${tags.size} 个",
                     modifier = Modifier.padding(horizontal = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
@@ -150,7 +151,7 @@ fun AllTagsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (query.isBlank()) item(key = "all") {
+                    if (keyword.isEmpty()) item(key = "all") {
                         TagChoice(ComicFilterOption("全部", ""), selectedPath == null, bookLabel) {
                             onSelect(
                                 null

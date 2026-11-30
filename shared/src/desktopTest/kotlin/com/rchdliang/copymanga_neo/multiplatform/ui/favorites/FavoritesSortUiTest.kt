@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.geometry.Offset
@@ -56,11 +57,11 @@ class FavoritesSortUiTest {
         var dark by mutableStateOf(false)
         var sort by mutableStateOf(FavoritesSort.ADDED)
         setContent {
-            CompositionLocalProvider(LocalUiPlatform provides platform) {
+            CompositionLocalProvider(LocalUiPlatform provides platform, LocalInspectionMode provides true) {
                 CopyManga_NeoTheme(darkTheme = dark) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         FavoritesContent(
-                            uiState = FavoritesUiState(isLoggedIn = loggedIn, sort = sort),
+                            uiState = FavoritesUiState(isLoggedIn = loggedIn, sort = sort, favorites = favorites),
                             onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
                             onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
                             onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {},
@@ -204,21 +205,33 @@ class FavoritesSortUiTest {
 
     @Test fun emptyShelvesShowOneIndicatorUntilRefreshFinishes() = runSkikoComposeUiTest(size = Size(360f, 640f)) {
         var shelf by mutableStateOf(FavoritesUiState(isLoggedIn = true, isLoading = true))
+        val discoveries = mutableListOf<FavoritesKind>()
         setShelfContent {
             FavoritesContent(
                 uiState = shelf, onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
                 onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
-                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
+                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {},
+                onDiscover = { discoveries += shelf.selectedKind }
             )
         }
         val loading = SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate)
         onAllNodes(loading).assertCountEquals(1)
+        onNodeWithContentDescription("排序方式").assertIsDisplayed()
         onNodeWithText("还没有收藏").assertDoesNotExist()
         runOnIdle { shelf = shelf.copy(selectedKind = FavoritesKind.NOVEL, isLoading = false, novelsLoading = true) }
         onAllNodes(loading).assertCountEquals(1)
         runOnIdle { shelf = shelf.copy(novelsLoading = false) }
         onAllNodes(loading).assertCountEquals(0)
         onNodeWithText("还没有收藏").assertIsDisplayed()
+        onNodeWithContentDescription("排序方式").assertDoesNotExist()
+        onNodeWithText("去发现轻小说").performClick()
+        runOnIdle { shelf = shelf.copy(selectedKind = FavoritesKind.COMIC) }
+        onNodeWithContentDescription("排序方式").assertDoesNotExist()
+        onNodeWithText("去发现漫画").performClick()
+        runOnIdle { assertEquals(listOf(FavoritesKind.NOVEL, FavoritesKind.COMIC), discoveries) }
+        runOnIdle { shelf = shelf.copy(error = "书架加载失败") }
+        onNodeWithContentDescription("排序方式").assertIsDisplayed()
+        onNodeWithText("去发现漫画").assertDoesNotExist()
     }
 
     private fun ComposeUiTest.saveRender(name: String) {

@@ -34,9 +34,11 @@ internal fun ReaderSpread.displayedPosition(
 ): ReaderDisplayedPosition? {
     val groupKey = key(pages)
     if (measuredKey != groupKey || displayReadyKey != groupKey) return null
-    return ReaderDisplayedPosition(pages[anchor(preferredIndex)],
-        readerPageRangeLabel(indices.mapNotNull { index -> pages[index].takeIf { it.source != null }?.page?.plus(1) }))
+    return ReaderDisplayedPosition(pages[anchor(preferredIndex)], rawPageRange(pages))
 }
+
+internal fun ReaderSpread.rawPageRange(pages: List<ReaderPageEntry>): String? =
+    readerPageRangeLabel(indices.mapNotNull { index -> pages[index].takeIf { it.source != null }?.page?.plus(1) })
 
 /** 优先保留稳定页标识；刷新页数减少时停在原章节的最后一张图片。 */
 internal fun resolveReaderPageIndex(

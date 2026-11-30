@@ -50,6 +50,7 @@ internal fun ProfileListItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val outer = MaterialTheme.shapes.extraLarge
@@ -63,6 +64,7 @@ internal fun ProfileListItem(
     SegmentedListItem(
         onClick = onClick,
         enabled = enabled,
+        verticalAlignment = verticalAlignment,
         shapes = ListItemDefaults.shapes(shape = shape),
         colors = ListItemDefaults.colors(
             containerColor = containerColor,

@@ -55,6 +55,7 @@ class PortableNetworkSettingsTest {
         browser.initialize().getOrThrow()
         assertEquals(listOf(RequestMode.WEB), browser.supportedRequestModes)
         assertEquals(RequestMode.WEB, browser.settings.value.requestMode)
+        assertTrue(browser.setRequestMode(RequestMode.OFFICIAL_APP).isFailure)
         assertEquals("legacy", browser.settings.value.version)
         browser.rollback().getOrThrow()
         assertEquals(RequestMode.WEB, browser.settings.value.requestMode)
@@ -92,6 +93,29 @@ class PortableNetworkSettingsTest {
             client.raw(ApiRequest("/api/v3/comics"))
             assertEquals(1, requests)
         } finally { client.close(); http.close() }
+    }
+
+    @Test fun switchingOnlyTheRequestModeKeepsOtherSettingsAndTheRollbackPoint() = runTest {
+        val storage = Storage()
+        val state = PortableNetworkState()
+        val repo = repository(storage, state)
+        repo.initialize().getOrThrow()
+        repo.save(repo.settings.value.copy(proxyMode = ProxyMode.DIRECT, version = "custom")).getOrThrow()
+        val before = repo.settings.value
+        state.update { it.copy(webSession = PortableSession("web", "user:web"), appSession = PortableSession("app", "user:app")) }
+        val original = state.snapshot
+        repo.setRequestMode(RequestMode.WEB).getOrThrow()
+        assertEquals(before.copy(requestMode = RequestMode.WEB), repo.settings.value)
+        assertEquals(original.webSession, state.snapshot.webSession)
+        assertEquals(original.appSession, state.snapshot.appSession)
+        val switched = state.snapshot.generation
+        assertEquals(original.generation + 1, switched)
+        repo.setRequestMode(RequestMode.WEB).getOrThrow()
+        assertEquals(switched, state.snapshot.generation)
+        val restored = repository(storage, PortableNetworkState())
+        restored.initialize().getOrThrow()
+        assertEquals(repo.settings.value, restored.settings.value)
+        assertEquals(before, restored.previousSettings().getOrThrow())
     }
 
     @Test fun themeLoadingSettingsPersistRollbackAndDoNotCancelExistingRequests() = runTest {

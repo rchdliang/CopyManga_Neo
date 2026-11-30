@@ -3,20 +3,11 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -25,8 +16,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,13 +28,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
-import kotlinx.coroutines.CancellationException
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListHeading
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 
 @Composable
 fun ReaderSettingsDialog(
@@ -65,7 +55,9 @@ fun ReaderSettingsDialog(
     qualitySettings: (@Composable () -> Unit)? = null,
     onQualitySelected: (() -> Unit)? = null,
     qualityEnabled: Boolean = true,
-    infoSettings: (@Composable () -> Unit)? = null
+    infoSettings: (@Composable () -> Unit)? = null,
+    onResetReadingInfo: (() -> Unit)? = null,
+    pageLayout: String? = null
 ) {
     var pages by remember { mutableStateOf<List<ReaderSettingsPage>>(emptyList()) }
     val section = pages.lastOrNull()
@@ -79,36 +71,48 @@ fun ReaderSettingsDialog(
             onReadingDirectionChange, onPageScaleChange, onScreenOrientationChange, onResetPreferences, leadingSettings)
     }
     val info by rememberUpdatedState(infoSettings)
+    val resetInfo by rememberUpdatedState(onResetReadingInfo)
+    val infoResetButton: (@Composable () -> Unit)? = if (onResetReadingInfo == null) null else {
+        { TextButton(onClick = { resetInfo?.invoke() }) { Text("重置全部阅读信息") } }
+    }
+    val layoutLabel = when (pageLayout) {
+        "AUTO" -> "自动布局"
+        "DOUBLE" -> "双页"
+        "SINGLE" -> "单页"
+        else -> readingDirection.choiceLabel
+    }
     val turns by rememberUpdatedState(turnSettings)
     val loading by rememberUpdatedState(loadingSettings)
     val quality by rememberUpdatedState(qualitySettings)
-    if (LocalRouteActive.current) AlertDialog(
-        onDismissRequest = back,
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(section?.title ?: "阅读设置", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-            CompositionLocalProvider(LocalReaderSettingsNavigation provides navigate) {
-                Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (section != null) section.content() else {
-                        ReaderSettingsOverview(qualitySettings != null || onQualitySelected != null,
-                            display = { navigate(ReaderSettingsPage("显示设置") { displayContent() }) },
-                            turns = { navigate(ReaderSettingsPage("翻页设置") { turns() }) },
-                            quality = { if (onQualitySelected != null) onQualitySelected() else navigate(ReaderSettingsPage("画质增强") { quality?.invoke() }) },
-                            loading = { navigate(ReaderSettingsPage("图片加载") { loading() }) },
-                            pairing = pairingSettings, help = helpSettings, qualityEnabled = qualityEnabled,
-                            info = if (infoSettings == null) null else {
-                                { navigate(ReaderSettingsPage("阅读信息") { info?.invoke() }) }
-                            })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = back) {
-                Text(if (section == null) "完成" else "返回", color = MaterialTheme.colorScheme.primary)
+    if (!LocalRouteActive.current) return
+    val title = section?.title ?: "阅读设置"
+    val body: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalReaderSettingsNavigation provides navigate) {
+            Column(Modifier.verticalScrollWithMouse(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(if (section?.grouped == false) 12.dp else 10.dp)) {
+                if (section != null) section.content() else ReaderSettingsOverview(
+                    qualitySettings != null || onQualitySelected != null,
+                    display = { navigate(ReaderSettingsPage("显示设置") { displayContent() }) },
+                    turns = { navigate(ReaderSettingsPage("翻页设置", grouped = true) { turns() }) },
+                    quality = { if (onQualitySelected != null) onQualitySelected() else navigate(ReaderSettingsPage("画质增强") { quality?.invoke() }) },
+                    loading = { navigate(ReaderSettingsPage("图片加载") { loading() }) },
+                    pairing = pairingSettings, help = helpSettings, qualityEnabled = qualityEnabled,
+                    displaySummary = "$layoutLabel · ${pageScale.choiceLabel}",
+                    info = if (infoSettings == null) null else {
+                        { navigate(ReaderSettingsPage("阅读信息", infoResetButton, grouped = true) { info?.invoke() }) }
+                    })
             }
         }
+    }
+    val confirm: @Composable () -> Unit = {
+        TextButton(onClick = back) { Text(if (section == null) "完成" else "返回") }
+    }
+    if (section == null || section.grouped) {
+        GroupedListDialog(title, back, body, confirm, section?.secondaryAction)
+    } else AlertDialog(
+        onDismissRequest = back, title = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false), text = body, confirmButton = confirm
     )
 }
 
@@ -142,47 +146,32 @@ fun ReaderImageActionDialog(
         }
     }
 
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = { viewModel.cancel(); onDismiss() },
         properties = DialogProperties(
+            usePlatformDefaultWidth = false,
             dismissOnBackPress = !state.busy,
             dismissOnClickOutside = !state.busy
         ),
-        title = {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
+        title = title,
         text = {
-            Column {
-                ActionRow(
-                    icon = Icons.Default.Refresh,
-                    label = "刷新",
-                    enabled = !state.busy,
-                    onClick = onRefresh
-                )
-                ActionRow(
-                    icon = Icons.Default.Share,
-                    label = "分享图片",
-                    enabled = !state.busy && currentImageUrl != null
-                ) {
-                    viewModel.perform(ReaderImageAction.SHARE, currentImageUrl, title)
+            Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val imageAvailable = !state.busy && currentImageUrl != null
+                Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    GroupedListRow(Icons.Default.Refresh, "刷新", last = false, enabled = !state.busy, onClick = onRefresh)
+                    GroupedListRow(Icons.Default.Share, "分享图片", first = false, enabled = imageAvailable, onClick = {
+                        viewModel.perform(ReaderImageAction.SHARE, currentImageUrl, title)
+                    })
                 }
-                ActionRow(
-                    icon = Icons.Default.Save,
-                    label = "保存到相册",
-                    enabled = !state.busy && currentImageUrl != null
-                ) {
-                    viewModel.perform(ReaderImageAction.SAVE, currentImageUrl, title)
-                }
-                ActionRow(
-                    icon = Icons.Default.SaveAlt,
-                    label = "另存为…",
-                    enabled = !state.busy && currentImageUrl != null
-                ) {
-                    viewModel.perform(ReaderImageAction.SAVE_AS, currentImageUrl, title)
+                Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    GroupedListHeading("保存")
+                    val target = platform.imageSaveTarget
+                    GroupedListRow(Icons.Default.Save, target.label, target.destination, last = false, enabled = imageAvailable, onClick = {
+                        viewModel.perform(ReaderImageAction.SAVE, currentImageUrl, title)
+                    })
+                    GroupedListRow(Icons.Default.SaveAlt, "另存为…", "选择保存位置", first = false, enabled = imageAvailable, onClick = {
+                        viewModel.perform(ReaderImageAction.SAVE_AS, currentImageUrl, title)
+                    })
                 }
                 if (state.busy) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -202,37 +191,4 @@ fun ReaderImageActionDialog(
             }
         }
     )
-}
-
-@Composable
-private fun ActionRow(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
-        )
-    }
 }

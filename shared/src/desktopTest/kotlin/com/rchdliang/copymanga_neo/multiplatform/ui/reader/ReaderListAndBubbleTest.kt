@@ -1,0 +1,60 @@
+package com.rchdliang.copymanga_neo.multiplatform.ui.reader
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import com.rchdliang.copymanga_neo.domain.model.ReaderBookmark
+
+@OptIn(ExperimentalTestApi::class)
+class ReaderListAndBubbleTest {
+    @Test fun bookmarkRowsKeepOriginalTargetsAcrossRepeatedChapterTitlesAndGroups() =
+        runSkikoComposeUiTest(size = Size(430f, 880f)) {
+            val first = ReaderBookmark("book", "a", "同名章", "main", 6, 5, .125)
+            val marks = listOf(first, first.copy(page = 17, createdAt = 4), first.copy(chapterUuid = "b", createdAt = 3, fraction = .75),
+                first.copy(page = 2, createdAt = 2), first.copy(group = "extra", page = 4, createdAt = 1))
+            val chosen = mutableListOf<ReaderBookmark>()
+            setContent { MaterialTheme { ReaderBookmarksDialog(marks, { chosen += it }, {}) } }
+            onAllNodesWithText("同名章").assertCountEquals(4)
+            fun pick(page: String, occurrence: Int = 0) = onAllNodesWithText(page)[occurrence].performClick()
+            pick("第 7 页"); pick("第 18 页"); pick("第 7 页", 1); pick("第 3 页"); pick("第 5 页")
+            runOnIdle { assertEquals(marks, chosen) }
+        }
+
+    @Test fun pageBubbleTracksTheDragAndReleasesExactlyOnce() = runSkikoComposeUiTest(size = Size(412f, 600f)) {
+        var value by mutableFloatStateOf(0f)
+        var commits = 0
+        setContent { MaterialTheme { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            ReaderPageSlider(value, 24, if (value >= 12) "17–18" else "2–3", Modifier.fillMaxWidth(),
+                onChange = { value = it }, onFinished = { commits++ })
+        } } }
+        val slider = onNodeWithTag("reader-page-slider")
+        val bubble = onNodeWithTag("reader-page-bubble")
+        bubble.assertDoesNotExist()
+        slider.performTouchInput { down(Offset(width * .1f, centerY)) }
+        mainClock.advanceTimeBy(48)
+        bubble.assertDoesNotExist()
+        slider.performTouchInput { moveTo(Offset(width * .25f, centerY), delayMillis = 50) }
+        mainClock.advanceTimeBy(48)
+        bubble.assertIsDisplayed().assertTextEquals("第 2–3 页")
+        val first = bubble.fetchSemanticsNode().boundsInWindow.center.x
+        slider.performTouchInput { moveTo(Offset(width * .8f, centerY), delayMillis = 50) }
+        mainClock.advanceTimeBy(48)
+        bubble.assertIsDisplayed().assertTextEquals("第 17–18 页")
+        val right = bubble.fetchSemanticsNode().boundsInWindow.center.x
+        assertTrue(right > first)
+        runOnIdle { assertEquals(0, commits) }
+        slider.performTouchInput { up() }
+        mainClock.advanceTimeBy(48)
+        bubble.assertDoesNotExist()
+        runOnIdle { assertEquals(1, commits) }
+    }
+}

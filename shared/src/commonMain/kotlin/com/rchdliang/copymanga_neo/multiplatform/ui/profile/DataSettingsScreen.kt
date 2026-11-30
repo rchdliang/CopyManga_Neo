@@ -3,6 +3,15 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Tune
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -63,33 +72,32 @@ internal fun DataSettingsScreen(
         onClearNovelCache = settings::clearNovelCache,
         onOpenLogs = onOpenLogs
     )
-    backupState.pendingImport?.let {
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = backup::dismissImport,
-            title = { Text(if (backupState.pendingImportUserData) "恢复用户数据？" else "导入软件设置？", color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Text(
-                    if (backupState.pendingImportUserData) "重启后将用备份覆盖个人数据，重启前新增的数据也会被覆盖。建议先备份当前数据。登录状态与下载文件不受影响。"
-                    else "将恢复软件偏好并合并本地历史、进度和书签。较新的阅读位置会保留，不包含登录凭据和缓存正文。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = backup::confirmImport,
-                    enabled = !backupState.busy && !state.isSaving
-                ) {
-                    Text("导入", color = MaterialTheme.colorScheme.primary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = backup::dismissImport) {
-                    Text(
-                        "取消",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    if (backupState.pendingImport != null && LocalRouteActive.current) {
+        val userData = backupState.pendingImportUserData
+        val confirm: @Composable () -> Unit = {
+            TextButton(onClick = backup::confirmImport, enabled = !backupState.busy && !state.isSaving) {
+                Text(if (userData) "导入" else "导入并合并", color = MaterialTheme.colorScheme.primary)
             }
+        }
+        val cancel: @Composable () -> Unit = {
+            TextButton(onClick = backup::dismissImport) { Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (userData) AlertDialog(
+            onDismissRequest = backup::dismissImport,
+            title = { Text("恢复用户数据？", color = MaterialTheme.colorScheme.onSurface) },
+            text = { Text("重启后将用备份覆盖个人数据，重启前新增的数据也会被覆盖。建议先备份当前数据。登录状态与下载文件不受影响。",
+                color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            confirmButton = confirm, dismissButton = cancel
+        ) else GroupedListDialog(
+            "导入软件设置？", onDismissRequest = backup::dismissImport,
+            text = {
+                Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    GroupedListRow(Icons.Outlined.Tune, "软件偏好", "从备份恢复", last = false)
+                    GroupedListRow(Icons.Outlined.History, "历史、进度与书签", "合并本地记录，保留较新的阅读位置", first = false)
+                    Text("备份不含登录凭据和缓存正文。", Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }, confirmButton = confirm, dismissButton = cancel
         )
     }
 }

@@ -51,6 +51,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
  * @param subtitle 副标题（如作者、章节数）
  * @param statusText 可选的状态文本（如阅读进度/最新章节），为 null 时不显示
  * @param statusColor 状态文本颜色，默认使用主题 onSurfaceVariant
+ * @param rank 排行榜名次，显示在封面右上角
  * @param isSelected 是否显示选中遮罩和居中勾选标记
  * @param sharedTransitionKey 当前卡片实例的唯一共享转场 key
  * @param comicPathWord 漫画路由 pathWord，用于详情页匹配导航快照
@@ -73,7 +74,8 @@ fun ComicCard(
     enableExpansion: Boolean = false,
     floating: Boolean = false,
     allowPendingContent: Boolean = false,
-    novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null
+    novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null,
+    rank: Int? = null
 ) {
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
@@ -139,7 +141,7 @@ fun ComicCard(
                         presentation.expand(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
-                                subtitle, statusText, bounds, transitionOnClick, novelPreview
+                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank
                             )
                         )
                     }
@@ -206,6 +208,18 @@ fun ComicCard(
                     }
                 }
             }
+        }
+
+        if (rank != null && visibility == ComicCoverVisibility.VISIBLE) {
+            Text(
+                text = "第 $rank 位",
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1
+            )
         }
 
         if (isSelected) {

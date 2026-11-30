@@ -237,7 +237,7 @@ fun FavoritesContent(
         FavoritesRefreshLayout(
             isRefreshing = isLoading,
             onRefresh = onRefresh,
-            showSortBar = uiState.isLoggedIn,
+            showSortBar = uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
             sortBarState = sortBarState,
             sortBar = { FavoritesSortControl(uiState.sort, !uiState.isDeleting, onSortSelected) },
             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -264,7 +264,7 @@ fun FavoritesContent(
                         modifier = Modifier.align(Alignment.Center)
                     ) {
                         FilledTonalButton(onClick = onDiscover) {
-                            Text("去发现作品", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("去发现${uiState.selectedKind.label}", color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                     }
                 }

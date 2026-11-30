@@ -145,6 +145,30 @@ class PortableReadingLifecycleTest {
         val repo = PortableLocalReading(docs, backgroundScope); runCurrent()
         assertEquals(record, repo.position("guest", "comic", "book", "chapter"))
     }
+    @Test fun existingBookmarkDocumentKeepsPageOffsetGroupAndOwnerOnReopen() = runTest {
+        val rows = """{"bookmarks":[
+            {"owner":"guest","kind":"comic","path":"book","chapter":"a","name":"同名章","group":"main","page":6,"fraction":0.375,"updatedAt":30},
+            {"owner":"guest","kind":"comic","path":"book","chapter":"b","name":"同名章","group":"extra","page":6,"fraction":0.75,"updatedAt":20},
+            {"owner":"user:x","kind":"comic","path":"book","chapter":"a","name":"同名章","page":17,"updatedAt":10}]}"""
+        val v1 = """{"format":"copymanga.document/reading-library.json","schemaVersion":1,"payload":$rows}"""
+        for (original in listOf(rows, v1)) {
+            val docs = Documents().apply { values["reading-library.json"] = original }
+            val reader = PortableLocalReading(docs, backgroundScope, initializeImmediately = false)
+            reader.awaitReady().getOrThrow()
+            val expected = listOf(
+                LocalReadingRecord("guest", "comic", "book", "a", "同名章", group = "main", page = 6, fraction = .375, updatedAt = 30),
+                LocalReadingRecord("guest", "comic", "book", "b", "同名章", group = "extra", page = 6, fraction = .75, updatedAt = 20),
+                LocalReadingRecord("user:x", "comic", "book", "a", "同名章", page = 17, updatedAt = 10)
+            )
+            assertEquals(expected, reader.snapshot.value.bookmarks)
+            if (original == v1) assertEquals(original, docs.values["reading-library.json"])
+            else assertEquals(original, docs.values["reading-library.json.before-v1"])
+            val reopened = PortableLocalReading(docs, backgroundScope, initializeImmediately = false)
+            reopened.awaitReady().getOrThrow()
+            assertEquals(expected, reopened.snapshot.value.bookmarks)
+        }
+    }
+
     @Test fun mergeAdvancesVersionBeyondImportedDeletion() = runTest {
         val repo = PortableLocalReading(Documents(), backgroundScope); runCurrent()
         val future = kotlin.time.Clock.System.now().toEpochMilliseconds() + 1_000_000

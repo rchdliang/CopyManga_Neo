@@ -265,7 +265,7 @@ internal fun DownloadsContent(
             if (hasActive) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "active_header") {
                     DownloadsSectionHeader(
-                        title = "正在下载",
+                        title = "下载任务",
                         countText = "${activeDownloads.size} 个任务"
                     )
                 }
@@ -309,7 +309,7 @@ internal fun DownloadsContent(
                     title = "已下载",
                     countText = when {
                         uiState.isLoading -> "正在读取"
-                        uiState.loadError != null && !hasDownloaded -> "数据未就绪"
+                        uiState.loadError != null && !hasDownloaded -> "读取失败"
                         else -> "$downloadedCount 部"
                     }
                 )

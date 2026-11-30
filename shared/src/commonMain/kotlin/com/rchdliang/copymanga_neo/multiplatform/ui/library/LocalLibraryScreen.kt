@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.library
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -188,12 +190,14 @@ fun LocalLibraryContent(
                     }
                 }
                 if (state.owner == null && state.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                MouseDragLazyColumn(
-                    Modifier.weight(1f),
+                MouseDragLazyVerticalGrid(
+                    columns = if (marks) GridCells.Fixed(1) else GridCells.Adaptive(360.dp),
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (records.isEmpty() && state.owner != null && state.error == null) item {
+                    if (records.isEmpty() && state.owner != null && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             Modifier
                                 .fillMaxWidth()

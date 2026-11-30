@@ -8,6 +8,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsViewModel
 
 /** Reader OS effects are scoped and restored by each host when the reader leaves composition. */
 interface ReaderPlatform {
+    val imageSaveTarget: ReaderImageSaveTarget get() = ReaderImageSaveTarget.DEFAULT
     /** 仅在阅读状态栏可见时订阅，包含电量与实际充电状态。 */
     fun batteryStatuses(): kotlinx.coroutines.flow.Flow<ReaderBatteryStatus> =
         kotlinx.coroutines.flow.flowOf(ReaderBatteryStatus())
@@ -46,6 +47,14 @@ data class ReaderUiServices(
 ) {
     fun chapterComments(chapterId: String) = comments.chapter(chapterId)
     fun inlineComments(chapterId: String) = comments.inline(chapterId)
+}
+
+enum class ReaderImageSaveTarget(val label: String, val destination: String?) {
+    DEFAULT("保存图片", null),
+    ANDROID_ALBUM("保存到相册", "Pictures/CopyManga Neo"),
+    PHOTOS("保存到相册", "系统照片图库"),
+    PICTURES("保存到图片文件夹", "Pictures/CopyManga Neo"),
+    BROWSER("保存图片", "使用浏览器的保存方式")
 }
 
 /** Keys are local to a reader route; the modal lifecycle must not clear inline drafts. */

@@ -1,45 +1,35 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfileListItem
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 
 @Composable
 internal fun ReaderSettingsLink(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String? = null, index: Int = 0, count: Int = 1,
     enabled: Boolean = true, onClick: () -> Unit) {
-    ProfileListItem(icon, label, null, index, count, onClick, enabled = enabled,
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (value != null) Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 140.dp))
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        })
+    GroupedListRow(icon, label, value, first = index == 0, last = index == count - 1,
+        enabled = enabled, onClick = onClick)
 }
 
 @Composable
 internal fun ReaderSettingsOverview(qualityAvailable: Boolean, display: () -> Unit, turns: () -> Unit,
     quality: () -> Unit, loading: () -> Unit, pairing: @Composable () -> Unit, help: @Composable () -> Unit,
-    qualityEnabled: Boolean = true, info: (() -> Unit)? = null) {
+    qualityEnabled: Boolean = true, info: (() -> Unit)? = null, displaySummary: String? = null) {
     val count = 3 + (if (qualityAvailable) 1 else 0) + (if (info != null) 1 else 0)
-    ReaderSettingsLink(Icons.Outlined.DisplaySettings, "显示设置", index = 0, count = count, onClick = display)
-    ReaderSettingsLink(Icons.Outlined.Swipe, "翻页设置", index = 1, count = count, onClick = turns)
-    if (qualityAvailable) ReaderSettingsLink(Icons.Outlined.Tune, "画质增强", index = 2, count = count, enabled = qualityEnabled, onClick = quality)
-    ReaderSettingsLink(Icons.Outlined.CloudDownload, "图片加载", index = if (qualityAvailable) 3 else 2, count = count, onClick = loading)
-    if (info != null) ReaderSettingsLink(Icons.Outlined.Info, "阅读信息", index = count - 1, count = count, onClick = info)
-    Spacer(Modifier.height(17.dp))
-    pairing(); help()
+    Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+        ReaderSettingsLink(Icons.Outlined.DisplaySettings, "显示设置", displaySummary, index = 0, count = count, onClick = display)
+        ReaderSettingsLink(Icons.Outlined.Swipe, "翻页设置", index = 1, count = count, onClick = turns)
+        if (qualityAvailable) ReaderSettingsLink(Icons.Outlined.Tune, "画质增强", index = 2, count = count, enabled = qualityEnabled, onClick = quality)
+        ReaderSettingsLink(Icons.Outlined.CloudDownload, "图片加载", index = if (qualityAvailable) 3 else 2, count = count, onClick = loading)
+        if (info != null) ReaderSettingsLink(Icons.Outlined.Info, "阅读信息", index = count - 1, count = count, onClick = info)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) { pairing(); help() }
 }
 
 @Composable

@@ -289,14 +289,12 @@ fun ComicExploreContent(
                                     comic,
                                     "explore:${comic.pathWord}",
                                     { onComicClick(comic.pathWord) },
-                                    statusText = if (state.section == ExploreSection.RANKS) "第 ${index + 1} 位" else null
+                                    rank = if (state.section == ExploreSection.RANKS) index + 1 else null
                                 )
                             } else ComicCard(
                                 name = comic.name,
                                 cover = comic.cover,
                                 subtitle = comic.author?.firstOrNull()?.name,
-                                statusText = if (state.section == ExploreSection.RANKS)
-                                    "第 ${index + 1} 位" else null,
                                 sharedTransitionKey = "explore-${state.section.route}:${comic.pathWord}",
                                 comicPathWord = comic.pathWord,
                                 onClick = { onComicClick(comic.pathWord) },

@@ -153,6 +153,13 @@ class PortableNetworkSettings(
                 routes = emptyList(), shareHosts = emptyList(), discoveredAt = 0, selection = NetworkSelection.DEFAULT, fixedHost = "", routeIndex = 0) else value).getOrThrow()
         }
     }
+    override suspend fun setRequestMode(mode: RequestMode) = attempt {
+        mutex.withLock {
+            require(mode in supportedRequestModes) { "当前平台不支持此请求模式" }
+            val current = network.snapshot.settings
+            if (current.requestMode != mode) persist(current.copy(requestMode = mode)).getOrThrow()
+        }
+    }
     override suspend fun reset() = attempt { mutex.withLock { persist(NetworkSettings()).getOrThrow() } }
     override suspend fun previousSettings(): Result<NetworkSettings> = runCatching { document.state.value.previous ?: error("没有可载入的上次配置") }
     override suspend fun rollback() = attempt { mutex.withLock { persist(document.state.value.previous ?: error("没有可恢复的上次配置")).getOrThrow() } }

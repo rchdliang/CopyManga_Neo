@@ -17,6 +17,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfilePlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderImageSaveTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ScreenOrientationSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -87,6 +88,8 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
     }
     override suspend fun openDocument(mimeTypes: List<String>) = operation("open", "accept" to mimeTypes.joinToString(","))
     override suspend fun createDocument(name: String, mimeType: String) = operation("save", "name" to name, "mime" to mimeType)
+    override val imageSaveTarget get() = ReaderImageSaveTarget.BROWSER
+
     override suspend fun chooseImageDestination(image: ReaderExportImage) = createDocument(image.displayName, image.mimeType)
     override suspend fun shareImage(image: ReaderExportImage) = operation("shareImage", "reference" to image.filePath,
         "name" to image.displayName, "mime" to image.mimeType).asUserActionResult()

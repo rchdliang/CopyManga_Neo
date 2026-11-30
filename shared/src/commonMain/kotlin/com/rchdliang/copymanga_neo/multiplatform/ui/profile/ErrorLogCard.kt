@@ -91,27 +91,8 @@ internal fun ErrorLogCard(viewModel: ErrorLogViewModel) {
     ActiveRouteLaunchedEffect(message) {
         message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("错误与崩溃日志", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                "自动保存错误信息和异常堆栈，重新打开应用后仍可导出。仅保存在本机，最多保留约 1 MB。",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text("已保存：${formatStorageBytes(state.bytes)}", color = MaterialTheme.colorScheme.onSurface)
-            Text("日志可能包含文件路径等诊断信息，分享前请检查内容。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = viewModel::chooseExport, enabled = !busy && state.bytes > 0) {
-                    Text("导出日志", color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = { confirmClear = true }, enabled = !busy && state.bytes > 0) {
-                    Text("清空日志", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
+    DiagnosticLogCard("错误与崩溃日志", "错误日志", state.bytes, busy, state.error,
+        onExport = viewModel::chooseExport, onClear = { confirmClear = true }, automatic = true)
     if (confirmClear && LocalRouteActive.current) AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("清空错误与崩溃日志？", color = MaterialTheme.colorScheme.onSurface) },

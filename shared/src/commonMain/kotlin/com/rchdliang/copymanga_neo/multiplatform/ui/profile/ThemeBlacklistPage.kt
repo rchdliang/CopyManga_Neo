@@ -62,12 +62,14 @@ internal fun ThemeBlacklistPage(
             // 父级主页面已处理状态栏边距。
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
-        Text(
-            "各漫画列表会模糊匹配封面，标题和条目保留。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+        if (!uiState.isBlacklistLoading && uiState.blacklistError == null) {
+            Text(
+                "共 ${uiState.blockedThemes.size} 个标签",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         when {
             uiState.isBlacklistLoading -> Box(
                 Modifier.fillMaxSize(),

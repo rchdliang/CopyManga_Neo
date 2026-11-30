@@ -86,6 +86,7 @@ class DownloadManagerTest {
         override fun generateUmString(): Nothing = error("unused")
         override suspend fun diagnoseOfficialApp(): Nothing = error("unused")
         override suspend fun save(settings: com.rchdliang.copymanga_neo.domain.model.NetworkSettings): Nothing = error("unused")
+        override suspend fun setRequestMode(mode: RequestMode): Nothing = error("unused")
         override suspend fun reset(): Nothing = error("unused")
         override suspend fun rollback(): Nothing = error("unused")
         override suspend fun discover(): Nothing = error("unused")

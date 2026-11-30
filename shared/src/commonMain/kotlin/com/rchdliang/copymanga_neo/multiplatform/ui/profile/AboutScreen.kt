@@ -247,7 +247,9 @@ internal fun ThirdPartyLibrariesPage(onBack: () -> Unit) {
         thirdPartyLibraries.forEachIndexed { index, library ->
             ProfileListItem(
                 Icons.Outlined.Code, library.name, library.license, index, thirdPartyLibraries.size,
-                onClick = { runCatching { uri.openUri(library.url) }.onFailure { toast.showToast("无法打开浏览器") } }
+                onClick = { runCatching { uri.openUri(library.url) }.onFailure { toast.showToast("无法打开浏览器") } },
+                verticalAlignment = Alignment.CenterVertically,
+                trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "打开项目网站") }
             )
         }
     }

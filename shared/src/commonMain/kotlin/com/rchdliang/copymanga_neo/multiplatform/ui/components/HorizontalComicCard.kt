@@ -22,7 +22,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
 /** 左侧完整保留原卡片，右侧占两个封面宽度。 */
 @Composable
 fun HorizontalComicCard(
-    comic: ComicSummary, transitionKey: String, onClick: () -> Unit, statusText: String? = null
+    comic: ComicSummary, transitionKey: String, onClick: () -> Unit, statusText: String? = null,
+    rank: Int? = null
 ) {
     val visibility = comicVisibility(comic.pathWord)
     val click = rememberComicSharedTransitionClick(
@@ -53,6 +54,7 @@ fun HorizontalComicCard(
                 comic.name, comic.cover, click, Modifier.width(coverWidth),
                 subtitle = comic.author?.firstOrNull()?.name,
                 statusText = statusText,
+                rank = rank,
                 comicPathWord = comic.pathWord, sharedTransitionKey = transitionKey
             )
             ComicCardInformation(

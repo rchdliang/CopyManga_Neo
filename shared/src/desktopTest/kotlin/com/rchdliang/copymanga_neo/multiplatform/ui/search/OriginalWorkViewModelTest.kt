@@ -29,6 +29,7 @@ class OriginalWorkViewModelTest {
         override fun generateUmString() = ""
         override suspend fun diagnoseOfficialApp() = Result.success("")
         override suspend fun save(settings: NetworkSettings): Result<Unit> { this.settings.value = settings; return Result.success(Unit) }
+        override suspend fun setRequestMode(mode: RequestMode) = save(settings.value.copy(requestMode = mode))
         override suspend fun reset() = Result.success(Unit)
         override suspend fun rollback() = Result.success(Unit)
         override suspend fun discover() = Result.success(Unit)

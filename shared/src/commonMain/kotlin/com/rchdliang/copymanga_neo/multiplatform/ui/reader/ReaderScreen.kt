@@ -1192,15 +1192,20 @@ fun ReaderSuccessContent(
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
+            fun sliderTarget() = pages.indexOfFirst {
+                it.chapterUuid == displayedPage?.chapterUuid && it.source != null && it.page == sliderPreview.roundToInt()
+            }
             ReaderBottomBar(
                 displayedPage?.imageCount ?: 0,
                 if (dragging) sliderPreview else displayedPage?.page?.toFloat() ?: 0f,
                 visiblePageLabel = displayedPosition?.rangeLabel.takeUnless { dragging },
+                previewRangeLabel = if (dragging && spreadEnabled) sliderTarget().takeIf { it >= 0 }?.let { target ->
+                    spreads.getOrNull(spreads.spreadIndex(target))?.rawPageRange(pages)
+                } else null,
                 onSliderValueChange = { automatic = false; dragging = true; sliderPreview = it },
                 onSliderValueChangeFinished = {
                     dragging = false
-                    val target =
-                        pages.indexOfFirst { it.chapterUuid == displayedPage?.chapterUuid && it.source != null && it.page == sliderPreview.roundToInt() }
+                    val target = sliderTarget()
                     if (target >= 0) jump(target)
                 },
                 onPrevious = { automatic = false; previousChapter() },
@@ -1257,12 +1262,14 @@ fun ReaderSuccessContent(
         onQualitySelected = { beginQualityAdjustment() },
         qualityEnabled = page?.source != null,
         infoSettings = { ReaderInfoOptions(tools.readingInfo, onToolsChange) },
+        onResetReadingInfo = { onToolsChange { it.copy(readingInfo = com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings()) } },
+        pageLayout = tools.pageLayout,
         turnSettings = { ReaderToolsOptions(tools, onToolsChange) },
         loadingSettings = { ReaderLoadingOptions(tools, onToolsChange) },
         pairingSettings = {
             val current = displayedPage ?: page
             ReaderPairingOption(tools, onToolsChange, current?.chapterUuid, current?.page ?: 0,
-                current?.imageCount ?: 0, { currentFirstPageSingle }, onFirstPageSingleChange)
+                current?.imageCount ?: 0, { currentFirstPageSingle }, onFirstPageSingleChange, chapterName = current?.chapterName)
         },
         helpSettings = { ReaderOperationHelp() })
     if (showBookmarks) ReaderBookmarksDialog(

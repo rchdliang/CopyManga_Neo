@@ -91,7 +91,8 @@ class ReaderInlineDesignUiTest {
                     ReadingDirection.RIGHT_TO_LEFT, PageScale.FIT_SCREEN, ScreenOrientationSetting.SYSTEM_DEFAULT,
                     {}, {}, {}, {}, infoSettings = {
                         ReaderInfoOptions(tools.value.readingInfo) { change -> tools.value = change(tools.value) }
-                    }
+                    },
+                    onResetReadingInfo = { tools.value = tools.value.copy(readingInfo = com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings()) }
                 )
             }
         }
@@ -102,6 +103,12 @@ class ReaderInlineDesignUiTest {
         }
         val preview = onNodeWithTag("reader-info-preview").fetchSemanticsNode().boundsInRoot
         fun pageBounds() = onNodeWithText("7 / 24").fetchSemanticsNode().boundsInRoot
+        val originalPageBounds = pageBounds()
+        onNodeWithText("7 / 24").assertIsSelected()
+        onNodeWithText("85%").performClick().assertIsSelected()
+        onNodeWithText("7 / 24").assertIsNotSelected()
+        assertEquals(originalPageBounds, pageBounds())
+        onNodeWithText("7 / 24").performClick().assertIsSelected()
         choose("显示位置", "顶部居中")
         val topCenter = pageBounds()
         kotlin.test.assertTrue(kotlin.math.abs(topCenter.center.x - preview.center.x) <= 1f)
@@ -134,11 +141,12 @@ class ReaderInlineDesignUiTest {
         assertEquals(ReaderInfoPosition.TOP_LEFT, style.position)
         assertEquals(24, style.fontSizeSp)
         assertEquals(0, style.outlineDp)
-        choose("信息项", "时间")
+        onNodeWithTag("reader-option-信息项-时间").performScrollTo().performClick()
         choose("显示位置", "隐藏")
         onNodeWithText("09:41").assertDoesNotExist()
+        onAllNodes(isSelected() and hasAnyAncestor(hasTestTag("reader-info-preview"))).assertCountEquals(0)
         onNodeWithText("7 / 24").assertIsDisplayed()
-        onNodeWithText("重置全部阅读信息").performScrollTo().performClick()
+        onNodeWithText("重置全部阅读信息").performClick()
         onNodeWithText("09:41").assertIsDisplayed()
         assertEquals(ReaderToolsSettings(pageAnimation = false), tools.value)
         onNodeWithText("返回").performClick()

@@ -99,6 +99,7 @@ internal class FakeNetwork(
     var fail = false
     var gate: CompletableDeferred<Unit>? = null
     override suspend fun previousSettings() = Result.success(previous)
+    override suspend fun setRequestMode(mode: RequestMode) = save(settings.value.copy(requestMode = mode))
     override suspend fun save(settings: NetworkSettings): Result<Unit> {
         saves++; gate?.await()
         return if (fail) Result.failure(IllegalStateException("https://private?token=secret"))

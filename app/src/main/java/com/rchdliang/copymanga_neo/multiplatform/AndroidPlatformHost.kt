@@ -45,6 +45,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadNotificati
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfilePlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderImageSaveTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ScreenOrientationSetting
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -175,6 +176,8 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
         }
         return uri.toString()
     }
+
+    override val imageSaveTarget get() = ReaderImageSaveTarget.ANDROID_ALBUM
 
     override suspend fun chooseImageDestination(image: ReaderExportImage): Result<String?> = nativeResult {
         selectedUri(choose(IMAGE, createIntent(image.displayName, image.mimeType)), persist = true)
