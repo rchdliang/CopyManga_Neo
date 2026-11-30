@@ -25,6 +25,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -67,6 +68,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     private val app = context.applicationContext
     private var activity by mutableStateOf<ComponentActivity?>(null)
     override val backDispatcher = UiBackDispatcher()
+    @Composable override fun isPhone(): Boolean = LocalConfiguration.current.smallestScreenWidthDp in 1 until 600
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())
     override fun batteryStatuses() = androidReaderBatteryStatuses(app)

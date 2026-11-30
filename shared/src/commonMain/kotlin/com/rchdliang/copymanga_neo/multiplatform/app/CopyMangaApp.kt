@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -349,6 +350,8 @@ internal fun MainNavigationShell(
     current: MainTab, onSelect: (MainTab) -> Unit,
     loggedIn: Boolean, avatar: String?, updates: Int,
     bottomNavigationInsets: WindowInsets = NavigationBarDefaults.windowInsets,
+    isPhone: Boolean = LocalUiPlatform.current?.isPhone() == true,
+    railWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     content: @Composable () -> Unit
 ) {
     val trace = LocalStartupTrace.current
@@ -357,91 +360,9 @@ internal fun MainNavigationShell(
         val finishSubcompose = trace.begin("navigation_shell_subcompose")
         val expanded = maxWidth >= 840.dp
         if (expanded) {
-            val rail = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Collapsed)
-            val scope = rememberCoroutineScope()
-            val railInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
-            val insetPadding = railInsets.asPaddingValues()
-            val railHeight = maxHeight - insetPadding.calculateTopPadding() - insetPadding.calculateBottomPadding()
-            val canExpand = railHeight >= 480.dp
-            LaunchedEffect(canExpand) { if (!canExpand) rail.collapse() }
-            val density = LocalDensity.current
-            val labelHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
-            val itemHeight = maxOf(80.dp, 48.dp + labelHeight)
-            // 正常高度保留头像、展开按钮和标准留白；紧凑高度只保留导航与最小边距。
-            val reservedHeight = if (canExpand) 248.dp else 16.dp
-            val visibleCount = with(density) {
-                navigationRailVisibleCount(MainTab.entries.size,
-                    (railHeight - reservedHeight).roundToPx(), itemHeight.roundToPx())
-            }
-            val visibleTabs = MainTab.entries.take(visibleCount)
-            val overflowTabs = MainTab.entries.drop(visibleCount)
-            var overflowOpen by remember(overflowTabs) { mutableStateOf(false) }
+            val landscapePhone = isPhone && maxWidth > maxHeight
             Row(Modifier.fillMaxSize()) {
-                WideNavigationRail(
-                    state = rail,
-                    windowInsets = railInsets,
-                    colors = WideNavigationRailColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modalContainerColor = WideNavigationRailDefaults.colors().modalContainerColor,
-                        modalScrimColor = WideNavigationRailDefaults.colors().modalScrimColor,
-                        modalContentColor = WideNavigationRailDefaults.colors().modalContentColor
-                    ),
-                    contentPadding = if (canExpand) PaddingValues(top = 60.dp, bottom = 44.dp) else PaddingValues(vertical = 8.dp),
-                    header = if (canExpand) {
-                        {
-                            Column(Modifier.padding(start = 24.dp)) {
-                                NavigationAvatar(
-                                    loggedIn = loggedIn, avatar = avatar,
-                                    modifier = Modifier.size(48.dp).clickable { onSelect(MainTab.PROFILE) }.padding(6.dp).clip(CircleShape)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                IconButton(
-                                    modifier = Modifier.semantics { stateDescription = if (rail.targetValue == WideNavigationRailValue.Expanded) "已展开" else "已折叠" },
-                                    onClick = { scope.launch { if (rail.targetValue == WideNavigationRailValue.Expanded) rail.collapse() else rail.expand() } }
-                                ) { Icon(if (rail.targetValue == WideNavigationRailValue.Expanded) Icons.AutoMirrored.Filled.MenuOpen else Icons.Filled.Menu,
-                                    if (rail.targetValue == WideNavigationRailValue.Expanded) "折叠侧栏" else "展开侧栏") }
-                            }
-                        }
-                    } else null
-                ) {
-                        visibleTabs.forEach { tab ->
-                            key(tab) {
-                            // 与 Android 同步使用目标状态，让图标、文字和侧栏宽度同时过渡。
-                            WideNavigationRailItem(railExpanded = rail.targetValue == WideNavigationRailValue.Expanded,
-                                selected = current == tab, onClick = { onSelect(tab) },
-                                icon = { TabIcon(tab, current == tab, updates) },
-                                label = { Text(tab.title, color = if (current == tab)
-                                    MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) })
-                            }
-                        }
-                        if (overflowTabs.isNotEmpty()) Box {
-                            WideNavigationRailItem(
-                                railExpanded = rail.targetValue == WideNavigationRailValue.Expanded,
-                                selected = current in overflowTabs,
-                                onClick = { overflowOpen = true },
-                                icon = {
-                                    BadgedBox(badge = {
-                                        if (MainTab.FAVORITES in overflowTabs && updates > 0) Badge {
-                                            Text(updates.toString(), color = MaterialTheme.colorScheme.onError)
-                                        }
-                                    }) { Icon(Icons.Filled.MoreVert, "更多导航") }
-                                },
-                                label = { Text("更多", color = if (current in overflowTabs)
-                                    MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
-                            )
-                            DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-                                overflowTabs.forEach { tab ->
-                                    DropdownMenuItem(
-                                        text = { Text(tab.title, color = MaterialTheme.colorScheme.onSurface) },
-                                        leadingIcon = { TabIcon(tab, current == tab, updates) },
-                                        trailingIcon = { if (current == tab) Icon(Icons.Filled.Check, "当前页面") },
-                                        onClick = { overflowOpen = false; onSelect(tab) }
-                                    )
-                                }
-                            }
-                        }
-                }
+                MainNavigationRail(current, onSelect, loggedIn, avatar, updates, landscapePhone, railWindowInsets)
                 Box(Modifier.weight(1f).fillMaxSize().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surface)) { content() }
             }
         } else Column(Modifier.fillMaxSize()) {
@@ -461,6 +382,111 @@ internal fun MainNavigationShell(
         finishSubcompose?.invoke()
     }
     finish?.invoke()
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MainNavigationRail(
+    current: MainTab, onSelect: (MainTab) -> Unit,
+    loggedIn: Boolean, avatar: String?, updates: Int,
+    landscapePhone: Boolean, windowInsets: WindowInsets
+) {
+    val rail = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Collapsed)
+    val scope = rememberCoroutineScope()
+    // 在系统安全区以内测量，祖先已避让的状态栏不会再次扣减可用高度。
+    BoxWithConstraints(
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+            .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+    ) {
+        val canExpand = maxHeight >= 480.dp
+        LaunchedEffect(canExpand) { if (!canExpand) rail.collapse() }
+        val density = LocalDensity.current
+        val labelHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+        val itemHeight = maxOf(80.dp, 48.dp + labelHeight)
+        // 正常高度保留头像、展开按钮和标准留白；紧凑高度只保留导航与最小边距。
+        val reservedHeight = if (canExpand) 248.dp else 16.dp
+        val visibleCount = with(density) {
+            navigationRailVisibleCount(MainTab.entries.size,
+                (maxHeight - reservedHeight).roundToPx(), itemHeight.roundToPx())
+        }
+        val visibleTabs = MainTab.entries.take(visibleCount)
+        val overflowTabs = MainTab.entries.drop(visibleCount)
+        var overflowOpen by remember(overflowTabs) { mutableStateOf(false) }
+        val railExpanded = rail.targetValue == WideNavigationRailValue.Expanded
+        val railModifier = if (landscapePhone) {
+            val widthLimit by animateDpAsState(
+                if (railExpanded) maxWidth else 80.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "phone navigation rail width"
+            )
+            Modifier.widthIn(max = widthLimit)
+        } else Modifier
+        WideNavigationRail(
+            state = rail,
+            modifier = railModifier,
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            colors = WideNavigationRailColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modalContainerColor = WideNavigationRailDefaults.colors().modalContainerColor,
+                modalScrimColor = WideNavigationRailDefaults.colors().modalScrimColor,
+                modalContentColor = WideNavigationRailDefaults.colors().modalContentColor
+            ),
+            contentPadding = if (canExpand) PaddingValues(top = 60.dp, bottom = 44.dp) else PaddingValues(vertical = 8.dp),
+            header = if (canExpand) {
+                {
+                    Column(Modifier.padding(start = if (landscapePhone && !railExpanded) 16.dp else 24.dp)) {
+                        NavigationAvatar(
+                            loggedIn = loggedIn, avatar = avatar,
+                            modifier = Modifier.size(48.dp).clickable { onSelect(MainTab.PROFILE) }.padding(6.dp).clip(CircleShape)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        IconButton(
+                            modifier = Modifier.semantics { stateDescription = if (railExpanded) "已展开" else "已折叠" },
+                            onClick = { scope.launch { if (railExpanded) rail.collapse() else rail.expand() } }
+                        ) { Icon(if (railExpanded) Icons.AutoMirrored.Filled.MenuOpen else Icons.Filled.Menu,
+                            if (railExpanded) "折叠侧栏" else "展开侧栏") }
+                    }
+                }
+            } else null
+        ) {
+            visibleTabs.forEach { tab ->
+                key(tab) {
+                    WideNavigationRailItem(railExpanded = railExpanded,
+                        selected = current == tab, onClick = { onSelect(tab) },
+                        icon = { TabIcon(tab, current == tab, updates) },
+                        label = { Text(tab.title, color = if (current == tab)
+                            MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) })
+                }
+            }
+            if (overflowTabs.isNotEmpty()) Box {
+                WideNavigationRailItem(
+                    railExpanded = railExpanded,
+                    selected = current in overflowTabs,
+                    onClick = { overflowOpen = true },
+                    icon = {
+                        BadgedBox(badge = {
+                            if (MainTab.FAVORITES in overflowTabs && updates > 0) Badge {
+                                Text(updates.toString(), color = MaterialTheme.colorScheme.onError)
+                            }
+                        }) { Icon(Icons.Filled.MoreVert, "更多导航") }
+                    },
+                    label = { Text("更多", color = if (current in overflowTabs)
+                        MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                    overflowTabs.forEach { tab ->
+                        DropdownMenuItem(
+                            text = { Text(tab.title, color = MaterialTheme.colorScheme.onSurface) },
+                            leadingIcon = { TabIcon(tab, current == tab, updates) },
+                            trailingIcon = { if (current == tab) Icon(Icons.Filled.Check, "当前页面") },
+                            onClick = { overflowOpen = false; onSelect(tab) }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Native operations required by the original UI. Hosts provide real platform adapters. */
 interface UiPlatform {
     val backDispatcher: UiBackDispatcher
+    @Composable fun isPhone(): Boolean = false
     val supportsPredictiveBack: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)
     /** 没有兼容原生安装包的平台保留发布页入口。 */

@@ -1,8 +1,10 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,6 +30,35 @@ class AdaptiveNavigationRailTest {
     @Test fun shortHeightHidesHeaderBeforeCollectingDestinations() = checkRail(400f, 1f, true, false)
     @Test fun tinyHeightCollectsDestinationsInMoreMenu() = checkRail(200f, 1f, true, true)
     @Test fun enlargedLabelsRemainReachable() = checkRail(300f, 2f, false, true)
+
+    @Test fun landscapePhoneUsesTheNarrowRailAndCountsSystemBarsOnce() =
+        runSkikoComposeUiTest(size = Size(853f, 384f)) {
+            var phone by mutableStateOf(true)
+            var bottomInset by mutableStateOf(0.dp)
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    MaterialTheme {
+                        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets(top = 43.dp))) {
+                            MainNavigationShell(
+                                MainTab.HOME, {}, false, null, 0, isPhone = phone,
+                                railWindowInsets = WindowInsets(left = 43.dp, top = 43.dp, bottom = bottomInset)
+                            ) { Box(Modifier.fillMaxSize().testTag("content")) }
+                        }
+                    }
+                }
+            }
+
+            fun contentStart() = onNodeWithTag("content").getBoundsInRoot().left
+            assertEquals(43.dp + 80.dp, contentStart())
+            onNodeWithContentDescription("更多导航").assertDoesNotExist()
+            MainTab.entries.forEach { onNode(hasText(it.title) and isSelectable()).assertIsDisplayed() }
+
+            runOnIdle { bottomInset = 24.dp }
+            onNodeWithContentDescription("更多导航").assertIsDisplayed()
+
+            runOnIdle { phone = false }
+            assertEquals(43.dp + 96.dp, contentStart())
+        }
 
     private fun checkRail(height: Float, fontScale: Float, dark: Boolean, hasOverflow: Boolean) =
         runSkikoComposeUiTest(size = Size(1000f, height)) {

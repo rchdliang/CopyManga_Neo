@@ -47,6 +47,8 @@ class IosPlatformHost(
     ProfilePlatform, DownloadNotificationPlatform, AutoCloseable {
     override val notificationSettingsUnavailableReason: String? = null
     override val backDispatcher = UiBackDispatcher()
+    @Composable override fun isPhone(): Boolean =
+        UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
     override val supportedProxyModes = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT)
     override val supportsPredictiveBack = true
     override fun batteryStatuses() = iosReaderBatteryStatuses()
