@@ -37,6 +37,7 @@ class ReaderListAndBubbleTest {
                 onChange = { value = it }, onFinished = { commits++ })
         } } }
         val slider = onNodeWithTag("reader-page-slider")
+        val thumb = onNodeWithTag("reader-page-thumb", useUnmergedTree = true)
         val bubble = onNodeWithTag("reader-page-bubble")
         bubble.assertDoesNotExist()
         slider.performTouchInput { down(Offset(width * .1f, centerY)) }
@@ -46,10 +47,12 @@ class ReaderListAndBubbleTest {
         mainClock.advanceTimeBy(48)
         bubble.assertIsDisplayed().assertTextEquals("第 2–3 页")
         val first = bubble.fetchSemanticsNode().boundsInWindow.center.x
+        assertEquals(thumb.fetchSemanticsNode().boundsInWindow.center.x, first, 1f)
         slider.performTouchInput { moveTo(Offset(width * .8f, centerY), delayMillis = 50) }
         mainClock.advanceTimeBy(48)
         bubble.assertIsDisplayed().assertTextEquals("第 17–18 页")
         val right = bubble.fetchSemanticsNode().boundsInWindow.center.x
+        assertEquals(thumb.fetchSemanticsNode().boundsInWindow.center.x, right, 1f)
         assertTrue(right > first)
         runOnIdle { assertEquals(0, commits) }
         slider.performTouchInput { up() }

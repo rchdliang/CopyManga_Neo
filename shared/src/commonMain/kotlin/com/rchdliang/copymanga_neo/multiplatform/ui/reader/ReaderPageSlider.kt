@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,30 +34,40 @@ internal fun ReaderPageSlider(
     val dragged by interactions.collectIsDraggedAsState()
     val haptics = LocalHapticFeedback.current
     val last = (total - 1).coerceAtLeast(1)
-    Box(modifier) {
-        Slider(value = value, enabled = total > 1, valueRange = 0f..last.toFloat(), steps = last - 1,
-            interactionSource = interactions, modifier = Modifier.fillMaxWidth().testTag("reader-page-slider"),
-            onValueChange = { raw ->
-                val page = raw.roundToInt().coerceIn(0, last)
-                if (page != value.roundToInt()) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                onChange(page.toFloat())
-            }, onValueChangeFinished = onFinished)
-        if (total > 1 && dragged) ReaderPageBubble(label, (value / last).coerceIn(0f, 1f))
-    }
+    val enabled = total > 1
+    ReaderSliderControl(
+        value = value, last = last, enabled = enabled,
+        interactions = interactions, modifier = modifier.fillMaxWidth().testTag("reader-page-slider"),
+        onValueChange = { raw ->
+            val page = raw.roundToInt().coerceIn(0, last)
+            if (page != value.roundToInt()) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            onChange(page.toFloat())
+        },
+        onValueChangeFinished = onFinished,
+        thumb = {
+            Box {
+                SliderDefaults.Thumb(interactions, modifier = Modifier.testTag("reader-page-thumb"), enabled = enabled)
+                if (enabled && dragged) ReaderPageBubble(label)
+            }
+        }
+    )
 }
 
 @Composable
-private fun ReaderPageBubble(label: String, progress: Float) {
-    val density = LocalDensity.current
-    val thumbInset = with(density) { 2.dp.toPx() }
-    val margin = with(density) { 4.dp.roundToPx() }
+internal expect fun ReaderSliderControl(
+    value: Float, last: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
+    onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, thumb: @Composable () -> Unit
+)
+
+@Composable
+private fun ReaderPageBubble(label: String) {
+    val margin = with(LocalDensity.current) { 4.dp.roundToPx() }
     var tipFraction by remember { mutableFloatStateOf(.5f) }
-    val position = remember(progress, thumbInset, margin) {
+    val position = remember(margin) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
                 popupContentSize: IntSize): IntOffset {
-                val fraction = if (layoutDirection == LayoutDirection.Rtl) 1f - progress else progress
-                val thumb = anchorBounds.left + thumbInset + fraction * (anchorBounds.width - 2 * thumbInset).coerceAtLeast(0f)
+                val thumb = anchorBounds.left + anchorBounds.width / 2f
                 val x = (thumb - popupContentSize.width / 2f).roundToInt().coerceIn(margin,
                     (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
                 tipFraction = ((thumb - x) / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f)

@@ -114,6 +114,16 @@ kotlin {
     }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs { browser { commonWebpackConfig { outputFileName = "copymanga-neo.js" } }; binaries.executable() }
+    // AndroidX 和 JetBrains Material3 的自定义滑块使用不同的重载。
+    applyDefaultHierarchyTemplate {
+        common {
+            group("nonAndroid") {
+                withJvm()
+                withIos()
+                withWasmJs()
+            }
+        }
+    }
     sourceSets {
         commonMain {
             kotlin.srcDir(generateReleaseVersion.flatMap { it.outputDirectory })
