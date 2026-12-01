@@ -7,6 +7,11 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDia
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -179,21 +184,29 @@ fun FavoritesContent(
 ) {
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(uiState.favorites.map { it.comic.pathWord })
     BackHandler(enabled = uiState.isSelectionMode, isTransient = true, onBack = onExitSelectionMode)
-    val showingNovels = uiState.selectedKind == FavoritesKind.NOVEL
-    val isLoading = if (showingNovels) uiState.novelsLoading else uiState.isLoading
-    val error = if (showingNovels) uiState.novelsError else uiState.error
-    val isEmpty = if (showingNovels) uiState.novels.isEmpty() else uiState.favorites.isEmpty()
-    // 未显示的标签没有布局，直接按排序重建状态，避免等待隐藏列表滚动。
+    val pager = rememberPagerState(initialPage = uiState.selectedKind.ordinal) { FavoritesKind.entries.size }
+    val canSwitchKind = !uiState.isSelectionMode && !uiState.isDeleting
+    val selectKind by rememberUpdatedState(onKindSelected)
+    LaunchedEffect(pager, uiState.selectedKind, canSwitchKind) {
+        // 先对齐点击或恢复的标签，再把手势最终停留的页面写回书架。
+        val selectedPage = uiState.selectedKind.ordinal
+        if (pager.currentPage != selectedPage || pager.currentPageOffsetFraction != 0f) {
+            pager.scrollToPage(selectedPage)
+        }
+        if (canSwitchKind) {
+            snapshotFlow { pager.settledPage }.collect { page ->
+                if (page != selectedPage) selectKind(FavoritesKind.entries[page])
+            }
+        }
+    }
     val comicGrid = key(uiState.sort) { rememberLazyGridState() }
     val novelGrid = key(uiState.sort) { rememberLazyGridState() }
-    val activeGrid = if (showingNovels) novelGrid else comicGrid
     val comicSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.favorites.isEmpty()) { rememberTopAppBarState() }
     val novelSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.novels.isEmpty()) { rememberTopAppBarState() }
-    val sortBarState = if (showingNovels) novelSortBar else comicSortBar
     val scrollScope = rememberCoroutineScope()
     GridLoadMoreEffect(
         novelGrid,
-        showingNovels && uiState.isLoggedIn && uiState.novelsHaveMore &&
+        uiState.selectedKind == FavoritesKind.NOVEL && uiState.isLoggedIn && uiState.novelsHaveMore &&
                 !uiState.novelsLoading && !uiState.novelsLoadingMore && !uiState.isDeleting &&
                 uiState.novelsError == null && uiState.novelLoadMoreError == null,
         uiState.novels.size, onMoreNovels
@@ -208,9 +221,9 @@ fun FavoritesContent(
                 onSelectAll = onSelectAll,
                 onInvert = onInvertSelection
             )
-        } else PrimaryTabRow(selectedTabIndex = uiState.selectedKind.ordinal, divider = {}) {
+        } else PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}) {
             FavoritesKind.entries.forEach { kind ->
-                val selected = uiState.selectedKind == kind
+                val selected = pager.currentPage == kind.ordinal
                 val updates = if (kind == FavoritesKind.COMIC) uiState.updatedComicCount else uiState.updatedNovelCount
                 Tab(
                     selected = selected,
@@ -234,178 +247,195 @@ fun FavoritesContent(
                 )
             }
         }
-        FavoritesRefreshLayout(
-            isRefreshing = isLoading,
-            onRefresh = onRefresh,
-            showSortBar = uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
-            sortBarState = sortBarState,
-            sortBar = { FavoritesSortControl(uiState.sort, !uiState.isDeleting, onSortSelected) },
+        val flingBehavior = PagerDefaults.flingBehavior(pager)
+        HorizontalPager(
+            state = pager,
+            userScrollEnabled = canSwitchKind,
+            flingBehavior = flingBehavior,
             modifier = Modifier.weight(1f).fillMaxWidth()
-        ) {
-            when {
-                !uiState.isLoggedIn -> {
-                    NotLoggedInContent(onNavigateToProfile = onNavigateToProfile)
-                }
+                .mouseDragScroll(pager, Orientation.Horizontal, enabled = canSwitchKind, flingBehavior = flingBehavior)
+        ) { page ->
+            val kind = FavoritesKind.entries[page]
+            val showingNovels = kind == FavoritesKind.NOVEL
+            val isLoading = if (showingNovels) uiState.novelsLoading else uiState.isLoading
+            val error = if (showingNovels) uiState.novelsError else uiState.error
+            val isEmpty = if (showingNovels) uiState.novels.isEmpty() else uiState.favorites.isEmpty()
+            val activeGrid = if (showingNovels) novelGrid else comicGrid
+            val sortBarState = if (showingNovels) novelSortBar else comicSortBar
+            FavoritesRefreshLayout(
+                isRefreshing = isLoading,
+                onRefresh = onRefresh,
+                showSortBar = uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
+                sortBarState = sortBarState,
+                sortBar = { FavoritesSortControl(uiState.sort, !uiState.isDeleting, onSortSelected) },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                when {
+                    !uiState.isLoggedIn -> {
+                        NotLoggedInContent(onNavigateToProfile = onNavigateToProfile)
+                    }
 
-                error != null && isEmpty -> {
-                    ErrorContent(
-                        error = error,
-                        onRetry = onRefresh
-                    )
-                }
+                    error != null && isEmpty -> {
+                        ErrorContent(
+                            error = error,
+                            onRetry = onRefresh
+                        )
+                    }
 
-                isEmpty && isLoading -> Unit
+                    isEmpty && isLoading -> Unit
 
-                isEmpty -> {
-                    EmptyContent(
-                        icon = Icons.Outlined.FavoriteBorder,
-                        title = "还没有收藏",
-                        description = if (showingNovels) "收藏喜欢的轻小说，就能在这里继续阅读。" else "收藏喜欢的漫画，就能在这里继续阅读。",
-                        modifier = Modifier.align(Alignment.Center)
-                    ) {
-                        FilledTonalButton(onClick = onDiscover) {
-                            Text("去发现${uiState.selectedKind.label}", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    isEmpty -> {
+                        EmptyContent(
+                            icon = Icons.Outlined.FavoriteBorder,
+                            title = "还没有收藏",
+                            description = if (showingNovels) "收藏喜欢的轻小说，就能在这里继续阅读。" else "收藏喜欢的漫画，就能在这里继续阅读。",
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            FilledTonalButton(onClick = onDiscover) {
+                                Text("去发现${kind.label}", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
                         }
                     }
-                }
 
-                else -> {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        MouseDragLazyVerticalGrid(
-                            state = activeGrid,
-                            columns = GridCells.Adaptive(120.dp),
-                            contentPadding = PaddingValues(
-                                start = 8.dp,
-                                end = 8.dp,
-                                top = 4.dp
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (error != null) item(
-                                span = { GridItemSpan(maxLineSpan) },
-                                key = "refresh_error"
+                    else -> {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            MouseDragLazyVerticalGrid(
+                                state = activeGrid,
+                                columns = GridCells.Adaptive(120.dp),
+                                contentPadding = PaddingValues(
+                                    start = 8.dp,
+                                    end = 8.dp,
+                                    top = 4.dp
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                TextButton(onClick = onRefresh) {
-                                    Text(
-                                        "$error，点击重试",
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                if (error != null) item(
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    key = "refresh_error"
+                                ) {
+                                    TextButton(onClick = onRefresh) {
+                                        Text(
+                                            "$error，点击重试",
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                            }
-                            if (showingNovels) {
-                                items(uiState.novels, key = { "novel:${it.collectId}" }) { entry ->
-                                    val book = entry.book
-                                    val progress = uiState.novelReadingProgress[book.path]
-                                    val (statusText, statusColor) = rememberReadingStatus(
-                                        tracking = uiState.novelReadingStates[book.path],
-                                        lastReadChapterId = progress?.chapter.orEmpty(),
-                                        lastReadChapterName = progress?.name.orEmpty(),
-                                        latestChapterId = entry.lastChapterId,
-                                        latestChapterName = entry.lastChapterName
-                                    )
-                                    NovelTransitionCard(
-                                        book = book, source = "bookshelf",
-                                        statusText = statusText,
-                                        statusColor = statusColor,
-                                        isSelected = entry.collectId in uiState.selectedIds,
-                                        selectionMode = uiState.isSelectionMode,
-                                        onClick = {
-                                            if (uiState.isSelectionMode) onToggleSelection(entry.collectId)
-                                            else onNovelClick(book.path)
-                                        },
-                                        onLongClick = { onEnterSelectionMode(entry.collectId) }
-                                    )
-                                }
-                                if (uiState.novelsLoadingMore || uiState.novelLoadMoreError != null) {
-                                    item(
-                                        span = { GridItemSpan(maxLineSpan) },
-                                        key = "novel_pagination"
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            contentAlignment = Alignment.Center
+                                if (showingNovels) {
+                                    items(uiState.novels, key = { "novel:${it.collectId}" }) { entry ->
+                                        val book = entry.book
+                                        val progress = uiState.novelReadingProgress[book.path]
+                                        val (statusText, statusColor) = rememberReadingStatus(
+                                            tracking = uiState.novelReadingStates[book.path],
+                                            lastReadChapterId = progress?.chapter.orEmpty(),
+                                            lastReadChapterName = progress?.name.orEmpty(),
+                                            latestChapterId = entry.lastChapterId,
+                                            latestChapterName = entry.lastChapterName
+                                        )
+                                        NovelTransitionCard(
+                                            book = book, source = "bookshelf",
+                                            statusText = statusText,
+                                            statusColor = statusColor,
+                                            isSelected = entry.collectId in uiState.selectedIds,
+                                            selectionMode = uiState.isSelectionMode,
+                                            onClick = {
+                                                if (uiState.isSelectionMode) onToggleSelection(entry.collectId)
+                                                else onNovelClick(book.path)
+                                            },
+                                            onLongClick = { onEnterSelectionMode(entry.collectId) }
+                                        )
+                                    }
+                                    if (uiState.novelsLoadingMore || uiState.novelLoadMoreError != null) {
+                                        item(
+                                            span = { GridItemSpan(maxLineSpan) },
+                                            key = "novel_pagination"
                                         ) {
-                                            if (uiState.novelsLoadingMore) LoadingIndicator(
-                                                Modifier.size(28.dp)
-                                            )
-                                            else TextButton(onClick = onRetryMoreNovels) {
-                                                Text(
-                                                    "加载更多失败，点击重试",
-                                                    color = MaterialTheme.colorScheme.primary
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (uiState.novelsLoadingMore) LoadingIndicator(
+                                                    Modifier.size(28.dp)
                                                 )
+                                                else TextButton(onClick = onRetryMoreNovels) {
+                                                    Text(
+                                                        "加载更多失败，点击重试",
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                } else items(
+                                    items = uiState.favorites,
+                                    key = { it.comic.pathWord }
+                                ) { favorite ->
+                                    val isSelected = favorite.uuid in uiState.selectedIds
+                                    val comic = favorite.comic
+                                    val (statusText, statusColor) = rememberReadingStatus(comic, uiState.comicReadingStates[comic.pathWord])
+                                    ComicCard(
+                                        name = comic.name,
+                                        cover = comic.cover,
+                                        subtitle = comic.author?.firstOrNull()?.name,
+                                        statusText = statusText,
+                                        statusColor = statusColor,
+                                        isSelected = isSelected,
+                                        sharedTransitionKey = if (uiState.isSelectionMode) null else "bookshelf:${comic.pathWord}",
+                                        comicPathWord = comic.pathWord,
+                                        onClick = {
+                                            if (uiState.isSelectionMode) {
+                                                onToggleSelection(favorite.uuid)
+                                            } else {
+                                                onComicClick(comic.pathWord)
+                                            }
+                                        },
+                                        onLongClick = { onEnterSelectionMode(favorite.uuid) }
+                                    )
                                 }
-                            } else items(
-                                items = uiState.favorites,
-                                key = { it.comic.pathWord }
-                            ) { favorite ->
-                                val isSelected = favorite.uuid in uiState.selectedIds
-                                val comic = favorite.comic
-                                val (statusText, statusColor) = rememberReadingStatus(comic, uiState.comicReadingStates[comic.pathWord])
-                                ComicCard(
-                                    name = comic.name,
-                                    cover = comic.cover,
-                                    subtitle = comic.author?.firstOrNull()?.name,
-                                    statusText = statusText,
-                                    statusColor = statusColor,
-                                    isSelected = isSelected,
-                                    sharedTransitionKey = if (uiState.isSelectionMode) null else "bookshelf:${comic.pathWord}",
-                                    comicPathWord = comic.pathWord,
+                            }
+
+                            val showReturnToTop = rememberReturnToTopVisibility(activeGrid, sortBarState)
+                            val fabBottomPadding = 16.dp
+                            val fabBottomInset = with(LocalDensity.current) { fabBottomPadding.roundToPx() }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showReturnToTop && !uiState.isDeleting,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 16.dp, bottom = fabBottomPadding),
+                                enter = slideInVertically(tween(250, easing = LinearOutSlowInEasing)) { it + fabBottomInset },
+                                exit = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it + fabBottomInset }
+                            ) {
+                                FloatingActionButton(
                                     onClick = {
-                                        if (uiState.isSelectionMode) {
-                                            onToggleSelection(favorite.uuid)
-                                        } else {
-                                            onComicClick(comic.pathWord)
-                                        }
-                                    },
-                                    onLongClick = { onEnterSelectionMode(favorite.uuid) }
-                                )
-                            }
-                        }
-
-                        val showReturnToTop = rememberReturnToTopVisibility(activeGrid, sortBarState)
-                        val fabBottomPadding = 16.dp
-                        val fabBottomInset = with(LocalDensity.current) { fabBottomPadding.roundToPx() }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showReturnToTop && !uiState.isDeleting,
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                                .padding(end = 16.dp, bottom = fabBottomPadding),
-                            enter = slideInVertically(tween(250, easing = LinearOutSlowInEasing)) { it + fabBottomInset },
-                            exit = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it + fabBottomInset }
-                        ) {
-                            FloatingActionButton(
-                                onClick = {
-                                    sortBarState.heightOffset = 0f
-                                    scrollScope.launch { activeGrid.animateScrollToItem(0) }
+                                        sortBarState.heightOffset = 0f
+                                        scrollScope.launch { activeGrid.animateScrollToItem(0) }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.ArrowUpward, contentDescription = "返回顶部")
                                 }
-                            ) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = "返回顶部")
                             }
-                        }
 
-                        // 删除中遮罩
-                        if (uiState.isDeleting) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
+                            // 删除中遮罩
+                            if (uiState.isDeleting) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
+                                }
                             }
-                        }
 
+                        }
                     }
                 }
             }
         }
-        if (uiState.isSelectionMode && uiState.isLoggedIn && !isEmpty) {
+        val hasItems = if (uiState.selectedKind == FavoritesKind.NOVEL) uiState.novels.isNotEmpty() else uiState.favorites.isNotEmpty()
+        if (uiState.isSelectionMode && uiState.isLoggedIn && hasItems) {
             SelectionBottomBar(
                 selectedCount = uiState.selectedIds.size,
                 enabled = uiState.selectedIds.isNotEmpty() && !uiState.isDeleting,

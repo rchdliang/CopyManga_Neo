@@ -31,6 +31,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class FavoritesSortUiTest {
+    private val verticalGrid = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
     private val platform = object : UiPlatform {
         override val backDispatcher = UiBackDispatcher()
         override suspend fun shareText(title: String, text: String) = Result.success(Unit)
@@ -107,6 +109,46 @@ class FavoritesSortUiTest {
         }
     }
 
+    @Test fun swipingSwitchesShelvesAndPreservesGridPosition() = runSkikoComposeUiTest(size = Size(360f, 640f)) {
+        var shelf by mutableStateOf(FavoritesUiState(isLoggedIn = true, favorites = favorites))
+        val changes = mutableListOf<FavoritesKind>()
+        setShelfContent {
+            FavoritesContent(
+                uiState = shelf, onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
+                onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
+                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {},
+                onKindSelected = { kind ->
+                    changes += kind
+                    shelf = shelf.copy(selectedKind = kind)
+                }
+            )
+        }
+        val grid = onNode(verticalGrid)
+        grid.performScrollToIndex(32)
+        val card = onNodeWithText("漫画 32")
+        val bounds = card.fetchSemanticsNode().boundsInRoot
+        grid.performTouchInput { swipeLeft() }
+        onNodeWithText("轻小说").assertIsSelected()
+        onNodeWithText("去发现轻小说").assertIsDisplayed()
+
+        onRoot().performTouchInput { swipeRight() }
+        onNodeWithText("漫画").assertIsSelected()
+        assertEquals(bounds, card.fetchSemanticsNode().boundsInRoot)
+        onNodeWithText("轻小说").performClick()
+        onNodeWithText("去发现轻小说").assertIsDisplayed()
+        onRoot().performMouseInput {
+            moveTo(Offset(35f, 300f))
+            press()
+            moveBy(Offset(140f, 0f))
+            moveBy(Offset(140f, 0f))
+            release()
+        }
+        onNodeWithText("漫画").assertIsSelected()
+        runOnIdle {
+            assertEquals(listOf(FavoritesKind.NOVEL, FavoritesKind.COMIC, FavoritesKind.NOVEL, FavoritesKind.COMIC), changes)
+        }
+    }
+
     @Test fun scrollingHidesSortAndReturningToTopRestoresIt() = runSkikoComposeUiTest(size = Size(360f, 640f)) {
         var refreshes = 0
         setShelfContent {
@@ -117,7 +159,7 @@ class FavoritesSortUiTest {
                 onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
             )
         }
-        val grid = onNode(hasScrollToIndexAction())
+        val grid = onNode(verticalGrid)
         val sort = onNodeWithContentDescription("排序方式")
         val toTop = onNodeWithContentDescription("返回顶部")
         sort.assertIsDisplayed()
@@ -173,6 +215,7 @@ class FavoritesSortUiTest {
             FavoritesContent(
                 uiState = shelf,
                 onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
+                onKindSelected = { shelf = shelf.copy(selectedKind = it) },
                 onEnterSelectionMode = { shelf = shelf.copy(isSelectionMode = true, selectedIds = setOf(it)) },
                 onExitSelectionMode = { shelf = shelf.copy(isSelectionMode = false, selectedIds = emptySet()) },
                 onSelectAll = { shelf = shelf.copy(selectedIds = favorites.map { it.uuid }.toSet()) },
@@ -180,11 +223,13 @@ class FavoritesSortUiTest {
                 onToggleSelection = {}, onRemoveSelected = {}
             )
         }
-        onNode(hasScrollToIndexAction()).performScrollToIndex(32)
+        onNode(verticalGrid).performScrollToIndex(32)
         val card = onNodeWithText("漫画 32")
         val bounds = card.fetchSemanticsNode().boundsInRoot
         card.performTouchInput { longClick() }
         onNodeWithText("轻小说").assertDoesNotExist()
+        onNode(verticalGrid).performTouchInput { swipeLeft() }
+        runOnIdle { assertEquals(FavoritesKind.COMIC, shelf.selectedKind) }
         onNodeWithText("已选 1 部").assertIsDisplayed()
         onNodeWithText("移除 1 部").assertIsDisplayed()
         assertEquals(bounds, card.fetchSemanticsNode().boundsInRoot)
