@@ -7,11 +7,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** Raw strings may exist only in memory and OS-protected storage, never ordinary files or logs. */
-interface SecureCredentialEnvelopeBackend {
+interface ProtectedStringStorage {
     /** null means genuinely absent. Locked, unreadable and malformed records must throw. */
     suspend fun readEnvelope(): String?
     /** Replace one protected item atomically. Empty snapshots are written, never deleted. */
     suspend fun writeEnvelope(value: String)
+}
+
+interface SecureCredentialEnvelopeBackend : ProtectedStringStorage {
     suspend fun readLegacy(mode: RequestMode): String?
 }
 

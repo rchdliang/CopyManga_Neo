@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 
@@ -47,6 +48,7 @@ internal fun DataSettingsScreen(
     onNavigateBack: () -> Unit,
     settings: SettingsViewModel,
     backup: SettingsBackupViewModel,
+    webDav: WebDavSyncRepository,
     onOpenLogs: () -> Unit
 ) {
     val state by settings.uiState.collectAsStateWithLifecycle()
@@ -70,7 +72,8 @@ internal fun DataSettingsScreen(
         onCancelRestore = backup::cancelRestore,
         restorePending = backupState.restorePending,
         onClearNovelCache = settings::clearNovelCache,
-        onOpenLogs = onOpenLogs
+        onOpenLogs = onOpenLogs,
+        webDavSection = { WebDavSettingsSection(webDav) }
     )
     if (backupState.pendingImport != null && LocalRouteActive.current) {
         val userData = backupState.pendingImportUserData
@@ -120,7 +123,8 @@ internal fun DataSettingsPage(
     onImportUserData: () -> Unit = {},
     onCancelRestore: () -> Unit = {},
     restorePending: Boolean = false,
-    onOpenLogs: () -> Unit = {}
+    onOpenLogs: () -> Unit = {},
+    webDavSection: @Composable () -> Unit = {}
 ) {
     var confirmation by rememberSaveable { mutableStateOf<DataSettingsAction?>(null) }
     val cache =
@@ -165,9 +169,10 @@ internal fun DataSettingsPage(
                 modifier = Modifier.padding(8.dp)
             )
         }
+        webDavSection()
         ProfileSectionTitle("用户数据备份")
         Text(
-            "个人数据备份：标注、历史、书签、进度、偏好与屏蔽标签。\n不含登录凭据、下载文件和网络配置。\n不兼容原 Android 版备份。",
+            "个人数据备份：标注、历史、书签、进度、偏好与屏蔽标签，不含登录凭据、下载文件和网络配置。",
             Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium

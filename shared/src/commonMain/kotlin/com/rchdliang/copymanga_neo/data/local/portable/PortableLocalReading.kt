@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.domain.repository.LocalReadingRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
@@ -13,7 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
 /** Account-isolated, app-scope persistence; deletion cutoffs also fence in-flight position writes. */
-class PortableLocalReading(storage: DocumentStorage, private val scope: CoroutineScope, initializeImmediately: Boolean = true) : LocalReadingRepository {
+class PortableLocalReading(storage: DocumentStorage, private val scope: CoroutineScope, initializeImmediately: Boolean = true,
+    private val onSyncBoundary: () -> Unit = {}) : LocalReadingRepository {
     private val document = DocumentStore(storage, "reading-library.json", LocalReadingSnapshot.serializer(), LocalReadingSnapshot(),
         validate = PortableBackupCodec::validateReading, maximumBytes = PortableBackupCodec.MAX_READING_BYTES)
     override val snapshot = document.state
@@ -22,6 +24,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     private val completed = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val versions = MutableStateFlow(Clock.System.now().toEpochMilliseconds())
     private val writes = Channel<Unit>(Channel.CONFLATED)
+    private val activeReadingKey = MutableStateFlow<String?>(null)
     private val operations = Mutex()
     private var initial: Result<Unit>? = null
     init {
@@ -51,6 +54,8 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     }
     override suspend fun retryRead(): Result<Unit> = operations.withLock { loadLocked() }
     suspend fun awaitReady(): Result<Unit> = operations.withLock { initializeLocked() }
+    internal val webDav = WebDavSection(document, prepare = { flush().getOrThrow() }, update = ::mutate,
+        captureValidated = WebDavRows::captureLibrary, mergeValues = ::mergeWebDavReading)
     private suspend fun mutate(transform: (LocalReadingSnapshot) -> LocalReadingSnapshot): Result<Unit> = operations.withLock {
         initializeLocked().exceptionOrNull()?.let { return@withLock Result.failure(it) }
         document.update(transform).onSuccess { observeVersions(snapshot.value) }
@@ -115,8 +120,13 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
             if ((old[record.key]?.updatedAt ?: -1) > record.updatedAt) old else old + (record.key to record)
         }
         writes.trySend(Unit)
+        val previous = activeReadingKey.getAndUpdate { record.key }
+        if (previous != null && previous != record.key) onSyncBoundary()
     }
-    override fun flushAsync() { scope.launch { flush() } }
+    override fun flushAsync() {
+        val wasReading = activeReadingKey.getAndUpdate { null } != null
+        scope.launch { if (flush().isSuccess && wasReading) onSyncBoundary() }
+    }
     override suspend fun flush(): Result<Unit> = withContext(NonCancellable) {
         operations.withLock {
             initializeLocked().exceptionOrNull()?.let { return@withLock Result.failure(it) }
@@ -155,7 +165,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
         fun same(value: LocalReadingRecord) = value.key == r.key && value.page == r.page && value.section == r.section && value.line == r.line && value.character == r.character
         s.copy(bookmarks = if (s.bookmarks.any(::same)) s.bookmarks.filterNot(::same)
             else s.bookmarks + r.copy(title = safeBookTitle(r.path, r.title)))
-    }
+    }.onSuccess { onSyncBoundary() }
     override suspend fun updateMetadata(owner: String, kind: String, path: String, title: String, cover: String, authors: String): Result<Unit> {
         fun enrich(r: LocalReadingRecord) = if (r.owner == owner && r.kind == kind && r.path == path) r.copy(
             title = safeBookTitle(path, title, r.title), cover = cover.ifBlank { r.cover }, authors = authors.ifBlank { r.authors }) else r
@@ -164,7 +174,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
             s.copy(records = s.records.map(::enrich), bookmarks = s.bookmarks.map(::enrich))
         }
     }
-    override suspend fun removeBookmark(r: LocalReadingRecord) = mutate { it.copy(bookmarks = it.bookmarks - r) }
+    override suspend fun removeBookmark(r: LocalReadingRecord) = mutate { it.copy(bookmarks = it.bookmarks - r) }.onSuccess { onSyncBoundary() }
     override suspend fun removeHistory(r: LocalReadingRecord): Result<Unit> {
         var time = -1L
         return mutate { s ->
@@ -175,6 +185,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
         }.onSuccess {
             completed.update { keys -> keys.filterNot { (key, version) -> key.startsWith(r.bookKey) && version <= time } }
             pending.update { records -> records.filterNot { (_, value) -> value.bookKey == r.bookKey && value.updatedAt <= time } }
+            onSyncBoundary()
         }
     }
     override suspend fun clearHistory(owner: String): Result<Unit> {
@@ -187,6 +198,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
         }.onSuccess {
             completed.update { keys -> keys.filterNot { (key, version) -> key.startsWith("${owner.length}:$owner") && version <= time } }
             pending.update { records -> records.filterNot { (_, value) -> value.owner == owner && value.updatedAt <= time } }
+            onSyncBoundary()
         }
     }
     suspend fun merge(incoming: LocalReadingSnapshot) = mutate { current ->

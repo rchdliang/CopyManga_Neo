@@ -241,7 +241,7 @@ internal fun SettingsPage(
                         }
                         ProfileSectionTitle("应用管理")
                         ProfileListItem(
-                            Icons.Outlined.Storage, "数据管理", "图片缓存、设置备份与诊断日志",
+                            Icons.Outlined.Storage, "数据管理", "WebDAV 同步、备份、缓存与诊断日志",
                             index = 0, count = 3, onClick = onNavigateToData
                         )
                         ProfileListItem(

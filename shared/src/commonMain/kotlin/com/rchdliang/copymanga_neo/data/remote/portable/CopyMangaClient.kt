@@ -10,7 +10,6 @@ import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -357,13 +356,6 @@ class CopyMangaClient(
     private suspend fun bounded(response:HttpResponse,maximum:Int)=BoundedResponse(
         response.status,response.headers,response.request.url,readBounded(response,maximum)
     )
-    private suspend fun readBounded(response: HttpResponse, maximum: Int): ByteArray {
-        val channel=response.bodyAsChannel()
-        response.contentLength()?.let { if(it>maximum){channel.cancel();error("响应超过大小限制")} }
-        val chunks=mutableListOf<ByteArray>();var size=0
-        while(true) { val buffer=ByteArray(minOf(8192L,maximum.toLong()-size+1).toInt());val read=channel.readAvailable(buffer);if(read<0)break;if(read==0)continue;size+=read;if(size>maximum){channel.cancel();error("响应超过大小限制")};chunks+=buffer.copyOf(read) }
-        val result=ByteArray(size);var offset=0;chunks.forEach { it.copyInto(result,offset);offset+=it.size };return result
-    }
     private fun requiresMemberForm(method:String,path:String)=
         (method=="POST"&&path in setOf("/api/v3/member/collect/comic","/api/v3/member/collect/book","/api/v3/member/comment","/api/v3/member/bookcomment","/api/v3/member/roast","/api/v3/member/comment/report","/api/v3/member/bookcomment/report","/api/v3/member/roast/report","/api/v3/member/update/info"))||
         (method=="DELETE"&&path in setOf("/api/v3/member/collect/comics","/api/v3/member/collect/books","/api/v3/member/browse/comics","/api/v3/member/comment","/api/v3/member/roast"))

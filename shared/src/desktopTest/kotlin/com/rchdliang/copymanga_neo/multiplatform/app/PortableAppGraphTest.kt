@@ -32,6 +32,27 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 
+internal fun services(root: Path) = PortableAppServices(
+    documents = platformDocumentStorage(root.resolve("settings").toString()),
+    cache = platformCacheStorage(root.resolve("cache").toString()),
+    secureCredentials = MemorySecureCredentialStorage(),
+    deviceName = "test", deviceModel = "test",
+    createHttpClient = { _, _ -> HttpClient(MockEngine { respondError(io.ktor.http.HttpStatusCode.ServiceUnavailable) }) },
+    proxyPolicy = PortableProxyPolicy.EngineDefault,
+    downloadServices = { scope, settings, client, _, _ ->
+        val monitor = object : DownloadNetworkMonitor {
+            override val connections = MutableStateFlow(DownloadConnection(false, false))
+        }
+        AppDownloadServices(object : DownloadRuntime { override fun onWorkAvailable() = Unit },
+            DownloadNetworkPolicy(settings, monitor, scope), object : DownloadClientProvider {
+                override fun client(policy: DownloadNetworkState): HttpClient { check(policy.allowed); return client() }
+            })
+    },
+    comicExportIo = FileComicExportIo(root.resolve("cache/downloads").toString()),
+    readerImageIo = FileReaderImageIo(root.resolve("exports").toString()),
+    imageContext = PlatformContext.INSTANCE
+)
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PortableAppGraphTest {
     @Test fun activeHomeCanRequestOffMainBeforeUiCollectionButInactiveHomeWaitsForStart() = runTest {
@@ -793,27 +814,6 @@ class PortableAppGraphTest {
             assertEquals(listOf("7"), assertIs<ReaderUiState.Success>(model.uiState.value).chapters.map { it.uuid })
         } finally { release.complete(Unit); model.viewModelScope.cancel(); graph.close(); Dispatchers.resetMain(); root.toFile().deleteRecursively() }
     }
-
-    private fun services(root: Path) = PortableAppServices(
-        documents = platformDocumentStorage(root.resolve("settings").toString()),
-        cache = platformCacheStorage(root.resolve("cache").toString()),
-        secureCredentials = MemorySecureCredentialStorage(),
-        deviceName = "test", deviceModel = "test",
-        createHttpClient = { _, _ -> HttpClient(MockEngine { respondError(io.ktor.http.HttpStatusCode.ServiceUnavailable) }) },
-        proxyPolicy = PortableProxyPolicy.EngineDefault,
-                downloadServices = { scope, settings, client, _, _ ->
-            val monitor = object : DownloadNetworkMonitor {
-                override val connections = MutableStateFlow(DownloadConnection(false, false))
-            }
-            AppDownloadServices(object : DownloadRuntime { override fun onWorkAvailable() = Unit },
-                DownloadNetworkPolicy(settings, monitor, scope), object : DownloadClientProvider {
-                    override fun client(policy: DownloadNetworkState): HttpClient { check(policy.allowed); return client() }
-                })
-        },
-        comicExportIo = FileComicExportIo(root.resolve("cache/downloads").toString()),
-        readerImageIo = FileReaderImageIo(root.resolve("exports").toString()),
-        imageContext = PlatformContext.INSTANCE
-    )
 
     @Test fun startupPersistenceAndRestartUseActualPortableRepositories() = runTest {
         val root = Files.createTempDirectory("copymanga-graph-")

@@ -257,6 +257,7 @@ private fun ProfileScreenContent(
             ProfilePage.DATA -> DataSettingsScreen(
                 settings = services.settings,
                 backup = services.backup,
+                webDav = services.webDav,
                 onOpenLogs = { open(ProfilePage.DIAGNOSTIC_LOGS) },
                 onNavigateBack = back
             )

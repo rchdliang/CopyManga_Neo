@@ -32,8 +32,8 @@ internal val storageJson = Json { ignoreUnknownKeys = true; encodeDefaults = tru
 /** Load failure never silently overwrites the original; mutations require a successful read. */
 class DocumentStore<T>(
     private val storage: DocumentStorage,
-    private val key: String,
-    private val serializer: KSerializer<T>,
+    internal val key: String,
+    internal val serializer: KSerializer<T>,
     private val defaultValue: T,
     private val validate: (T) -> Unit = {},
     private val maximumBytes: Int? = null,

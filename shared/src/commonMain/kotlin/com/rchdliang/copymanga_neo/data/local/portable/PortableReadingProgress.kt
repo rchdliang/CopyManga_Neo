@@ -44,6 +44,19 @@ class PortableReadingProgress(
     private val versions = MutableStateFlow(Version(Clock.System.now().toEpochMilliseconds(), state.snapshot.generation))
     private val loadMutex = Mutex()
     private val firstLoad = CompletableDeferred<Unit>()
+    internal val webDav = WebDavSection(document, mergeValues = ::mergeWebDavProgress,
+        prepare = { firstLoad.await(); document.ensureLoaded().getOrThrow() },
+        portable = { data -> data.copy(owners = data.owners.mapValues { (_, books) ->
+            books.mapValues { (_, position) -> position.copy(pendingSync = false) }
+        }) },
+        restoreLocal = { current, merged -> merged.copy(owners = merged.owners.mapValues { (owner, books) ->
+            books.mapValues { (path, position) ->
+                val previous = current.owners[owner]?.get(path)
+                position.copy(pendingSync = previous?.pendingSync == true && previous.version == position.version &&
+                    previous.chapterUuid == position.chapterUuid)
+            }
+        }) },
+        update = { transform -> document.update { current -> transform(current).also(::observeVersions) } })
     private val syncMutex = Mutex()
     private val signals = Channel<Unit>(Channel.CONFLATED)
     override val currentOwner: String get() = state.snapshot.session().owner
@@ -83,10 +96,7 @@ class PortableReadingProgress(
         if (version < requestedLoads.value) return@withLock
         load.value = Load(version)
         document.load()
-        val data = document.state.value
-        val highest = maxOf(data.owners.values.flatMap { it.values }.maxOfOrNull { it.version } ?: 0,
-            data.cleared.values.maxOrNull() ?: 0)
-        versions.update { it.copy(value = maxOf(it.value, highest)) }
+        observeVersions(document.state.value)
         // Ready means the attempt finished. The snapshot error distinguishes failure from success.
         if (version == requestedLoads.value) load.value = Load(version, true)
         firstLoad.complete(Unit)
@@ -94,6 +104,11 @@ class PortableReadingProgress(
     }
 
     override suspend fun awaitOwner(): String = currentOwner
+    private fun observeVersions(data: ProgressDocument) {
+        val highest = maxOf(data.owners.values.maxOfOrNull { books -> books.values.maxOfOrNull { it.version } ?: 0 } ?: 0,
+            data.cleared.values.maxOrNull() ?: 0)
+        versions.update { it.copy(value = maxOf(it.value, highest)) }
+    }
     override suspend fun awaitReady(owner: String, minimumLoadVersion: Long): ReadingProgressSnapshot =
         withTimeoutOrNull(15_000) {
             progress.first { it.owner == owner && it.isReady && it.loadVersion >= minimumLoadVersion }

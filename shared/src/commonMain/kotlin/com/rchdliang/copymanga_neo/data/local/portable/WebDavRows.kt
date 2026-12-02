@@ -1,0 +1,141 @@
+package com.rchdliang.copymanga_neo.data.local.portable
+
+import com.rchdliang.copymanga_neo.domain.reading.ReadingMergePolicy
+import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
+import com.rchdliang.copymanga_neo.domain.model.LocalReadingSnapshot
+import kotlinx.serialization.json.*
+
+/** Each section contains named maps of independently replaceable records. JSON null deletes a record. */
+internal object WebDavRows {
+    const val LIBRARY = "reading-library.json"
+    const val NOTES = "novel-annotations.json"
+    const val PROGRESS = "reading-progress.json"
+    const val SHELF = "shelf-reading.json"
+    private val groups = mapOf(
+        LIBRARY to setOf("records", "bookmarks", "deleted", "deletedBooks", "clearedOwners"),
+        NOTES to setOf("annotations"), PROGRESS to setOf("positions", "cleared"), SHELF to setOf("records")
+    )
+    val empty = JsonObject(groups.mapValues { (_, names) -> JsonObject(names.associateWith { JsonObject(emptyMap()) }) })
+
+    private fun identity(record: JsonObject, vararg fields: String) =
+        ReadingMergePolicy.key(*fields.map { record.getValue(it).jsonPrimitive.content }.toTypedArray())
+    private fun position(value: JsonElement) = identity(value.jsonObject, "owner", "kind", "path", "chapter")
+    private fun bookmark(value: JsonElement) = identity(value.jsonObject,
+        "owner", "kind", "path", "chapter", "page", "section", "line", "character")
+    private fun annotation(value: JsonElement) = identity(value.jsonObject, "owner", "mode", "path", "volume", "id")
+    private fun index(list: JsonArray, key: (JsonElement) -> String) =
+        JsonObject(list.associateBy(key)).also { require(it.size == list.size) }
+    private fun list(map: JsonElement, key: (JsonElement) -> String) =
+        JsonArray(map.jsonObject.map { (id, record) -> require(id == key(record)); record })
+
+    /** PortableLocalReading already validates and bounds this document on every disk commit.
+     * Retain encoded rows for untouched chapters, even if a single page changed in a large library. */
+    fun captureLibrary(now: LocalReadingSnapshot, old: LocalReadingSnapshot?, cached: JsonObject?): JsonObject {
+        fun records(name: String, next: List<LocalReadingRecord>, previous: List<LocalReadingRecord>?,
+            key: (LocalReadingRecord) -> String): JsonObject {
+            val rows = cached?.get(name)?.jsonObject
+            if (rows != null && next === previous) return rows
+            val prior = previous?.associateBy(key)
+            return buildJsonObject {
+                for (record in next) {
+                    val id = key(record)
+                    val existing = rows?.get(id)?.takeIf { prior?.get(id) == record }
+                    put(id, existing ?: webDavJson.encodeToJsonElement(record))
+                }
+            }
+        }
+        fun times(name: String, next: Map<String, Long>, previous: Map<String, Long>?) =
+            cached?.get(name)?.takeIf { next === previous } ?: webDavJson.encodeToJsonElement(next)
+        return buildJsonObject {
+            put("records", records("records", now.records, old?.records) { it.key })
+            put("bookmarks", records("bookmarks", now.bookmarks, old?.bookmarks) {
+                it.key + ReadingMergePolicy.key(it.page.toString(), it.section, it.line.toString(), it.character.toString())
+            })
+            put("deleted", times("deleted", now.deleted, old?.deleted))
+            put("deletedBooks", times("deletedBooks", now.deletedBooks, old?.deletedBooks))
+            put("clearedOwners", times("clearedOwners", now.clearedOwners, old?.clearedOwners))
+        }
+    }
+
+    fun index(section: String, value: JsonElement): JsonObject = when (section) {
+        LIBRARY -> JsonObject(value.jsonObject + mapOf(
+            "records" to index(value.jsonObject.getValue("records").jsonArray, ::position),
+            "bookmarks" to index(value.jsonObject.getValue("bookmarks").jsonArray, ::bookmark)))
+        NOTES -> buildJsonObject { put("annotations", index(value.jsonArray, ::annotation)) }
+        PROGRESS -> buildJsonObject {
+            put("cleared", value.jsonObject.getValue("cleared"))
+            put("positions", buildJsonObject {
+                for ((owner, books) in value.jsonObject.getValue("owners").jsonObject) {
+                    for ((path, record) in books.jsonObject) put(ReadingMergePolicy.key(owner, path),
+                        buildJsonArray { add(owner); add(path); add(record) })
+                }
+            })
+        }
+        SHELF -> value.jsonObject
+        else -> error("未知同步分区")
+    }
+
+    fun document(section: String, rows: JsonObject): JsonElement {
+        require(rows.keys == groups.getValue(section))
+        rows.values.forEach { require(it is JsonObject) }
+        return when (section) {
+            LIBRARY -> JsonObject(rows + mapOf("records" to list(rows.getValue("records"), ::position),
+                "bookmarks" to list(rows.getValue("bookmarks"), ::bookmark)))
+            NOTES -> list(rows.getValue("annotations"), ::annotation)
+            PROGRESS -> {
+                val owners = mutableMapOf<String, MutableMap<String, JsonElement>>()
+                for ((id, entry) in rows.getValue("positions").jsonObject) {
+                    val row = entry.jsonArray
+                    require(row.size == 3)
+                    val owner = row[0].jsonPrimitive.content
+                    val path = row[1].jsonPrimitive.content
+                    require(id == ReadingMergePolicy.key(owner, path))
+                    owners.getOrPut(owner) { mutableMapOf() }[path] = row[2]
+                }
+                buildJsonObject {
+                    put("owners", JsonObject(owners.mapValues { JsonObject(it.value) }))
+                    put("cleared", rows.getValue("cleared"))
+                }
+            }
+            SHELF -> rows
+            else -> error("未知同步分区")
+        }
+    }
+
+    fun diff(before: JsonObject, after: JsonObject): JsonObject = buildJsonObject {
+        for ((section, next) in after) {
+            val previous = before.getValue(section).jsonObject
+            if (previous === next) continue
+            val changes = buildJsonObject {
+                for ((name, values) in next.jsonObject) {
+                    val old = previous.getValue(name).jsonObject
+                    val now = values.jsonObject
+                    if (old === now) continue
+                    val edits = buildJsonObject {
+                        for ((key, value) in now) if (value != old[key]) put(key, value)
+                        for (key in old.keys) if (key !in now) put(key, JsonNull)
+                    }
+                    if (edits.isNotEmpty()) put(name, edits)
+                }
+            }
+            if (changes.isNotEmpty()) put(section, changes)
+        }
+    }
+
+    fun apply(base: JsonObject, patch: JsonObject): JsonObject {
+        if (patch.isEmpty()) return base
+        val result = base.toMutableMap()
+        for ((section, changes) in patch) {
+            val updated = base.getValue(section).jsonObject.toMutableMap()
+            for ((name, values) in changes.jsonObject) {
+                val records = updated.getValue(name).jsonObject.toMutableMap()
+                for ((key, value) in values.jsonObject) {
+                    if (value == JsonNull) records.remove(key) else records[key] = value
+                }
+                updated[name] = JsonObject(records)
+            }
+            result[section] = JsonObject(updated)
+        }
+        return JsonObject(result)
+    }
+}

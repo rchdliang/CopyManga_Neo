@@ -1,0 +1,577 @@
+package com.rchdliang.copymanga_neo.multiplatform.app
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
+import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
+import com.rchdliang.copymanga_neo.data.local.portable.PortableLocalReading
+import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHECKPOINT
+import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
+import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
+import com.rchdliang.copymanga_neo.domain.model.*
+import com.rchdliang.copymanga_neo.multiplatform.platform.createDesktopHttpClient
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.DataSettingsPage
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.WebDavSettingsSection
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.*
+import com.rchdliang.copymanga_neo.data.local.portable.DocumentEnvelope
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.*
+
+class WebDavSyncTest {
+    private val index = "copymanga-neo-sync-v2.json"
+    private val baseFile = "copymanga-neo-base-v2.json"
+    private val legacyFile = "copymanga-neo-sync-v1.json"
+    private enum class PutFailure { BEFORE_STORE, AFTER_STORE }
+    private val password = "synthetic-webdav-password"
+    private val sample = LocalReadingRecord("guest", "comic", "comic", "one", "第一话", page = 2, updatedAt = 10)
+    private val note = NovelAnnotation("id", "user:alice", RequestMode.WEB.name, "novel", "vol", "卷", "正文",
+        NovelTextRange(0, 0, 0, 2), createdAt = 10)
+
+    /** A real loopback HTTP endpoint exercising conditional collection-member GET/PUT on the desktop engine. */
+    private inner class Dav : AutoCloseable {
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        private val executor = Executors.newCachedThreadPool()
+        val directory = "http://127.0.0.1:${server.address.port}/dav/"
+        val puts = AtomicInteger()
+        val gets = AtomicInteger()
+        val conflicts = AtomicInteger()
+        private val files = mutableMapOf<String, String>()
+        private val revisions = mutableMapOf<String, Int>()
+        private val written = mutableListOf<Pair<String, Int>>()
+        private val downloaded = mutableListOf<Pair<String, Int>>()
+        val content: String? get() = body(index)
+        fun body(name: String): String? = synchronized(this) { files[name] }
+        fun writes() = synchronized(this) { written.toList() }
+        fun reads() = synchronized(this) { downloaded.toList() }
+        @Volatile var weakTag = false
+        @Volatile var writers: CountDownLatch? = null
+        @Volatile var beforePut: (() -> Unit)? = null
+        @Volatile var failedPut: PutFailure? = null
+        @Volatile var failBaseAfterStore = false
+        init {
+            server.executor = executor
+            server.createContext("/dav/") { exchange -> exchange.use(::handle) }
+            server.start()
+        }
+        private fun handle(request: HttpExchange) {
+            val filename = request.requestURI.path.removePrefix("/dav/")
+            require(filename in setOf(index, baseFile, legacyFile))
+            val auth = "Basic " + Base64.getEncoder().encodeToString("sync:$password".toByteArray())
+            if (request.requestHeaders.getFirst("Authorization") != auth || request.requestHeaders.containsKey("Cookie")) {
+                request.sendResponseHeaders(401, -1)
+                return
+            }
+            if (request.requestMethod == "PUT" && filename == index) {
+                writers?.let { it.countDown(); check(it.await(10, TimeUnit.SECONDS)) }
+                beforePut?.invoke()
+            }
+            synchronized(this) {
+                val revision = revisions[filename] ?: 0
+                val tag = (if (weakTag) "W/" else "") + "\"$revision\""
+                when (request.requestMethod) {
+                    "GET" -> {
+                        gets.incrementAndGet()
+                        val bytes = files[filename]?.toByteArray()
+                        if (bytes == null) request.sendResponseHeaders(404, -1)
+                        else if (request.requestHeaders.getFirst("If-None-Match") == tag) request.sendResponseHeaders(304, -1)
+                        else {
+                            downloaded += filename to bytes.size
+                            request.responseHeaders.set("ETag", tag)
+                            request.sendResponseHeaders(200, bytes.size.toLong())
+                            request.responseBody.write(bytes)
+                        }
+                    }
+                    "PUT" -> {
+                        val failure = if (filename == index) failedPut.also { failedPut = null } else null
+                        if (failure == PutFailure.BEFORE_STORE) {
+                            request.sendResponseHeaders(503, -1)
+                            return
+                        }
+                        val create = filename !in files
+                        val valid = if (create) request.requestHeaders.getFirst("If-None-Match") == "*"
+                            else request.requestHeaders.getFirst("If-Match") == tag
+                        if (!valid) {
+                            conflicts.incrementAndGet()
+                            request.sendResponseHeaders(412, -1)
+                        } else {
+                            val bytes = request.requestBody.readAllBytes()
+                            files[filename] = bytes.decodeToString()
+                            written += filename to bytes.size
+                            puts.incrementAndGet()
+                            revisions[filename] = revision + 1
+                            if (failure == PutFailure.AFTER_STORE || filename == baseFile && failBaseAfterStore) {
+                                if (filename == baseFile) failBaseAfterStore = false
+                                request.sendResponseHeaders(503, -1)
+                                return
+                            }
+                            request.responseHeaders.set("ETag", "\"${revision + 1}\"")
+                            request.sendResponseHeaders(if (create) 201 else 204, -1)
+                        }
+                    }
+                    else -> request.sendResponseHeaders(405, -1)
+                }
+            }
+        }
+        fun replace(text: String, name: String = index) = synchronized(this) {
+            files[name] = text
+            revisions[name] = (revisions[name] ?: 0) + 1
+        }
+        override fun close() { server.stop(0); executor.shutdownNow() }
+    }
+
+    private inner class Devices(val dav: Dav) {
+        val root = Files.createTempDirectory("cmp-webdav-")
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val graphs = mutableListOf<PortableAppGraph>()
+        suspend fun open(name: String, secure: ProtectedStringStorage? = null,
+            wrapStorage: (DocumentStorage) -> DocumentStorage = { it }): AppRepositories {
+            val base = services(root.resolve(name))
+            val options = base.copy(documents = wrapStorage(base.documents),
+                secureCredentials = object : SecureCredentialStorage by MemorySecureCredentialStorage() {
+                    override val webDav = secure
+                },
+                createHttpClient = { _, _ -> createDesktopHttpClient(NetworkSettings(proxyMode = ProxyMode.DIRECT), 10) }
+            )
+            return PortableAppGraph.create(options, scope).also(graphs::add).repositories
+        }
+        suspend fun connect(r: AppRepositories, automatic: Boolean = false) =
+            r.webDav.configure(dav.directory, "sync", password, automatic).getOrThrow()
+        suspend fun close() {
+            graphs.forEach { it.shutdown() }
+            scope.cancel()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun exercise(test: suspend Devices.() -> Unit) = runBlocking {
+        Dav().use { dav ->
+            val devices = Devices(dav)
+            try { withTimeout(30_000) { devices.test() } } finally { devices.close() }
+        }
+    }
+
+    @Test fun twoDevicesMergeOfflineChangesAndDeletionsThroughLiveRepositories() = exercise {
+        val a = open("a")
+        val b = open("b")
+        a.localReading.record(sample)
+        a.readingProgress.recordRead("guest", "comic", "one", "第一话", "default")
+        a.readingProgress.progress.first { it.records["comic"]?.chapterUuid == "one" }
+        a.localReading.toggleBookmark(sample).getOrThrow()
+        a.annotations.save(note).getOrThrow()
+        a.readerPreferences.updateComic("comic") { it.copy(pageScale = "FIT_HEIGHT") }.getOrThrow()
+        a.appSettings.setCredentialExportPassword(true).getOrThrow()
+        b.localReading.record(sample.copy(owner = "user:alice", kind = "novel", character = 13))
+        b.novelPreferences.update(NovelReaderPreferences(fontSize = 24f)).getOrThrow()
+        connect(a)
+        connect(b)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(2, a.localReading.snapshot.value.records.size)
+        assertEquals(13, a.localReading.latest("user:alice", "novel", "comic")?.character)
+        assertEquals(2, b.localReading.latest("guest", "comic", "comic")?.page)
+        assertFalse(b.readingProgress.progress.first { it.records.containsKey("comic") }.records.getValue("comic").pendingSync)
+        assertEquals(sample, b.localReading.snapshot.value.bookmarks.single())
+        assertEquals(listOf(note), b.annotations.annotations.first())
+        assertEquals(18f, a.novelPreferences.settings.first().fontSize)
+        assertEquals("FIT_SCREEN", b.readerPreferences.comicPreferences("comic").first().pageScale)
+        assertFalse(b.appSettings.settings.first().includePasswordInCredentialExport)
+        assertTrue(a.appSettings.settings.first().includePasswordInCredentialExport)
+        b.localReading.removeBookmark(sample).getOrThrow()
+        b.localReading.removeHistory(sample).getOrThrow()
+        b.annotations.remove(note).getOrThrow()
+        a.novelPreferences.update(a.novelPreferences.settings.first().copy(fontWeight = 600)).getOrThrow()
+        b.novelPreferences.update(b.novelPreferences.settings.first().copy(fontSize = 26f)).getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertTrue(a.annotations.annotations.first().isEmpty())
+        assertTrue(a.localReading.snapshot.value.bookmarks.isEmpty())
+        assertNull(a.localReading.latest("guest", "comic", "comic"))
+        assertEquals(18f, a.novelPreferences.settings.first().fontSize)
+        assertEquals(400, b.novelPreferences.settings.first().fontWeight)
+        for (name in listOf(index, baseFile)) {
+            assertFalse(dav.body(name).orEmpty().contains("reader-settings"))
+            assertFalse(dav.body(name).orEmpty().contains("theme-blacklist"))
+        }
+        assertFalse(dav.content.orEmpty().contains(password))
+        assertFalse(a.backup.exportUserData().getOrThrow().contains("webdav", ignoreCase = true))
+        val count = dav.puts.get()
+        a.webDav.sync().getOrThrow()
+        assertEquals(count, dav.puts.get())
+    }
+
+    @Test fun versionOneSampleIsReadableOnAFreshDevice() = exercise {
+        dav.replace("""
+            {"format":"copymanga-neo-webdav","version":1,"data":{
+              "reading-library.json":{"records":[{"owner":"guest","kind":"novel","path":"book","chapter":"vol",
+                "name":"第一卷","line":5,"character":8,"updatedAt":1700000000000}]},
+              "novel-annotations.json":[],"reading-progress.json":{},"shelf-reading.json":{},
+              "app-settings.json":{},"comic-reader-settings.json":{},"novel-reader-settings.json":{"fontSize":22},
+              "novel-illustration-blur.json":{},"reader-tools.json":{},"theme-blacklist.json":{}
+            }}
+        """.trimIndent(), legacyFile)
+        val original = dav.body(legacyFile)
+        val app = open("v1")
+        connect(app)
+        app.webDav.sync().getOrThrow()
+        assertEquals(8, app.localReading.latest("guest", "novel", "book")?.character)
+        assertEquals(18f, app.novelPreferences.settings.first().fontSize)
+        assertEquals(original, dav.body(legacyFile))
+    }
+
+    @Test fun racingWritersRetryAndPageTurnsDuringPutSurvive() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.annotations.save(note).getOrThrow()
+        b.localReading.toggleBookmark(sample).getOrThrow()
+        dav.writers = CountDownLatch(2)
+        coroutineScope { awaitAll(async { a.webDav.sync().getOrThrow() }, async { b.webDav.sync().getOrThrow() }) }
+        assertTrue(dav.conflicts.get() > 0)
+        b.webDav.sync().getOrThrow()
+        assertEquals(note, b.annotations.annotations.first().single())
+        a.localReading.record(sample.copy(page = 4))
+        dav.beforePut = {
+            dav.beforePut = null
+            a.localReading.record(sample.copy(page = 7))
+            runBlocking { a.localReading.flush().getOrThrow() }
+        }
+        a.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertEquals(7, b.localReading.latest("guest", "comic", "comic")?.page)
+    }
+
+    @Test fun upgradeResolvesAnUnacknowledgedV1PutBeforeImportingOnlyReadingData() = exercise {
+        val writer = "1".repeat(32)
+        val token = "2".repeat(32)
+        val emptyData = Json.parseToJsonElement("""
+            {"reading-library.json":{},"novel-annotations.json":[],"reading-progress.json":{},"shelf-reading.json":{},
+             "app-settings.json":{},"comic-reader-settings.json":{},"novel-reader-settings.json":{"fontSize":32},
+             "novel-illustration-blur.json":{},"reader-tools.json":{},"theme-blacklist.json":{}}
+        """.trimIndent())
+        // The other v1 client has already deleted the note after our server accepted the PUT.
+        val legacy = buildJsonObject {
+            put("format", "copymanga-neo-webdav"); put("version", 1); put("data", emptyData)
+            put("receipts", buildJsonObject { put(writer, token) })
+        }.toString()
+        dav.replace(legacy, legacyFile)
+        val old = buildJsonObject {
+            put("directory", dav.directory); put("username", "sync"); put("writer", writer); put("data", emptyData)
+            put("uploading", buildJsonObject {
+                put("token", token); put("before", JsonNull)
+                put("delta", buildJsonObject { put("novel-annotations.json", Json.encodeToJsonElement(listOf(note))) })
+            })
+        }
+        services(root.resolve("old")).documents.write(WEB_DAV_CHECKPOINT,
+            DocumentEnvelope.encode("copymanga.document/$WEB_DAV_CHECKPOINT", 1, old))
+        val app = open("old")
+        app.annotations.save(note).getOrThrow()
+        app.novelPreferences.update(NovelReaderPreferences(fontSize = 23f)).getOrThrow()
+        connect(app)
+        app.webDav.sync().getOrThrow()
+        assertTrue(app.annotations.annotations.first().isEmpty())
+        assertEquals(23f, app.novelPreferences.settings.first().fontSize)
+        assertEquals(legacy, dav.body(legacyFile))
+    }
+
+    @Test fun lostPutAcknowledgementDistinguishesUnsentEditsFromSubsequentRemoteDeletion() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        a.annotations.save(note).getOrThrow()
+        dav.failedPut = PutFailure.BEFORE_STORE
+        assertTrue(a.webDav.sync().isFailure)
+        assertNull(dav.content)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertEquals(note, b.annotations.annotations.first().single())
+
+        val other = note.copy(id = "other", range = NovelTextRange(1, 0, 1, 2))
+        a.annotations.save(other).getOrThrow()
+        dav.failedPut = PutFailure.AFTER_STORE
+        assertTrue(a.webDav.sync().isFailure)
+        b.webDav.sync().getOrThrow()
+        assertEquals(2, b.annotations.annotations.first().size)
+        b.annotations.remove(other).getOrThrow()
+        b.webDav.sync().getOrThrow()
+
+        val restarted = open("a")
+        connect(restarted)
+        val acceptedWrites = dav.puts.get()
+        restarted.webDav.sync().getOrThrow()
+        assertEquals(listOf(note), restarted.annotations.annotations.first())
+        assertEquals(acceptedWrites, dav.puts.get())
+    }
+
+    @Test fun invalidRemoteAndUnsafeOverwritePreserveBothCopies() = exercise {
+        val a = open("a")
+        connect(a)
+        a.webDav.sync().getOrThrow()
+        val valid = requireNotNull(dav.content)
+        a.localReading.record(sample)
+        dav.replace(valid)
+        dav.weakTag = true
+        assertTrue(a.webDav.sync().exceptionOrNull()?.message.orEmpty().contains("ETag"))
+        assertEquals(valid, dav.content)
+        dav.replace("""{"format":"copymanga-neo-webdav","version":99,"data":{}}""")
+        assertTrue(a.webDav.sync().isFailure)
+        assertEquals(1, dav.puts.get())
+        assertEquals(2, a.localReading.latest("guest", "comic", "comic")?.page)
+        dav.weakTag = false
+        dav.replace(valid)
+        a.webDav.sync().getOrThrow()
+        assertNull(a.webDav.state.value.error)
+    }
+
+    @Test fun aNewReadAfterAnotherDevicesDeletionSurvivesTheCutoff() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        a.localReading.record(sample)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.localReading.clearHistory("guest").getOrThrow()
+        a.webDav.sync().getOrThrow()
+        val cutoff = a.localReading.snapshot.value.clearedOwners.getValue("guest")
+        while (System.currentTimeMillis() <= cutoff) delay(2)
+        b.localReading.record(sample.copy(page = 12))
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(12, a.localReading.latest("guest", "comic", "comic")?.page)
+        assertEquals(cutoff, b.localReading.snapshot.value.clearedOwners["guest"])
+    }
+
+    @Test fun interruptedLocalApplyRecoversOfflineAndPreservesLaterEdits() = exercise {
+        val a = open("a")
+        val b = open("b") { disk -> object : DocumentStorage by disk {
+            override suspend fun write(key: String, value: String) {
+                if (key == "reading-progress.json") error("simulated storage failure")
+                disk.write(key, value)
+            }
+        } }
+        connect(a)
+        connect(b)
+        a.annotations.save(note).getOrThrow()
+        a.readingProgress.recordRead("guest", "book", "one", "第一话", "default")
+        a.readingProgress.progress.first { it.records.containsKey("book") }
+        a.webDav.sync().getOrThrow()
+        assertTrue(b.webDav.sync().isFailure)
+        b.annotations.save(note.copy(note = "本机新编辑", updatedAt = 20)).getOrThrow()
+        val reads = dav.gets.get()
+        val restarted = open("b")
+        coroutineScope {
+            val recovery = launch { restarted.webDav.runWhileForeground() }
+            restarted.readingProgress.progress.first { it.records["book"]?.chapterUuid == "one" }
+            recovery.cancelAndJoin()
+        }
+        assertEquals("本机新编辑", restarted.annotations.annotations.first().single().note)
+        assertEquals(reads, dav.gets.get())
+    }
+
+    @Test fun scheduledManualRestoreSuspendsWebDavUntilCancelled() = exercise {
+        val a = open("a")
+        connect(a)
+        a.backup.importUserData(a.backup.exportUserData().getOrThrow()).getOrThrow()
+        assertTrue(a.webDav.sync().exceptionOrNull()?.message.orEmpty().contains("待恢复"))
+        assertEquals(0, dav.gets.get())
+        a.backup.cancelUserDataRestore().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(1, dav.puts.get())
+    }
+
+    @Test fun largeLibraryTransfersOneChangedChapterAndKeepsItsLocalBase() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        val records = (0 until 2000).map { sample.copy(path = "series-$it", title = "测试作品 $it") }
+        (a.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        val baseBytes = dav.writes().single { it.first == baseFile }.second
+        val beforeWrites = dav.writes().size
+        val beforeReads = dav.reads().size
+        a.localReading.record(records.last().copy(page = 19))
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        val transfer = dav.writes().drop(beforeWrites).single()
+        assertEquals(index, transfer.first)
+        assertTrue(transfer.second < 4096 && transfer.second < baseBytes / 100)
+        assertTrue(dav.reads().drop(beforeReads).none { it.first == baseFile })
+        assertEquals(2000, b.localReading.snapshot.value.records.size)
+        assertEquals(19, b.localReading.latest("guest", "comic", "series-1999")?.page)
+        val checkpointBytes = Files.size(root.resolve("a/settings").resolve(WEB_DAV_CHECKPOINT))
+        assertTrue(checkpointBytes < 8192)
+        val idleReads = dav.reads().size
+        val idleGets = dav.gets.get()
+        val idleWrites = dav.puts.get()
+        b.webDav.sync().getOrThrow()
+        assertEquals(idleGets + 1, dav.gets.get())
+        assertEquals(idleReads, dav.reads().size)
+        assertEquals(idleWrites, dav.puts.get())
+        println("WebDAV 2000 chapters: base=$baseBytes bytes, one chapter PUT=${transfer.second} bytes, local checkpoint=$checkpointBytes bytes")
+    }
+
+    @Test fun oversizedMergedHistoryIsRejectedBeforePublishingItsRotation() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        val title = "t".repeat(8000)
+        suspend fun addLibrary(app: AppRepositories, prefix: String) {
+            val records = (0 until 550).map { sample.copy(path = "$prefix-$it", title = title) }
+            (app.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
+        }
+        addLibrary(a, "a")
+        a.webDav.sync().getOrThrow()
+        val writes = dav.puts.get()
+        val head = dav.content
+        addLibrary(b, "b")
+        assertTrue(b.webDav.sync().isFailure)
+        assertEquals(writes, dav.puts.get())
+        assertEquals(head, dav.content)
+        assertEquals(550, b.localReading.snapshot.value.records.size)
+    }
+
+    @Test fun anotherDeviceFinishesAnInterruptedSnapshotRotation() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        val records = (0 until 270).map { sample.copy(path = "volume-$it") }
+        (a.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
+        dav.failBaseAfterStore = true
+        assertTrue(a.webDav.sync().isFailure)
+        val fullWrites = dav.writes().count { it.first == baseFile }
+        b.webDav.sync().getOrThrow()
+        assertEquals(270, b.localReading.snapshot.value.records.size)
+        assertEquals(fullWrites, dav.writes().count { it.first == baseFile })
+        b.localReading.record(records.first().copy(page = 7))
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(7, a.localReading.latest("guest", "comic", "volume-0")?.page)
+        assertTrue(requireNotNull(dav.content).length < 4096)
+    }
+
+    @Test fun pagesAndDeviceSettingsStayLocalUntilAChapterChangeOrReaderExit() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a, automatic = true)
+        connect(b)
+        coroutineScope {
+            val foreground = launch { a.webDav.runWhileForeground() }
+            val first = a.webDav.state.first { it.lastSuccessAt > 0 && !it.syncing }.lastSuccessAt
+            val initialGets = dav.gets.get()
+            a.localReading.record(sample)
+            a.localReading.record(sample.copy(page = 7))
+            a.localReading.flush().getOrThrow()
+            a.novelPreferences.update(NovelReaderPreferences(fontSize = 27f, lineHeight = 2f)).getOrThrow()
+            a.blacklist.setEnabled(false).getOrThrow()
+            delay(3500)
+            assertEquals(initialGets, dav.gets.get())
+            assertEquals(7, a.localReading.latest("guest", "comic", "comic")?.page)
+            a.localReading.record(sample.copy(chapter = "two", page = 0))
+            val chapterSync = a.webDav.state.first { it.lastSuccessAt > first && !it.syncing }.lastSuccessAt
+            a.localReading.record(sample.copy(chapter = "two", page = 14))
+            a.localReading.flushAsync()
+            a.webDav.state.first { it.lastSuccessAt > chapterSync && !it.syncing }
+            b.webDav.sync().getOrThrow()
+            assertEquals(14, b.localReading.latest("guest", "comic", "comic")?.page)
+            assertEquals(18f, b.novelPreferences.settings.first().fontSize)
+            assertTrue(b.blacklist.isEnabled.first())
+            foreground.cancelAndJoin()
+        }
+    }
+
+    @Test fun foregroundSyncReactsToChangesAndChecksRemoteOnResume() = exercise {
+        val a = open("a")
+        val b = open("b")
+        coroutineScope {
+            var foreground = launch { a.webDav.runWhileForeground() }
+            a.webDav.state.first { it.ready }
+            assertEquals(0, dav.gets.get())
+            connect(a, automatic = true)
+            a.webDav.state.first { !it.syncing && it.lastSuccessAt > 0 }
+            a.annotations.save(note).getOrThrow()
+            while (dav.content?.contains(note.text) != true) delay(30)
+            foreground.cancelAndJoin()
+            connect(b)
+            b.webDav.sync().getOrThrow()
+            b.annotations.remove(note).getOrThrow()
+            b.webDav.sync().getOrThrow()
+            assertTrue(a.annotations.annotations.first().isNotEmpty())
+            foreground = launch { a.webDav.runWhileForeground() }
+            a.annotations.annotations.first { it.isEmpty() }
+            a.webDav.setAutomatic(false).getOrThrow()
+            foreground.cancelAndJoin()
+            val count = dav.gets.get()
+            foreground = launch { a.webDav.runWhileForeground() }
+            a.appSettings.setThemeMode(AppThemeMode.DARK).getOrThrow()
+            delay(100)
+            assertEquals(count, dav.gets.get())
+            foreground.cancelAndJoin()
+        }
+    }
+
+    @Test fun nativeCredentialsRestoreAndSessionOnlyHostRequiresPasswordAgain() = exercise {
+        val keyring = object : ProtectedStringStorage {
+            var envelope: String? = null
+            override suspend fun readEnvelope() = envelope
+            override suspend fun writeEnvelope(value: String) { envelope = value }
+        }
+        connect(open("native", keyring))
+        val reopened = open("native", keyring)
+        reopened.webDav.sync().getOrThrow()
+        assertTrue(reopened.webDav.configure(dav.directory + "other/", "sync", null, false).isFailure)
+        connect(open("browser"))
+        val sessionOnly = open("browser")
+        assertTrue(sessionOnly.webDav.sync().isFailure)
+        assertEquals(dav.directory, sessionOnly.webDav.state.value.settings.directory)
+        Files.walk(root).use { paths ->
+            paths.filter { Files.isRegularFile(it) && it.toString().endsWith(".json") }
+                .forEach { assertFalse(Files.readString(it).contains(password)) }
+        }
+        reopened.webDav.disconnect().getOrThrow()
+        assertFalse(keyring.envelope.orEmpty().contains(password))
+        assertTrue(open("native", keyring).webDav.sync().isFailure)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun connectionCanBeConfiguredAndSyncedFromDataSettings() = exercise {
+        val repository = open("ui").webDav
+        runSkikoComposeUiTest(size = Size(460f, 840f)) {
+            setContent { MaterialTheme { DataSettingsPage(webDavSection = { WebDavSettingsSection(repository) }) } }
+            onNodeWithText("连接设置").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("WebDAV 连接").fetchSemanticsNodes().isNotEmpty() }
+            onNode(hasSetTextAction() and hasText("WebDAV 目录地址")).performTextInput(dav.directory)
+            onNode(hasSetTextAction() and hasText("用户名")).performTextInput("sync")
+            onNode(hasSetTextAction() and hasText("密码或应用密码")).performTextInput(password)
+            onNodeWithText("保存并开启同步").performClick()
+            waitUntil(timeoutMillis = 5_000) { repository.state.value.settings.automatic }
+            onNodeWithText("立即同步").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 8_000) { repository.state.value.lastSuccessAt > 0 }
+            assertEquals(1, dav.puts.get())
+        }
+    }
+}

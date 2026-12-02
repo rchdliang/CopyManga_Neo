@@ -30,6 +30,11 @@ class PortableShelfReading(
     override val snapshot = document.state
     override val error = document.error
     private val operations = Mutex()
+    internal val webDav = WebDavSection(document, mergeValues = ::mergeWebDavShelf,
+        update = { transform -> operations.withLock { document.update { data ->
+            val merged = transform(data)
+            merged.copy(records = merged.records.filterValues(::survives))
+        } } })
     private val requests = mutableSetOf<String>()
     private val checked = mutableSetOf<Pair<Long, String>>()
     private val slots = Semaphore(2)

@@ -17,7 +17,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** 全部模式在同一加密信封中原子替换；密钥留在 Android Keystore，密文不参与备份。 */
 class AndroidSecureCredentialStorage(context: Context) : SecureCredentialStorage {
-    private val backend = AndroidCredentialBackend(context.applicationContext)
+    private val backend = AndroidCredentialBackend(context.applicationContext, "shared-credentials.bin", ".shared.credentials.v1")
+    override val webDav: ProtectedStringStorage = AndroidCredentialBackend(context.applicationContext, "webdav-credentials.bin", ".webdav.credentials.v1")
     private val envelope = EnvelopeSecureCredentialStorage(backend)
     override val persistent = true
     override suspend fun readAll() = envelope.readAll()
@@ -25,9 +26,9 @@ class AndroidSecureCredentialStorage(context: Context) : SecureCredentialStorage
         envelope.writeAll(values)
 }
 
-private class AndroidCredentialBackend(context: Context) : SecureCredentialEnvelopeBackend {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "shared-credentials.bin"))
-    private val alias = context.packageName + ".shared.credentials.v1"
+private class AndroidCredentialBackend(context: Context, filename: String, keySuffix: String) : SecureCredentialEnvelopeBackend {
+    private val file = AtomicFile(File(context.noBackupFilesDir, filename))
+    private val alias = context.packageName + keySuffix
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }

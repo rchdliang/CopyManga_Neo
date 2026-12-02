@@ -6,6 +6,8 @@ import com.rchdliang.copymanga_neo.domain.model.RequestMode
 /** Implement using the OS keychain/keystore. Never serialize these records to ordinary preferences. */
 interface SecureCredentialStorage {
     val persistent: Boolean
+    /** A separate protected item. Session-only hosts keep the WebDAV password in memory. */
+    val webDav: ProtectedStringStorage? get() = null
     suspend fun readAll(): Map<RequestMode, StoredCredential>
     /** Atomically replace the whole snapshot, including an empty snapshot tombstone. */
     suspend fun writeAll(values: Map<RequestMode, StoredCredential>)

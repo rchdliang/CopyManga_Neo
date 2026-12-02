@@ -30,6 +30,11 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
             }
 
         override suspend fun writeJournal(journal: UserDataRestoreJournal?) {
+            // An explicit full restore supersedes any pending WebDAV apply. Pair the restored data afresh.
+            if (journal?.phase == UserDataRestore.COMMITTED) {
+                storage.remove(WEB_DAV_CHECKPOINT)
+                webDavBaseSlots.forEach { storage.remove(it) }
+            }
             if (journal == null) storage.remove(JOURNAL)
             else storage.write(JOURNAL, buildJsonObject {
                 put("format", "copymanga.restore.portable"); put("version", 1)
@@ -94,30 +99,7 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
                     if (key == "shelf-reading.json") PortableShelfReading.SCHEMA_VERSION else 1,
                     if (key == "shelf-reading.json") PortableShelfReading.migrations else emptyMap())
                 val model = strict.decodeFromJsonElement(serializers.getValue(key), decoded.payload)
-                when (key) {
-                    "comic-reader-settings.json" -> {
-                        val preferences = model as ComicPreferenceDocument
-                        require(preferences.global == preferences.global.normalized())
-                        require(preferences.comics.all { (path, value) -> path.isNotBlank() && value == value.normalized() })
-                    }
-                    "reading-library.json" -> PortableBackupCodec.validateReading(model as LocalReadingSnapshot)
-                    "shelf-reading.json" -> require((model as ShelfReadingSnapshot).records.all { (id, record) ->
-                        id == record.key.id && record.key.kind in setOf("comic", "novel") &&
-                            record.key.owner.isNotBlank() && record.key.path.isNotBlank() &&
-                            record.catalog.distinct().size == record.catalog.size
-                    })
-                    "novel-reader-settings.json" -> require((model as NovelReaderPreferences) == model.normalized())
-                    "reader-tools.json" -> require((model as ReaderToolsSettings) == model.normalized())
-                    "novel-annotations.json" -> (model as List<*>).forEach { entry ->
-                        val annotation = entry as NovelAnnotation
-                        require(
-                            annotation.id.isNotBlank() && annotation.owner.isNotBlank() &&
-                                annotation.path.isNotBlank() && annotation.volume.isNotBlank() &&
-                                annotation.mode in RequestMode.entries.map { it.name } &&
-                                annotation.range.valid && annotation.text.isNotBlank() &&
-                                annotation.style in setOf("PRIMARY", "SECONDARY", "TERTIARY"))
-                    }
-                }
+                validateUserDataValue(key, model)
             }
         }
     }
@@ -139,5 +121,32 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
             "reader-tools.json" to ReaderToolsSettings.serializer(),
             "theme-blacklist.json" to BlacklistDocument.serializer()
         )
+    }
+}
+
+internal fun validateUserDataValue(key: String, model: Any?) {
+    when (key) {
+        "comic-reader-settings.json" -> {
+            val preferences = model as ComicPreferenceDocument
+            require(preferences.global == preferences.global.normalized())
+            require(preferences.comics.all { (path, value) -> path.isNotBlank() && value == value.normalized() })
+        }
+        "reading-library.json" -> PortableBackupCodec.validateReading(model as LocalReadingSnapshot)
+        "shelf-reading.json" -> require((model as ShelfReadingSnapshot).records.all { (id, record) ->
+            id == record.key.id && record.key.kind in setOf("comic", "novel") &&
+                record.key.owner.isNotBlank() && record.key.path.isNotBlank() &&
+                record.catalog.distinct().size == record.catalog.size
+        })
+        "novel-reader-settings.json" -> require((model as NovelReaderPreferences) == model.normalized())
+        "reader-tools.json" -> require((model as ReaderToolsSettings) == model.normalized())
+        "novel-annotations.json" -> (model as List<*>).forEach { entry ->
+            val annotation = entry as NovelAnnotation
+            require(
+                annotation.id.isNotBlank() && annotation.owner.isNotBlank() &&
+                    annotation.path.isNotBlank() && annotation.volume.isNotBlank() &&
+                    annotation.mode in RequestMode.entries.map { it.name } &&
+                    annotation.range.valid && annotation.text.isNotBlank() &&
+                    annotation.style in setOf("PRIMARY", "SECONDARY", "TERTIARY"))
+        }
     }
 }

@@ -257,6 +257,11 @@ fun CopyMangaApp(
                         platforms.ui.toastMessages.collect { toast.showToast(it) }
                     }
                     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(repositories.webDav, lifecycle, shellDrawn) {
+                        if (shellDrawn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            repositories.webDav.runWhileForeground()
+                        }
+                    }
                     LaunchedEffect(repositories.export, lifecycle) {
                         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                             repositories.export.messages.collect { toast.showToast(it) }
@@ -596,7 +601,8 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                     models.get(route.id) { LocalLibraryViewModel(r.localReading, r.readingProgress) },
                     models.get(route.id) { HistoryViewModel(r.manga, r.users, r.readingProgress) },
                     models.get(route.id) { ProfileAvatarViewModel(p.profile) },
-                    models.get(route.id) { ErrorLogViewModel(com.rchdliang.copymanga_neo.data.logging.AppErrorLog, p.profile, it) }),
+                    models.get(route.id) { ErrorLogViewModel(com.rchdliang.copymanga_neo.data.logging.AppErrorLog, p.profile, it) },
+                    r.webDav),
                 onNavigateToDownloads = { nav.select(MainTab.DOWNLOADS) }, onComicClick = nav::comic,
                 onHistoryCleared = favorites::loadFavorites,
                 onReadComic = { path, chapter, name, group, page, fraction -> nav.reader(path, chapter, name, group, page, fraction) },

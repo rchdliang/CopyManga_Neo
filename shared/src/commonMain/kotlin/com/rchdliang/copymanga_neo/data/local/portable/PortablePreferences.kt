@@ -151,8 +151,9 @@ class PortableNovelPreferences(storage: DocumentStorage) : NovelReaderPreference
     suspend fun initialize() = document.ensureLoaded()
     override suspend fun update(value: NovelReaderPreferences) = document.update { value.normalized() }
 }
-class PortableNovelAnnotations(storage: DocumentStorage) : NovelAnnotationRepository {
+class PortableNovelAnnotations(storage: DocumentStorage, private val onSyncBoundary: () -> Unit = {}) : NovelAnnotationRepository {
     private val document = DocumentStore(storage, "novel-annotations.json", ListSerializer(NovelAnnotation.serializer()), emptyList())
+    internal val webDav = WebDavSection(document, mergeValues = ::mergeWebDavAnnotations)
     override val annotations = document.loadedState()
     suspend fun initialize() = document.ensureLoaded()
     override suspend fun save(annotation: NovelAnnotation) = document.update { current ->
@@ -166,8 +167,8 @@ class PortableNovelAnnotations(storage: DocumentStorage) : NovelAnnotationReposi
         val updated = annotation.copy(id = same?.id ?: annotation.id, createdAt = same?.createdAt ?: annotation.createdAt)
         current.filterNot { it.id == updated.id && it.owner == updated.owner &&
             it.path == updated.path && it.volume == updated.volume } + updated
-    }
+    }.onSuccess { onSyncBoundary() }
     override suspend fun remove(annotation: NovelAnnotation) = document.update { current ->
         current.filterNot { it.id == annotation.id && it.owner == annotation.owner && it.path == annotation.path && it.volume == annotation.volume }
-    }
+    }.onSuccess { onSyncBoundary() }
 }

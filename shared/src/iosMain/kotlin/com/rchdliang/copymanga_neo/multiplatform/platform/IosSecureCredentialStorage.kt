@@ -3,6 +3,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
+import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.EnvelopeSecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialEnvelopeBackend
 import com.rchdliang.copymanga_neo.data.repository.portable.StoredCredential
@@ -22,9 +23,13 @@ class IosSecureCredentialStorage(
     override val persistent = true
     private val envelope = EnvelopeSecureCredentialStorage(object : SecureCredentialEnvelopeBackend {
         override suspend fun readEnvelope() = readProtected("sessions-v2")
-        override suspend fun writeEnvelope(value: String) = writeProtected(value)
+        override suspend fun writeEnvelope(value: String) = writeProtected("sessions-v2", value)
         override suspend fun readLegacy(mode: RequestMode) = readProtected(mode.name)
     })
+    override val webDav = object : ProtectedStringStorage {
+        override suspend fun readEnvelope() = readProtected("webdav")
+        override suspend fun writeEnvelope(value: String) = writeProtected("webdav", value)
+    }
     override suspend fun readAll() = envelope.readAll()
     override suspend fun writeAll(values: Map<RequestMode, StoredCredential>) = envelope.writeAll(values)
 
@@ -46,8 +51,8 @@ class IosSecureCredentialStorage(
         }
     }
 
-    private suspend fun writeProtected(value: String): Unit = withContext(Dispatchers.Default) {
-        keychainQuery("sessions-v2") { base ->
+    private suspend fun writeProtected(account: String, value: String): Unit = withContext(Dispatchers.Default) {
+        keychainQuery(account) { base ->
             val bytes = value.encodeToByteArray()
             require(bytes.size <= EnvelopeSecureCredentialStorage.MAX_BYTES) { "钥匙串记录过大" }
             val data = bytes.asData()

@@ -18,9 +18,9 @@ class PortableSettingsBackup constructor(
     private val reader: ReaderPreferencesRepository,
     private val localReading: PortableLocalReading,
     private val tools: ReaderToolsRepository,
-    private val userData: PortableUserDataBackup? = null
+    private val userData: PortableUserDataBackup? = null,
+    private val mutex: Mutex = Mutex()
 ) : SettingsBackupRepository {
-    private val mutex = Mutex()
 
     override suspend fun exportUserData(): Result<String> = mutex.withLock {
         result {

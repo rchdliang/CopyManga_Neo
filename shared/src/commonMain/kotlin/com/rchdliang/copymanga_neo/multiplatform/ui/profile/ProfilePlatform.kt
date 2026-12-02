@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
+import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.history.HistoryViewModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.library.LocalLibraryViewModel
 import kotlin.math.abs
@@ -61,7 +62,8 @@ data class ProfileUiServices(
     val localLibrary: LocalLibraryViewModel,
     val history: HistoryViewModel,
     val avatar: ProfileAvatarViewModel,
-    val errorLogs: ErrorLogViewModel
+    val errorLogs: ErrorLogViewModel,
+    val webDav: WebDavSyncRepository
 )
 
 /** Portable fixed decimal formatting for transfer/storage UI, matching the original positive half-up rounding. */

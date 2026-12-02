@@ -18,6 +18,7 @@ import com.rchdliang.copymanga_neo.domain.repository.StorageRepository
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
 
 /** Only platform capabilities vary. Repositories, state, download/export ownership and restoration do not. */
 data class AppDownloadServices(
@@ -120,9 +121,10 @@ class PortableAppGraph private constructor(
                 services.onAppSettingsReady(appSettings.settings.first())
                 val readerPreferences = PortableReaderPreferences(documents)
                 val readerTools = PortableReaderTools(documents)
-                val localReading = PortableLocalReading(documents, appScope, initializeImmediately = false)
+                val syncEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+                val localReading = PortableLocalReading(documents, appScope, initializeImmediately = false) { syncEvents.tryEmit(Unit) }
                 val novelPreferences = PortableNovelPreferences(documents)
-                val annotations = PortableNovelAnnotations(documents)
+                val annotations = PortableNovelAnnotations(documents) { syncEvents.tryEmit(Unit) }
                 val blacklist = PortableThemeBlacklist(documents)
                 val logs = PortableNetworkLog(documents, appScope)
                 val reads: List<suspend () -> Unit> = listOf(
@@ -193,6 +195,10 @@ class PortableAppGraph private constructor(
                     loadShelfReadingCatalog(key, manga, novels)
                 }
                 val cloudReading = PortableCloudReadingSync(state, manga, progress, localReading, shelfReading, appScope)
+                val backupMutex = Mutex()
+                val webDav = PortableWebDavSync(documents, services.secureCredentials.webDav,
+                    WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav)),
+                    WebDavTransport { engine() }, userData::isPending, backupMutex, syncEvents)
                 val records = DownloadRecords(documents, cache)
                 val access = LocalDownloadAccess()
                 val comments = PortableCommentRepository(client, DownloadedCommentStore(records))
@@ -289,10 +295,10 @@ class PortableAppGraph private constructor(
                 val repositories = AppRepositories(manga, discovery, novels, novelShelf, users, session, downloads, comments,
                     PortableShareLinkRepository(client, network::persistShareHosts), localReading, progress, appSettings, readerPreferences, readerTools,
                     novelPreferences, annotations, blacklist, network, risk, storage,
-                    PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData), logs, imageActions, export, debugStore,
+                    PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData, backupMutex), logs, imageActions, export, debugStore,
                     startBackground = { if (background.start()) trace("shell_frame") }, comicMetadata = metadata,
                     novelIllustrations = novelIllustrations, chineseDictionary = portableChineseDictionary(documents, client), startupTrace = probe,
-                    shelfReading = shelfReading,
+                    shelfReading = shelfReading, webDav = webDav,
                     retryCloudReadingSync = { cloudReading.retry("app_resume") },
                     appInfo = object : com.rchdliang.copymanga_neo.domain.repository.AppInfoRepository {
                         override suspend fun latestRelease() = try { Result.success(GitHubMetadata(client).latestApp()) }

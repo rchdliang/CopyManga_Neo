@@ -40,6 +40,9 @@ class UserDataBackupTest {
         val target = Disk().apply {
             values["network-settings.json"] = "keep identity"
             values["download-records"] = "keep downloads"
+            values[WEB_DAV_CHECKPOINT] = "old device merge base"
+            webDavBaseSlots.forEach { values[it] = "retired reading data" }
+            values["webdav-settings.json"] = "keep connection"
         }
         val restore = PortableUserDataBackup(target)
         restore.prepare(archive)
@@ -55,6 +58,9 @@ class UserDataBackupTest {
         assertEquals(553, prefs.settings.first().fontWeight)
         assertEquals("keep identity", target.values["network-settings.json"])
         assertEquals("keep downloads", target.values["download-records"])
+        assertEquals("keep connection", target.values["webdav-settings.json"])
+        assertFalse(WEB_DAV_CHECKPOINT in target.values)
+        assertTrue(webDavBaseSlots.none { it in target.values })
     }
 
     @Test

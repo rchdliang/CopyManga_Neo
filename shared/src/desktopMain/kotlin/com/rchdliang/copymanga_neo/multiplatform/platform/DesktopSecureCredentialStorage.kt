@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
+import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.EnvelopeSecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialEnvelopeBackend
 import com.rchdliang.copymanga_neo.data.repository.portable.StoredCredential
@@ -36,9 +37,13 @@ class DesktopSecureCredentialStorage(
 
     private val envelope = EnvelopeSecureCredentialStorage(object : SecureCredentialEnvelopeBackend {
         override suspend fun readEnvelope() = readProtected("sessions-v2", "credentials-v2.dpapi")
-        override suspend fun writeEnvelope(value: String) = writeProtected(value)
+        override suspend fun writeEnvelope(value: String) = writeProtected("sessions-v2", "credentials-v2.dpapi", value)
         override suspend fun readLegacy(mode: RequestMode) = readProtected(mode.name, "${mode.name.lowercase()}.dpapi")
     }, persistent)
+    override val webDav = object : ProtectedStringStorage {
+        override suspend fun readEnvelope() = readProtected("webdav", "webdav.dpapi")
+        override suspend fun writeEnvelope(value: String) = writeProtected("webdav", "webdav.dpapi", value)
+    }
     override suspend fun readAll() = envelope.readAll()
     override suspend fun writeAll(values: Map<RequestMode, StoredCredential>) = envelope.writeAll(values)
 
@@ -69,9 +74,9 @@ class DesktopSecureCredentialStorage(
         }
     }
 
-    private suspend fun writeProtected(value: String): Unit = withContext(Dispatchers.IO) {
+    private suspend fun writeProtected(account: String, filename: String, value: String): Unit = withContext(Dispatchers.IO) {
         check(persistent) { "系统没有可用的安全凭据存储，不能记住密码或自动登录" }
-        if (mac) return@withContext keychain.write("sessions-v2", value)
+        if (mac) return@withContext keychain.write(account, value)
         if (windows) {
             val plaintext = value.toByteArray(Charsets.UTF_8)
             require(plaintext.size <= MAX_BYTES) { "凭据数据过大" }
@@ -81,12 +86,12 @@ class DesktopSecureCredentialStorage(
             try {
                 Files.writeString(temporary, encrypted, Charsets.US_ASCII)
                 java.nio.channels.FileChannel.open(temporary, java.nio.file.StandardOpenOption.WRITE).use { it.force(true) }
-                Files.move(temporary, directory.resolve("credentials-v2.dpapi"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                Files.move(temporary, directory.resolve(filename), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } finally { Files.deleteIfExists(temporary) }
         } else {
             validateSecretToolEnvelope(value)
-            val output = command(listOf(requireNotNull(secretTool), "store", "--label=CopyManga_Neo sessions",
-                "application", applicationId, "mode", "sessions-v2"), value)
+            val output = command(listOf(requireNotNull(secretTool), "store", "--label=CopyManga_Neo $account",
+                "application", applicationId, "mode", account), value)
             check(output.exit == 0) { "安全凭据保存失败，请确认Secret Service正在运行且已解锁；登录信息没有写入普通文件" }
         }
     }
