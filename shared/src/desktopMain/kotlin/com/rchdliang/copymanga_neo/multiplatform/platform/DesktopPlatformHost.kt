@@ -9,7 +9,10 @@ import com.rchdliang.copymanga_neo.domain.model.ReaderExportImage
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackDispatcher
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsTextPaste
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalClipboard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsWindowInput
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.WindowsTextClipboard
 import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadNotificationPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
@@ -183,8 +186,21 @@ class DesktopPlatformHost(
     }
 
     @Composable
-    fun ProvideWindowClipboard(content: @Composable () -> Unit) {
-        if (windowsClipboardOwner != null) ProvideWindowsTextPaste(::readClipboardText, content) else content()
+    fun ProvideWindowInput(content: @Composable () -> Unit) {
+        val owner = windowsClipboardOwner
+        if (owner == null) {
+            content()
+            return
+        }
+        val inherited = LocalClipboard.current
+        val clipboard = remember(this, inherited) {
+            WindowsTextClipboard(inherited, ::readClipboardText, { text ->
+                withContext(nativeUiDispatcher) {
+                    if (text == null) clearWindowsClipboard(owner()) else copyWindowsText(owner(), text)
+                }
+            }, ::windowsClipboardSequence, ::windowsClipboardHasText, ::warn)
+        }
+        ProvideWindowsWindowInput(clipboard, content)
     }
 
     override suspend fun readClipboardText(): Result<String?> = result {

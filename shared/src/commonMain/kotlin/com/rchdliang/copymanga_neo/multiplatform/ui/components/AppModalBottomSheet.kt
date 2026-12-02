@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -59,6 +60,7 @@ internal fun AppModalBottomSheet(
     if (commitOnly) BackHandler(isTransient = true, onBack = closeOnCommit)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.windowLayerBack(closeOnCommit),
         sheetState = sheetState,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !commitOnly),
         contentWindowInsets = contentWindowInsets,
@@ -69,6 +71,6 @@ internal fun AppModalBottomSheet(
                 NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = closeOnCommit)
             }
         }
-        content()
+        WindowLayerClipboard { content() }
     }
 }

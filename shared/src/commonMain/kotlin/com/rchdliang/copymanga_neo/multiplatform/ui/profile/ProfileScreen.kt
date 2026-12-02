@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -47,7 +48,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -512,7 +512,7 @@ private fun AccountCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (LocalRouteActive.current) DropdownMenu(
+                    if (LocalRouteActive.current) AppDropdownMenu(
                         menu,
                         onDismissRequest = { menu = false }) {
                         if (uiState.isLoggedIn) DropdownMenuItem(

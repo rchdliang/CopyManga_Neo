@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.LocalReaderCtrlWheelPinchSteps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -481,7 +482,7 @@ private fun MainNavigationRail(
                     label = { Text("更多", color = if (current in overflowTabs)
                         MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
                 )
-                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                AppDropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
                     overflowTabs.forEach { tab ->
                         DropdownMenuItem(
                             text = { Text(tab.title, color = MaterialTheme.colorScheme.onSurface) },

@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -20,7 +19,6 @@ import com.rchdliang.copymanga_neo.domain.repository.WebDavSettings
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalWindowTextPasteClipboard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -80,28 +78,25 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("WebDAV 连接") },
         text = {
-            val clipboard = LocalWindowTextPasteClipboard.current ?: LocalClipboard.current
-            CompositionLocalProvider(LocalClipboard provides clipboard) {
-                Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("各设备填写同一可写目录，同步历史、进度、书签、小说标注和书架阅读状态。所有设置由本机单独保存。",
-                        style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(directory, { directory = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                        label = { Text("WebDAV 目录地址") }, placeholder = { Text("https://example.com/dav/") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    if (directory.trimStart().startsWith("http://", true)) {
-                        Text("HTTP 会明文传输阅读数据和密码。Android 版需要 HTTPS 地址。", style = MaterialTheme.typography.bodySmall)
-                    }
-                    OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                        label = { Text("用户名") }, placeholder = { Text("匿名访问可留空") })
-                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                        label = { Text("密码或应用密码") }, visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        placeholder = { if (settings.hasPassword && repository.persistentPassword &&
-                            username == settings.username && directory.trimEnd('/') == settings.directory.trimEnd('/')) Text("留空沿用已保存的密码") })
-                    if (!repository.persistentPassword) Text("此平台的 WebDAV 密码仅保留到应用关闭。", style = MaterialTheme.typography.bodySmall)
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                    if (!first) TextButton(onClick = { submit(repository::disconnect) }, enabled = !busy) { Text("移除本机连接") }
+            Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("各设备填写同一可写目录，同步历史、进度、书签、小说标注和书架阅读状态。所有设置由本机单独保存。",
+                    style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(directory, { directory = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text("WebDAV 目录地址") }, placeholder = { Text("https://example.com/dav/") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                if (directory.trimStart().startsWith("http://", true)) {
+                    Text("HTTP 会明文传输阅读数据和密码。Android 版需要 HTTPS 地址。", style = MaterialTheme.typography.bodySmall)
                 }
+                OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text("用户名") }, placeholder = { Text("匿名访问可留空") })
+                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                    label = { Text("密码或应用密码") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    placeholder = { if (settings.hasPassword && repository.persistentPassword &&
+                        username == settings.username && directory.trimEnd('/') == settings.directory.trimEnd('/')) Text("留空沿用已保存的密码") })
+                if (!repository.persistentPassword) Text("此平台的 WebDAV 密码仅保留到应用关闭。", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                if (!first) TextButton(onClick = { submit(repository::disconnect) }, enabled = !busy) { Text("移除本机连接") }
             }
         },
         confirmButton = {

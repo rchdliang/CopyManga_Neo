@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.background
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +61,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookMatch
@@ -77,7 +77,7 @@ internal fun NovelReaderSearchOverlay(
     onSelect: (NovelBookMatch) -> Unit,
     onClose: () -> Unit
 ) {
-    if (LocalRouteActive.current) Dialog(
+    if (LocalRouteActive.current) AppDialog(
         onDismissRequest = onClose,
         properties = edgeToEdgeDialogProperties(dismissOnClickOutside = true)
     ) {
@@ -191,7 +191,7 @@ internal fun NovelReaderSearchPanel(
                     )
                     Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(20.dp))
                 }
-                if (LocalRouteActive.current) DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
+                if (LocalRouteActive.current) AppDropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
                     listOf(
                         NovelSearchScope.VOLUME to "本卷",
                         NovelSearchScope.BOOK to "全书"

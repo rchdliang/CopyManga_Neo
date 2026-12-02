@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -86,7 +87,7 @@ internal fun <T> ReaderGroupedChoice(
 @Composable
 private fun <T> ReaderOptionsMenu(label: String, selected: T, choices: List<T>, title: (T) -> String,
     expanded: Boolean, dismiss: () -> Unit, onSelect: (T) -> Unit) {
-    DropdownMenu(expanded, onDismissRequest = dismiss, modifier = Modifier.onPreviewKeyEvent {
+    AppDropdownMenu(expanded, onDismissRequest = dismiss, modifier = Modifier.onPreviewKeyEvent {
         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { dismiss(); true } else false
     }) {
         choices.forEach { option ->

@@ -1,10 +1,22 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsWindowInput
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.WindowsTextClipboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -25,6 +37,58 @@ import kotlin.test.*
 /** 覆盖窗口先观察、子控件处理、窗口兜底的真实 Compose 按键分发顺序。 */
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 class DesktopEscapeKeyHandlerSceneTest {
+    @Test fun mouseBackDismissesOnlyTheUppermostInputOwner() {
+        var dialog by mutableStateOf(true)
+        var menu by mutableStateOf(false)
+        var pageBacks = 0
+        var confirmations = 0
+        var menuPosition = Offset.Unspecified
+        val scene = ImageComposeScene(640, 480) {
+            val inherited = LocalClipboard.current
+            val clipboard = remember { WindowsTextClipboard(inherited, { Result.success(null) }, {}, { 0 }, { false }, {}) }
+            ProvideWindowsWindowInput(clipboard) {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize().desktopMouseNavigation { pageBacks++ }, contentAlignment = Alignment.Center) {
+                        if (dialog) AlertDialog(onDismissRequest = { dialog = false },
+                            text = {
+                                Box(Modifier.size(150.dp)) {
+                                    AppDropdownMenu(menu, { menu = false }) {
+                                        Text("菜单项", Modifier.onGloballyPositioned { menuPosition = it.boundsInWindow().center })
+                                    }
+                                }
+                            }, confirmButton = { Text("确认", Modifier.clickable { confirmations++ }) })
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun settleLayers() {
+            repeat(30) { time += 16_000_000; scene.render(time).close() }
+        }
+        fun click(button: PointerButton, position: Offset) {
+            scene.sendPointerEvent(PointerEventType.Press, position, button = button)
+            scene.sendPointerEvent(PointerEventType.Release, position, button = button)
+            settleLayers()
+        }
+        try {
+            settleLayers()
+            menu = true
+            settleLayers()
+            assertTrue(menuPosition.isValid())
+            click(PointerButton.Forward, menuPosition)
+            assertTrue(menu)
+            click(PointerButton.Back, menuPosition)
+            assertFalse(menu)
+            assertTrue(dialog)
+            click(PointerButton.Back, Offset(320f, 240f))
+            assertFalse(dialog)
+            assertEquals(0, pageBacks)
+            click(PointerButton.Back, Offset(320f, 240f))
+            assertEquals(1, pageBacks)
+            assertEquals(0, confirmations)
+        } finally { scene.close() }
+    }
+
     @Test fun sideButtonsOverClickableUseWindowBackAndNeverActivateTheChild() {
         val keys = DesktopEscapeKeyHandler()
         val back = UiBackDispatcher()

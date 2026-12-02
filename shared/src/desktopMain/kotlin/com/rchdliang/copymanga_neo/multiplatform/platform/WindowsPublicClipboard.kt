@@ -17,6 +17,18 @@ internal suspend fun copyWindowsText(windowHandle: Long, text: String) {
     putWindowsClipboardData(windowHandle, CF_UNICODETEXT, (lines + '\u0000').toByteArray(Charsets.UTF_16LE))
 }
 
+internal suspend fun clearWindowsClipboard(windowHandle: Long) = withWindowsClipboard(windowHandle) { api ->
+    check(api.empty()) { "无法清空 Windows 剪贴板" }
+}
+
+internal fun windowsClipboardHasText(): Boolean = try {
+    clipboardUser.IsClipboardFormatAvailable(CF_UNICODETEXT)
+} catch (_: LinkageError) { false }
+
+internal fun windowsClipboardSequence(): Int = try {
+    clipboardUser.GetClipboardSequenceNumber()
+} catch (_: LinkageError) { 0 }
+
 internal suspend fun copyWindowsImage(windowHandle: Long, dib: ByteArray) {
     putWindowsClipboardData(windowHandle, CF_DIBV5, dib)
 }

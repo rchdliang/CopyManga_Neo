@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 
@@ -39,7 +39,7 @@ internal fun OfficialAppDiagnosticsDialog(
     val clipboard = rememberTextClipboard()
     val scope = rememberCoroutineScope()
     val toast = LocalToastHost.current
-    if (LocalRouteActive.current) Dialog(
+    if (LocalRouteActive.current) AppDialog(
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {

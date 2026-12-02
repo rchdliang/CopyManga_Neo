@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.runtime.*
@@ -50,7 +51,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import androidx.compose.material3.Badge
@@ -537,7 +537,7 @@ internal fun FavoritesSortControl(sort: FavoritesSort, enabled: Boolean, onSortS
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                DropdownMenu(
+                AppDropdownMenu(
                     expanded = menuExpanded && enabled && LocalRouteActive.current,
                     onDismissRequest = { menuExpanded = false }
                 ) {

@@ -350,7 +350,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                     }
                 }
             }
-            PortableHostTheme(graph?.repositories?.appSettings, initialThemeMode = startupThemeMode) {
+            val windowContent: @Composable () -> Unit = {
                 // 全屏时移除标题栏，并由窗口布局同步清除顶部占位和原生标题栏命中区域。
                 WindowScaffold(modifier = Modifier.desktopMouseNavigation {
                     if (phase.showApplication) escapeKeys.navigateBack(backDispatcher::dispatchBack,
@@ -387,10 +387,8 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                             // Deliberately dispose reading effects while retaining window, graph and saveables.
                         } else if (ready != null) appState.SaveableStateProvider("application") {
                             com.rchdliang.copymanga_neo.multiplatform.platform.DesktopUriHandlerProvider {
-                                host.ProvideWindowClipboard {
-                                    CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
-                                        openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
-                                }
+                                CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
+                                    openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
                             }
                         } else StartupSurface(error) { attempt++ }
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
@@ -431,6 +429,9 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                         )
                     }
                 }
+            }
+            host.ProvideWindowInput {
+                PortableHostTheme(graph?.repositories?.appSettings, initialThemeMode = startupThemeMode, content = windowContent)
             }
         }
     }

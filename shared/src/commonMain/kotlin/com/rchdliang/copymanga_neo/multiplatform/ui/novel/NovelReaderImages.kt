@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
@@ -78,7 +79,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.requireAppImageLoader
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.readerScaleGestures
@@ -265,7 +265,7 @@ internal fun NovelReaderGallery(
     )
     val scope = rememberCoroutineScope()
     var zoomed by remember(pager.currentPage) { mutableStateOf(false) }
-    if (LocalRouteActive.current) Dialog(
+    if (LocalRouteActive.current) AppDialog(
         onDismissRequest = onDismiss,
         properties = edgeToEdgeDialogProperties(dismissOnClickOutside = true)
     ) {

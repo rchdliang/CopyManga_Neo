@@ -5,6 +5,7 @@
  */
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
@@ -87,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
@@ -117,7 +117,7 @@ internal fun NovelReaderDirectoryOverlay(
     onEditAnnotation: (NovelAnnotation) -> Unit = {},
     onDeleteAnnotation: (NovelAnnotation) -> Unit = {}
 ) {
-    if (LocalRouteActive.current) Dialog(
+    if (LocalRouteActive.current) AppDialog(
         onDismissRequest = onDismiss,
         properties = edgeToEdgeDialogProperties(dismissOnClickOutside = true)
     ) {

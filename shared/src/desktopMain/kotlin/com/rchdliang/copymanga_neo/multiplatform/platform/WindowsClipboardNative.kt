@@ -36,6 +36,7 @@ internal interface ClipboardUser32 : StdCallLibrary {
     fun EmptyClipboard(): Boolean
     fun SetClipboardData(format: Int, memory: Pointer): Pointer?
     fun IsClipboardFormatAvailable(format: Int): Boolean
+    fun GetClipboardSequenceNumber(): Int
     fun GetClipboardData(format: Int): Pointer?
     fun CloseClipboard(): Boolean
 }
@@ -47,8 +48,10 @@ internal interface ClipboardKernel32 : StdCallLibrary {
     fun GlobalFree(memory: Pointer): Pointer?
 }
 
+internal val clipboardUser: ClipboardUser32 by lazy { Native.load("user32", ClipboardUser32::class.java) }
+
 internal class JnaWindowsClipboard(override val owner: Long) : WindowsClipboardApi {
-    val user: ClipboardUser32 = Native.load("user32", ClipboardUser32::class.java)
+    val user: ClipboardUser32 = clipboardUser
     val kernel: ClipboardKernel32 = Native.load("kernel32", ClipboardKernel32::class.java)
     private val allocations = mutableMapOf<Long, Int>()
     override var lastError = 0

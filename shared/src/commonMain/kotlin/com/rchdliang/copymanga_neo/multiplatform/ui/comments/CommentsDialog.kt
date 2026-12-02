@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
@@ -57,7 +59,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
@@ -109,7 +110,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
@@ -361,7 +361,7 @@ private fun CommentsHost(
     posting: Boolean,
     content: @Composable () -> Unit
 ) {
-    if (embedded) content() else if (LocalRouteActive.current) Dialog(
+    if (embedded) content() else if (LocalRouteActive.current) AppDialog(
         onDismissRequest = onBack,
         properties = edgeToEdgeDialogProperties(
             dismissOnBackPress = !posting,
@@ -844,7 +844,7 @@ internal fun CommentCard(
                 )
             }
         }
-        if (LocalRouteActive.current) DropdownMenu(expanded = menuComment != null, onDismissRequest = { menuComment = null }) {
+        if (LocalRouteActive.current) AppDropdownMenu(expanded = menuComment != null, onDismissRequest = { menuComment = null }) {
             menuComment?.takeIf(canDelete)?.let { selected ->
                 DropdownMenuItem(
                     text = { Text("删除", color = MaterialTheme.colorScheme.error) },

@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +26,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.domain.model.EditableProfile
 import com.rchdliang.copymanga_neo.domain.model.ProfileGender
@@ -38,7 +38,7 @@ internal fun ProfileEditorFrame(
     onDismiss: () -> Unit,
     content: @Composable (Modifier) -> Unit
 ) {
-    Dialog(
+    AppDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
