@@ -23,6 +23,7 @@ internal object WindowsFileDialogs {
         Thread(action, "copymanga-file-dialog").apply { isDaemon = true }
     }.asCoroutineDispatcher()
     private val ole by lazy { Native.load("ole32", FileDialogOle32::class.java) }
+    private val kernel by lazy { Native.load("kernel32", FileDialogKernel32::class.java) }
     private val user by lazy { Native.load("user32", FileDialogUser32::class.java) }
 
     suspend fun choose(owner: Long, kind: String, name: String, types: List<String>, archive: Boolean): String? =
@@ -50,9 +51,13 @@ internal object WindowsFileDialogs {
                         require(!Files.isDirectory(target)) { "目标是文件夹，无法写入文件" }
                         // 覆盖批准前记录身份；导出提交时再次校验，防止确认后文件被替换。
                         val reservation = if (archive) DesktopExportDestinations.capture(target) else null
-                        if (Files.exists(target) && user.MessageBoxW(Pointer(owner),
-                                WString("文件已存在，是否替换？\n$target"), WString("确认替换"),
-                                0x4 or 0x30 or 0x100) != 6) continue
+                        if (Files.exists(target)) {
+                            val answer = whileModal(owner, "确认替换", declineOverwrite = true) {
+                                user.MessageBoxW(Pointer(owner), WString("文件已存在，是否替换？\n$target"),
+                                    WString("确认替换"), 0x4 or 0x30 or 0x100)
+                            }
+                            if (answer != 6) continue
+                        }
                         currentCoroutineContext().ensureActive()
                         reservation?.let(DesktopExportDestinations::approve)
                         return@withContext target.toString()
@@ -63,7 +68,7 @@ internal object WindowsFileDialogs {
             }
         }
 
-    private fun show(owner: Long, kind: String, name: String, types: List<String>): String? {
+    private suspend fun show(owner: Long, kind: String, name: String, types: List<String>): String? {
         val clsid = if (kind == "save") "c0b4e2f3-ba21-4773-8dba-335ec946eb8b"
             else "dc1c5a9c-e88a-4dde-a5a1-60f82a20aef7"
         val result = PointerByReference()
@@ -82,9 +87,10 @@ internal object WindowsFileDialogs {
             if (kind == "folder") flags = flags or 0x20
             if (kind == "open") flags = flags or 0x1000
             checkHr(call(dialog, 9, flags)) // SetOptions
-            checkHr(call(dialog, 17, WString(when (kind) {
+            val title = when (kind) {
                 "save" -> "保存文件"; "folder" -> "选择导出文件夹"; else -> "选择文件"
-            })))
+            }
+            checkHr(call(dialog, 17, WString(title)))
             if (kind != "folder") {
                 val extensions = extensions(types)
                 if (extensions.isNotEmpty()) {
@@ -107,7 +113,9 @@ internal object WindowsFileDialogs {
                     }
                 }
             }
-            val shown = call(dialog, 3, Pointer(owner)) // IModalWindow.Show
+            val shown = whileModal(owner, title) {
+                call(dialog, 3, Pointer(owner)) // IModalWindow.Show
+            }
             if (shown == 0x800704c7.toInt()) return null // HRESULT_FROM_WIN32(ERROR_CANCELLED)
             checkHr(shown)
             val itemReference = PointerByReference()
@@ -122,6 +130,24 @@ internal object WindowsFileDialogs {
         } finally {
             call(dialog, 2)
             allocations.asReversed().forEach(Memory::close)
+        }
+    }
+
+    private suspend fun <T> whileModal(owner: Long, title: String, declineOverwrite: Boolean = false, show: () -> T): T {
+        val threadId = kernel.GetCurrentThreadId()
+        return runCancellableWindowsDialog({ dismissOwnedDialog(Pointer(owner), threadId, title, declineOverwrite) }, show)
+    }
+
+    private fun dismissOwnedDialog(owner: Pointer, threadId: Int, title: String, declineOverwrite: Boolean) {
+        var previous: Pointer? = null
+        while (true) {
+            val window = user.FindWindowExW(null, previous, WString("#32770"), WString(title)) ?: return
+            if (user.GetWindowThreadProcessId(window, null) == threadId && user.GetWindow(window, 4) == owner) {
+                if (declineOverwrite) user.PostMessageW(window, 0x111, Pointer(7), null) // WM_COMMAND, IDNO
+                else user.PostMessageW(window, 0x10, null, null) // WM_CLOSE
+                return
+            }
+            previous = window
         }
     }
 
@@ -160,6 +186,31 @@ internal object WindowsFileDialogs {
     } }.distinct()
 }
 
+/** Show blocks its STA. Cancellation may arrive before Windows creates the modal window. */
+internal suspend fun <T> runCancellableWindowsDialog(dismiss: () -> Unit, show: () -> T): T = coroutineScope {
+    val closed = CompletableDeferred<Unit>()
+    launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            closed.await()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                while (!closed.isCompleted) {
+                    dismiss()
+                    withTimeoutOrNull(50) { closed.await() }
+                }
+            }
+            throw cancelled
+        }
+    }
+    try {
+        ensureActive()
+        show().also { ensureActive() }
+    } finally {
+        // Join the closer before the next dialog can reuse this owner.
+        closed.complete(Unit)
+    }
+}
+
 internal interface FileDialogOle32 : StdCallLibrary {
     fun CoInitializeEx(reserved: Pointer?, flags: Int): Int
     fun CoUninitialize()
@@ -167,7 +218,15 @@ internal interface FileDialogOle32 : StdCallLibrary {
     fun CoTaskMemFree(memory: Pointer)
 }
 
+internal interface FileDialogKernel32 : StdCallLibrary {
+    fun GetCurrentThreadId(): Int
+}
+
 internal interface FileDialogUser32 : StdCallLibrary {
+    fun FindWindowExW(parent: Pointer?, after: Pointer?, className: WString, title: WString): Pointer?
+    fun GetWindowThreadProcessId(window: Pointer, processId: IntByReference?): Int
+    fun GetWindow(window: Pointer, command: Int): Pointer?
+    fun PostMessageW(window: Pointer, message: Int, wParam: Pointer?, lParam: Pointer?): Boolean
     fun MessageBoxW(owner: Pointer, text: WString, caption: WString, type: Int): Int
 }
 

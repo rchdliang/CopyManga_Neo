@@ -77,6 +77,17 @@
       }
     },
     {
+      "type": "com.rchdliang.copymanga_neo.multiplatform.platform.FileDialogKernel32",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": {
+        "proxy": [
+          "com.rchdliang.copymanga_neo.multiplatform.platform.FileDialogKernel32"
+        ]
+      }
+    },
+    {
       "type": "com.rchdliang.copymanga_neo.multiplatform.platform.FileDialogUser32",
       "allDeclaredMethods": true
     },
