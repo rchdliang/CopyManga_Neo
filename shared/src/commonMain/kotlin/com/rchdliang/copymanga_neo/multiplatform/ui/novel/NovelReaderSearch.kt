@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -35,13 +35,11 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -191,18 +189,11 @@ internal fun NovelReaderSearchPanel(
                     )
                     Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(20.dp))
                 }
-                if (LocalRouteActive.current) AppDropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
-                    listOf(
-                        NovelSearchScope.VOLUME to "本卷",
-                        NovelSearchScope.BOOK to "全书"
-                    ).forEach { (key, label) ->
-                        DropdownMenuItem(
-                            text = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
-                            leadingIcon = { RadioButton(selected = scope == key, onClick = null) },
-                            onClick = { scopeMenu = false; scope = key; submit() }
-                        )
-                    }
-                }
+                if (LocalRouteActive.current) AppSelectionMenu(
+                    expanded = scopeMenu, onDismissRequest = { scopeMenu = false },
+                    choices = listOf(NovelSearchScope.VOLUME, NovelSearchScope.BOOK), selected = scope,
+                    label = { if (it == NovelSearchScope.BOOK) "全书" else "本卷" }
+                ) { choice -> scope = choice; submit() }
             }
         }
         Row(

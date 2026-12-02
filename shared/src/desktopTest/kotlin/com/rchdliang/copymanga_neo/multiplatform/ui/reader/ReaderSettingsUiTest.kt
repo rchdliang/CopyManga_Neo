@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -52,6 +53,53 @@ class ReaderSettingsUiTest {
         onNodeWithText("阅读设置").assertDoesNotExist()
     }
 
+    @Test fun settingsSeparateGroupsAndTurningIntervalSharesTheSwitchRowLayout() = runSkikoComposeUiTest(size = Size(412f, 860f)) {
+        setContent { Settings() }
+        val turns = onNode(hasText("翻页设置") and hasClickAction())
+        val quality = onNode(hasText("画质增强") and hasClickAction())
+        assertEquals(2.dp, quality.getUnclippedBoundsInRoot().top - turns.getUnclippedBoundsInRoot().bottom)
+        val loading = onNode(hasText("图片加载") and hasClickAction()).getUnclippedBoundsInRoot()
+        val pairing = onNode(hasText("本章配页") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertEquals(10.dp, pairing.top - loading.bottom)
+        turns.performClick()
+        val comments = onNodeWithTag("reader-setting-章末评论区").assertIsOn().performClick().assertIsOff().getUnclippedBoundsInRoot()
+        onNodeWithText("从阅读工具栏启动", substring = true).assertDoesNotExist()
+        val interval = onNodeWithTag("reader-menu-自动阅读间隔")
+        val intervalBounds = interval.getUnclippedBoundsInRoot()
+        assertEquals(comments.bottom - comments.top, intervalBounds.bottom - intervalBounds.top)
+        assertEquals(comments.left, intervalBounds.left)
+        assertEquals(comments.right, intervalBounds.right)
+        assertEquals(2.dp, intervalBounds.top - comments.bottom)
+        val centerX = interval.fetchSemanticsNode().boundsInWindow.center.x
+        interval.performClick()
+        val option = onNodeWithTag("reader-option-自动阅读间隔-12 秒")
+        val current = onNodeWithTag("reader-option-自动阅读间隔-8 秒")
+        current.assertIsSelected().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
+        option.assertIsNotSelected()
+        assertTrue(option.fetchSemanticsNode().boundsInWindow.center.x > centerX)
+        option.performClick()
+        option.assertDoesNotExist()
+        onNodeWithText("12 秒").assertIsDisplayed()
+        interval.performClick()
+        option.assertIsSelected()
+        current.assertIsNotSelected()
+    }
+
+    @Test fun intervalMenuShowsASavedDurationBetweenPresets() = runSkikoComposeUiTest(size = Size(412f, 650f)) {
+        var tools by mutableStateOf(ReaderToolsSettings(autoIntervalSeconds = 7))
+        setContent { MaterialTheme { androidx.compose.foundation.layout.Column {
+            ReaderToolsOptions(tools) { transform -> tools = transform(tools) }
+        } } }
+        val trigger = onNodeWithTag("reader-menu-自动阅读间隔")
+        trigger.performClick()
+        onNodeWithTag("reader-option-自动阅读间隔-7 秒").assertIsSelected()
+        onNodeWithTag("reader-option-自动阅读间隔-8 秒").assertIsNotSelected().performClick()
+        assertEquals(8, tools.autoIntervalSeconds)
+        trigger.performClick()
+        onNodeWithTag("reader-option-自动阅读间隔-8 秒").assertIsSelected()
+        onNodeWithTag("reader-option-自动阅读间隔-7 秒").assertDoesNotExist()
+    }
+
     @Test fun sharpnessUsesFivePercentSteps() = runSkikoComposeUiTest(size = Size(520f, 900f)) {
         setContent { Settings() }
         onNodeWithText("画质增强").performClick()
@@ -73,9 +121,25 @@ class ReaderSettingsUiTest {
         onNodeWithText("返回").performClick()
         onNodeWithText("本章配页").performScrollTo().performClick()
         onNodeWithTag("reader-setting-每章首张单页").assertIsOn().performClick().assertIsOff()
+        onNodeWithText("当前原图", substring = true).assertDoesNotExist()
         onNodeWithText("起始页").performTextReplacement("0")
-        onNodeWithText("请输入 1–19 的页码").assertExists()
-        onNodeWithText("应用配页").assertIsNotEnabled()
+        onNodeWithText("请输入 1–19 的页码").assertDoesNotExist()
+        onNode(hasSetTextAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "请输入 1–19 的页码"))
+        onNodeWithText("应用").assertIsNotEnabled()
+        onNodeWithText("起始页").performTextReplacement("3")
+        onNodeWithText("应用").performClick()
+        onNodeWithText("本章配页").performScrollTo().performClick()
+        onNodeWithText("应用").assertIsNotEnabled()
+        onNodeWithText("此处已调整").assertDoesNotExist()
+        onNode(hasSetTextAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "此处已调整"))
+        onNodeWithText("起始页").performTextReplacement("5")
+        onNodeWithText("应用").performClick()
+        onNodeWithText("本章配页").performScrollTo().performClick()
+        onNodeWithText("移除").assertDoesNotExist()
+        onNodeWithContentDescription("移除从第 3 页起的配页调整").performScrollTo().assertHasClickAction().performClick()
+        onNodeWithText("本章配页").performScrollTo().performClick()
+        onNodeWithText("从第 3 页起").assertDoesNotExist()
+        onNodeWithText("从第 5 页起").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun levelsAreIndependentAndOffDisablesSlider() = runSkikoComposeUiTest(size = Size(520f, 900f)) {

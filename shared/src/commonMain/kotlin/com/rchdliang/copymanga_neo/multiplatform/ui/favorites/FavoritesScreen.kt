@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.runtime.*
@@ -50,8 +50,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenuItem
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -537,20 +535,12 @@ internal fun FavoritesSortControl(sort: FavoritesSort, enabled: Boolean, onSortS
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                AppDropdownMenu(
-                    expanded = menuExpanded && enabled && LocalRouteActive.current,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    listOf(FavoritesSort.ADDED, FavoritesSort.UPDATED, FavoritesSort.READ).forEach { field ->
-                        val choice = field.withDescending(sort.descending)
-                        DropdownMenuItem(
-                            text = { Text(field.label, color = MaterialTheme.colorScheme.onSurface) },
-                            modifier = Modifier.semantics { stateDescription = if (choice == sort) "已选中" else "未选中" },
-                            trailingIcon = { if (choice == sort) Icon(Icons.Default.Check, contentDescription = null) },
-                            onClick = { menuExpanded = false; onSortSelected(choice) }
-                        )
-                    }
-                }
+                val fields = listOf(FavoritesSort.ADDED, FavoritesSort.UPDATED, FavoritesSort.READ)
+                AppSelectionMenu(
+                    expanded = menuExpanded && enabled && LocalRouteActive.current, onDismissRequest = { menuExpanded = false },
+                    choices = fields.map { it.withDescending(sort.descending) }, selected = sort, label = { it.label },
+                    onSelect = onSortSelected
+                )
             }
             Spacer(Modifier.weight(1f))
             TextButton(

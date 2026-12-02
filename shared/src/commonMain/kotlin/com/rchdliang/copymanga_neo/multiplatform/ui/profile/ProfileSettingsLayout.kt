@@ -24,6 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 
 /** 设置各级页面共用标题、滚动与宽度约束，平板上保持可读的行长。 */
@@ -34,6 +38,7 @@ internal fun ProfileSettingsScaffold(
     onNavigateBack: () -> Unit,
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    contentSpacing: Dp = ProfileListDefaults.Gap,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -54,7 +59,7 @@ internal fun ProfileSettingsScaffold(
                         .fillMaxSize()
                         .verticalScrollWithMouse(rememberScrollState())
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.Gap),
+                    verticalArrangement = Arrangement.spacedBy(contentSpacing),
                     content = content
                 )
             }
@@ -82,6 +87,15 @@ internal fun ProfileSectionTitle(title: String) {
         title, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary
     )
+}
+
+@Composable
+internal fun ProfileNavigationGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap), content = content)
+    }
 }
 
 internal val RequestMode.profileLabel: String

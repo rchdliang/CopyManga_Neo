@@ -21,16 +21,12 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,105 +105,20 @@ internal fun DownloadSelectionTopBar(
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                DropdownMenuPopup(
-                    expanded = menuExpanded && LocalRouteActive.current,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(0, 3)
-                    ) {
-                        DownloadMenuGroupLabel {
-                            Text(
-                                "选中",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "选中本${unitLabel}到最新",
-                                    color = LocalContentColor.current
-                                )
-                            },
-                            onClick = {
-                                onSelectToLatest()
-                                menuExpanded = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "选中第一${unitLabel}到本${unitLabel}",
-                                    color = LocalContentColor.current
-                                )
-                            },
-                            onClick = {
-                                onSelectToFirst()
-                                menuExpanded = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("选择两端之间", color = LocalContentColor.current) },
-                            onClick = {
-                                onSelectBetween()
-                                menuExpanded = false
-                            },
-                            enabled = canSelectBetween
-                        )
-                    }
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(1, 3)
-                    ) {
-                        DownloadMenuGroupLabel {
-                            Text(
-                                "取消选中",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "取消选中本${unitLabel}到最新",
-                                    color = LocalContentColor.current
-                                )
-                            },
-                            onClick = {
-                                onUnselectToLatest()
-                                menuExpanded = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "取消选中第一${unitLabel}到本${unitLabel}",
-                                    color = LocalContentColor.current
-                                )
-                            },
-                            onClick = {
-                                onUnselectToFirst()
-                                menuExpanded = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("取消区间选择", color = LocalContentColor.current) },
-                            onClick = {
-                                onUnselectBetween()
-                                menuExpanded = false
-                            },
-                            enabled = canSelectBetween
-                        )
-                    }
-                    DropdownMenuGroup(
-                        shapes = MenuDefaults.groupShape(2, 3)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("清空选择", color = LocalContentColor.current) },
-                            onClick = {
-                                onClearSelection()
-                                menuExpanded = false
-                            }
-                        )
-                    }
+                AppCommandMenu(menuExpanded && LocalRouteActive.current, onDismissRequest = { menuExpanded = false }) {
+                    listOf(
+                        MenuCommandGroup(listOf(
+                            MenuCommand("选中本${unitLabel}到最新", invoke = onSelectToLatest),
+                            MenuCommand("选中第一${unitLabel}到本${unitLabel}", invoke = onSelectToFirst),
+                            MenuCommand("选择两端之间", enabled = canSelectBetween, invoke = onSelectBetween)
+                        ), label = "选中"),
+                        MenuCommandGroup(listOf(
+                            MenuCommand("取消选中本${unitLabel}到最新", invoke = onUnselectToLatest),
+                            MenuCommand("取消选中第一${unitLabel}到本${unitLabel}", invoke = onUnselectToFirst),
+                            MenuCommand("取消区间选择", enabled = canSelectBetween, invoke = onUnselectBetween)
+                        ), label = "取消选中"),
+                        MenuCommandGroup(listOf(MenuCommand("清空选择", invoke = onClearSelection)))
+                    )
                 }
             }
         }

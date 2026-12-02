@@ -19,13 +19,22 @@ class ReaderListAndBubbleTest {
     @Test fun bookmarkRowsKeepOriginalTargetsAcrossRepeatedChapterTitlesAndGroups() =
         runSkikoComposeUiTest(size = Size(430f, 880f)) {
             val first = ReaderBookmark("book", "a", "同名章", "main", 6, 5, .125)
-            val marks = listOf(first, first.copy(page = 17, createdAt = 4), first.copy(chapterUuid = "b", createdAt = 3, fraction = .75),
-                first.copy(page = 2, createdAt = 2), first.copy(group = "extra", page = 4, createdAt = 1))
+            val marks = listOf(first, first.copy(page = 7, createdAt = 5), first.copy(page = 17, createdAt = 4),
+                first.copy(chapterUuid = "b", createdAt = 3, fraction = .75), first.copy(page = 2, createdAt = 2),
+                first.copy(group = "extra", createdAt = 1))
+            val pages = listOf(6, 7).map { ReaderPageEntry("a:$it", "a", "同名章", "image", it, 24) }
+            val spread = ReaderSpread(listOf(0, 1))
+            val visible = requireNotNull(spread.displayedPosition(pages, spread.key(pages), spread.key(pages), 1))
             val chosen = mutableListOf<ReaderBookmark>()
-            setContent { MaterialTheme { ReaderBookmarksDialog(marks, { chosen += it }, {}) } }
+            setContent { MaterialTheme { ReaderBookmarksDialog(marks, { chosen += it }, {}, { visible.containsBookmark(it, "main") }) } }
             onAllNodesWithText("同名章").assertCountEquals(4)
+            onAllNodesWithText("第 7 页")[0].assertIsSelected()
+            onAllNodesWithText("第 7 页")[1].assertIsNotSelected()
+            onAllNodesWithText("第 7 页")[2].assertIsNotSelected()
+            onNodeWithText("第 8 页").assertIsSelected()
+            onNodeWithText("第 18 页").assertIsNotSelected()
             fun pick(page: String, occurrence: Int = 0) = onAllNodesWithText(page)[occurrence].performClick()
-            pick("第 7 页"); pick("第 18 页"); pick("第 7 页", 1); pick("第 3 页"); pick("第 5 页")
+            pick("第 7 页"); pick("第 8 页"); pick("第 18 页"); pick("第 7 页", 1); pick("第 3 页"); pick("第 7 页", 2)
             runOnIdle { assertEquals(marks, chosen) }
         }
 

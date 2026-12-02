@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -15,19 +14,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SegmentedRadioRow
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 
 internal val NetworkWideWidth = 840.dp
 
 @Composable
-internal fun NetworkColumns(primary: @Composable () -> Unit, secondary: @Composable () -> Unit) {
+internal fun NetworkColumns(groupSpacing: Dp = 12.dp, primary: @Composable () -> Unit, secondary: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = Arrangement.spacedBy(12.dp)
+        val gap = Arrangement.spacedBy(groupSpacing)
         if (maxWidth >= NetworkWideWidth) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(1.12f), verticalArrangement = gap) { primary() }
@@ -82,8 +83,10 @@ internal fun <T> NetworkOptions(
                     }
                 }
             } else {
-                Column(Modifier.selectableGroup()) {
-                    options.forEach { value -> NetworkChoice(label(value), value == selected, enabled) { select(value) } }
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    options.forEachIndexed { index, value ->
+                        SegmentedRadioRow(label(value), selected == value, index, options.size, enabled) { select(value) }
+                    }
                 }
             }
         }
@@ -189,18 +192,4 @@ internal fun NetworkField(
             }
         }
     )
-}
-
-@Composable
-internal fun NetworkChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected, onClick = null, enabled = enabled)
-        Text(label, Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f))
-    }
 }

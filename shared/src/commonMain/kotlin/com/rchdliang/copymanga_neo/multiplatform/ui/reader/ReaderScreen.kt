@@ -1272,14 +1272,15 @@ fun ReaderSuccessContent(
                 current?.imageCount ?: 0, { currentFirstPageSingle }, onFirstPageSingleChange, chapterName = current?.chapterName)
         },
         helpSettings = { ReaderOperationHelp() })
-    if (showBookmarks) ReaderBookmarksDialog(
-        bookmarks,
-        onSelect = {
-            pendingInitialPage.value = it.page; showBookmarks = false; onBookmarkSelected(
-            it
-        )
-        },
-        onDismiss = { showBookmarks = false })
+    if (showBookmarks) {
+        val group = chapters.firstOrNull { it.uuid == displayedPage?.chapterUuid }?.group
+        ReaderBookmarksDialog(bookmarks, onSelect = { mark ->
+            pendingInitialPage.value = mark.page
+            showBookmarks = false
+            onBookmarkSelected(mark)
+        }, onDismiss = { showBookmarks = false },
+            isCurrentPage = { mark -> displayedPosition?.containsBookmark(mark, group) == true })
+    }
     if (showCatalog) ReaderCatalogDialog(
         catalog, page?.chapterUuid.orEmpty(),
         onSelect = { pendingInitialPage.value = 0; showCatalog = false; onSelectCatalog(it) },

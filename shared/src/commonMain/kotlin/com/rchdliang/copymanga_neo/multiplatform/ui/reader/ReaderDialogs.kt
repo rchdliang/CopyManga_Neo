@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListHeading
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
@@ -73,7 +77,8 @@ fun ReaderSettingsDialog(
     val info by rememberUpdatedState(infoSettings)
     val resetInfo by rememberUpdatedState(onResetReadingInfo)
     val infoResetButton: (@Composable () -> Unit)? = if (onResetReadingInfo == null) null else {
-        { TextButton(onClick = { resetInfo?.invoke() }) { Text("重置全部阅读信息") } }
+        { TextButton(onClick = { resetInfo?.invoke() },
+            modifier = Modifier.semantics { contentDescription = "重置全部阅读信息" }) { Text("重置全部") } }
     }
     val layoutLabel = when (pageLayout) {
         "AUTO" -> "自动布局"
@@ -93,13 +98,13 @@ fun ReaderSettingsDialog(
                 if (section != null) section.content() else ReaderSettingsOverview(
                     qualitySettings != null || onQualitySelected != null,
                     display = { navigate(ReaderSettingsPage("显示设置") { displayContent() }) },
-                    turns = { navigate(ReaderSettingsPage("翻页设置", grouped = true) { turns() }) },
+                    turns = { navigate(ReaderSettingsPage("翻页设置", grouped = true, titleWeight = FontWeight.Normal) { turns() }) },
                     quality = { if (onQualitySelected != null) onQualitySelected() else navigate(ReaderSettingsPage("画质增强") { quality?.invoke() }) },
                     loading = { navigate(ReaderSettingsPage("图片加载") { loading() }) },
                     pairing = pairingSettings, help = helpSettings, qualityEnabled = qualityEnabled,
                     displaySummary = "$layoutLabel · ${pageScale.choiceLabel}",
                     info = if (infoSettings == null) null else {
-                        { navigate(ReaderSettingsPage("阅读信息", infoResetButton, grouped = true) { info?.invoke() }) }
+                        { navigate(ReaderSettingsPage("阅读信息", infoResetButton, grouped = true, titleWeight = FontWeight.Normal) { info?.invoke() }) }
                     })
             }
         }
@@ -108,7 +113,8 @@ fun ReaderSettingsDialog(
         TextButton(onClick = back) { Text(if (section == null) "完成" else "返回") }
     }
     if (section == null || section.grouped) {
-        GroupedListDialog(title, back, body, confirm, section?.secondaryAction)
+        GroupedListDialog(title, back, body, confirm, section?.secondaryAction,
+            titleWeight = section?.titleWeight ?: FontWeight.Normal, containerColor = AlertDialogDefaults.containerColor)
     } else AlertDialog(
         onDismissRequest = back, title = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f),

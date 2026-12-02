@@ -1,6 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommand
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommandGroup
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -48,7 +50,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -338,7 +339,7 @@ internal fun ProfileMainPage(
                 }
                 item {
                     val personal: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.Gap)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
                             AccountCard(
                                 uiState, onLogout, onLoginClick, onEditProfile,
                                 onExport = onExportCredential, onImport = onImportCredential
@@ -358,7 +359,7 @@ internal fun ProfileMainPage(
                             Box(Modifier.weight(1.1f)) { settingsContent() }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
                             personal()
                             settingsContent()
                         }
@@ -512,45 +513,17 @@ private fun AccountCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (LocalRouteActive.current) AppDropdownMenu(
-                        menu,
-                        onDismissRequest = { menu = false }) {
-                        if (uiState.isLoggedIn) DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "导出登录凭据",
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.Key, null) },
-                            onClick = { menu = false; onExport() }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "导入登录凭据",
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
-                            onClick = { menu = false; onImport() }
-                        )
-                        if (uiState.isLoggedIn) DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "退出当前模式",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.Logout,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = { menu = false; onLogout() }
-                        )
+                    if (LocalRouteActive.current) AppCommandMenu(menu, onDismissRequest = { menu = false }) {
+                        val credentials = buildList {
+                            if (uiState.isLoggedIn) add(MenuCommand("导出登录凭据", Icons.Outlined.Key, invoke = onExport))
+                            add(MenuCommand("导入登录凭据", Icons.Outlined.ContentPaste, invoke = onImport))
+                        }
+                        buildList {
+                            add(MenuCommandGroup(credentials))
+                            if (uiState.isLoggedIn) add(MenuCommandGroup(listOf(
+                                MenuCommand("退出当前模式", Icons.AutoMirrored.Outlined.Logout, destructive = true, invoke = onLogout)
+                            )))
+                        }
                     }
                 }
             }
@@ -615,14 +588,13 @@ private fun ProfileMenuGroup(
             onClick = onNavigateToNetwork
         )
     )
-    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
         listOf("阅读与内容" to common, "账号与连接" to app).forEach { (title, entries) ->
-            ProfileSectionTitle(title)
-            entries.forEachIndexed { index, entry ->
-                ProfileListItem(
-                    entry.icon, entry.label, entry.supportingText, index, entries.size,
-                    entry.onClick, enabled = entry.enabled, trailingContent = entry.trailingContent
-                )
+            ProfileNavigationGroup(title) {
+                entries.forEachIndexed { index, entry ->
+                    ProfileListItem(entry.icon, entry.label, entry.supportingText, index, entries.size,
+                        entry.onClick, enabled = entry.enabled, trailingContent = entry.trailingContent)
+                }
             }
         }
     }

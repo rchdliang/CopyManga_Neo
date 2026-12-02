@@ -9,13 +9,14 @@ import androidx.compose.ui.Modifier
 
 @Composable
 internal actual fun ReaderSliderControl(
-    value: Float, last: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
-    onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, thumb: @Composable () -> Unit
+    value: Float, range: IntRange, steps: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
+    onValueChange: (Float) -> Unit, onValueChangeFinished: (() -> Unit)?, thumb: @Composable () -> Unit,
+    track: @Composable (SliderState) -> Unit
 ) {
-    val state = remember(last) { SliderState(value, steps = last - 1, trackRange = 0f..last.toFloat()) }
+    val state = remember(range, steps) { SliderState(value, steps = steps, trackRange = range.first.toFloat()..range.last.toFloat()) }
     state.value = value
     Slider(
         state = state, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
-        enabled = enabled, modifier = modifier, interactionSource = interactions, thumb = { thumb() }
+        enabled = enabled, modifier = modifier, interactionSource = interactions, thumb = { thumb() }, track = track
     )
 }

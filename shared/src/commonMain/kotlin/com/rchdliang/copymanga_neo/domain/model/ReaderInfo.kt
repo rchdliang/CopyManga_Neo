@@ -18,10 +18,16 @@ data class ReaderInfoStyle(
     val outlineDp: Int = 1,
     val darkText: Boolean = false,
     val horizontalFraction: Float = 0.5f,
-    val verticalFraction: Float = 0.5f
+    val verticalFraction: Float = 0.5f,
+    val textRgb: Int? = null
 ) {
+    // v1.1.2 的正式版用 darkText 保存黑白选择。
+    val resolvedTextRgb: Int get() = textRgb?.takeIf { it in 0..0xFFFFFF }
+        ?: if (darkText) 0x000000 else 0xFFFFFF
+
     fun normalized() = copy(
         fontSizeSp = fontSizeSp.coerceIn(10, 28), outlineDp = outlineDp.coerceIn(0, 4),
+        textRgb = textRgb?.takeIf { it in 0..0xFFFFFF },
         horizontalFraction = horizontalFraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f,
         verticalFraction = verticalFraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
     )

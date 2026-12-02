@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +43,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -53,6 +53,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SegmentedRadioRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -175,88 +177,91 @@ internal fun SettingsPage(
         when (destination) {
             SettingsDestination.OVERVIEW -> {
                 val appPreferences: @Composable () -> Unit = {
-                    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.Gap)) {
-                        ProfileSectionTitle("阅读与下载")
-                        ProfileListItem(
-                            Icons.AutoMirrored.Outlined.MenuBook, "阅读设置",
-                            "$direction · $scale", index = 0, count = 2,
-                            onClick = { onOpenDestination(SettingsDestination.READING) })
-                        ProfileListItem(
-                            Icons.Outlined.Download,
-                            "下载与存储",
-                            if (state.settings.wifiOnlyDownloads) "仅 Wi-Fi 下载 · 文件管理" else "下载偏好与文件管理",
-                            index = 1,
-                            count = 2,
-                            onClick = { onOpenDestination(SettingsDestination.DOWNLOADS) })
-                        ProfileSectionTitle("外观")
-                        val appearanceCount = if (supportsPredictiveBack) 3 else 2
-                        ProfileListItem(
-                            Icons.Outlined.Palette,
-                            "主题",
-                            state.settings.themeMode.label,
-                            index = 0,
-                            count = appearanceCount,
-                            enabled = enabled,
-                            onClick = { picker = SettingsPicker.THEME })
-                        ProfileListItem(
-                            Icons.Outlined.SwapHoriz, "繁体简化",
-                            "由OpenCC提供简化能力",
-                            index = 1, count = appearanceCount, enabled = enabled,
-                            onClick = { onSimplifyChineseChange(!state.settings.simplifyChinese || !state.dictionaryReady) },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = onDictionaryUpdate,
-                                        enabled = enabled && !state.dictionaryWorking && !state.isDictionaryDownloading
-                                    ) {
-                                        if (state.dictionaryWorking || state.isDictionaryDownloading) {
-                                            LoadingIndicator(Modifier.size(20.dp))
-                                        } else Icon(
-                                            Icons.Outlined.Refresh,
-                                            contentDescription = state.dictionaryVersion?.let { "更新词典，当前版本 $it" }
-                                                ?: "下载或更新词典",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
+                        ProfileNavigationGroup("阅读与下载") {
+                            ProfileListItem(
+                                Icons.AutoMirrored.Outlined.MenuBook, "阅读设置",
+                                "$direction · $scale", index = 0, count = 2,
+                                onClick = { onOpenDestination(SettingsDestination.READING) })
+                            ProfileListItem(
+                                Icons.Outlined.Download,
+                                "下载与存储",
+                                if (state.settings.wifiOnlyDownloads) "仅 Wi-Fi 下载 · 文件管理" else "下载偏好与文件管理",
+                                index = 1,
+                                count = 2,
+                                onClick = { onOpenDestination(SettingsDestination.DOWNLOADS) })
+                        }
+                        ProfileNavigationGroup("外观") {
+                            val appearanceCount = if (supportsPredictiveBack) 3 else 2
+                            ProfileListItem(
+                                Icons.Outlined.Palette,
+                                "主题",
+                                state.settings.themeMode.label,
+                                index = 0,
+                                count = appearanceCount,
+                                enabled = enabled,
+                                onClick = { picker = SettingsPicker.THEME })
+                            ProfileListItem(
+                                Icons.Outlined.SwapHoriz, "繁体简化",
+                                "由OpenCC提供简化能力",
+                                index = 1, count = appearanceCount, enabled = enabled,
+                                onClick = { onSimplifyChineseChange(!state.settings.simplifyChinese || !state.dictionaryReady) },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = onDictionaryUpdate,
+                                            enabled = enabled && !state.dictionaryWorking && !state.isDictionaryDownloading
+                                        ) {
+                                            if (state.dictionaryWorking || state.isDictionaryDownloading) {
+                                                LoadingIndicator(Modifier.size(20.dp))
+                                            } else Icon(
+                                                Icons.Outlined.Refresh,
+                                                contentDescription = state.dictionaryVersion?.let { "更新词典，当前版本 $it" }
+                                                    ?: "下载或更新词典",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = state.settings.simplifyChinese,
+                                            onCheckedChange = onSimplifyChineseChange,
+                                            enabled = enabled
                                         )
                                     }
-                                    Switch(
-                                        checked = state.settings.simplifyChinese,
-                                        onCheckedChange = onSimplifyChineseChange,
-                                        enabled = enabled
-                                    )
                                 }
+                            )
+                            if (supportsPredictiveBack) {
+                                val checked = state.settings.predictiveBackEnabled
+                                ProfileListItem(
+                                    Icons.Outlined.Swipe, "预测性返回手势", "从屏幕边缘滑动时预览上一页",
+                                    index = 2, count = appearanceCount, enabled = enabled,
+                                    onClick = { onPredictiveBackChange(!checked) },
+                                    modifier = Modifier.semantics {
+                                        role = Role.Switch
+                                        toggleableState = ToggleableState(checked)
+                                    },
+                                    trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) }
+                                )
                             }
-                        )
-                        if (supportsPredictiveBack) {
-                            val checked = state.settings.predictiveBackEnabled
+                        }
+                        ProfileNavigationGroup("应用管理") {
                             ProfileListItem(
-                                Icons.Outlined.Swipe, "预测性返回手势", "从屏幕边缘滑动时预览上一页",
-                                index = 2, count = appearanceCount, enabled = enabled,
-                                onClick = { onPredictiveBackChange(!checked) },
-                                modifier = Modifier.semantics {
-                                    role = Role.Switch
-                                    toggleableState = ToggleableState(checked)
-                                },
-                                trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) }
+                                Icons.Outlined.Storage, "数据管理", "WebDAV 同步、备份、缓存与诊断日志",
+                                index = 0, count = 3, onClick = onNavigateToData
+                            )
+                            ProfileListItem(
+                                Icons.Outlined.Notifications,
+                                "系统通知设置",
+                                notificationSettingsUnavailableReason ?: "前往系统通知设置",
+                                index = 1,
+                                count = 3,
+                                onClick = onNotificationSettings,
+                                enabled = notificationSettingsUnavailableReason == null
+                            )
+                            ProfileListItem(
+                                Icons.Outlined.Info, "关于 CopyManga Neo", "版本与应用信息",
+                                index = 2, count = 3, onClick = onNavigateToAbout
                             )
                         }
-                        ProfileSectionTitle("应用管理")
-                        ProfileListItem(
-                            Icons.Outlined.Storage, "数据管理", "WebDAV 同步、备份、缓存与诊断日志",
-                            index = 0, count = 3, onClick = onNavigateToData
-                        )
-                        ProfileListItem(
-                            Icons.Outlined.Notifications,
-                            "系统通知设置",
-                            notificationSettingsUnavailableReason ?: "前往系统通知设置",
-                            index = 1,
-                            count = 3,
-                            onClick = onNotificationSettings,
-                            enabled = notificationSettingsUnavailableReason == null
-                        )
-                        ProfileListItem(
-                            Icons.Outlined.Info, "关于 CopyManga Neo", "版本与应用信息",
-                            index = 2, count = 3, onClick = onNavigateToAbout
-                        )
                         state.error?.let {
                             Text(
                                 it,
@@ -312,18 +317,8 @@ internal fun SettingsPage(
                     trailingContent = { Switch(reader.keepFirstPageSingle, onCheckedChange = null, enabled = enabled) }
                 )
                 ProfileSectionTitle("轻小说插图")
-                ProfileListItem(
-                    Icons.Outlined.VisibilityOff, "模糊插图预览",
-                    "预览防剧透",
-                    index = 0, count = 1, enabled = enabled,
-                    onClick = { onNovelIllustrationBlurChange(!state.settings.blurNovelIllustrationPreviews) },
-                    trailingContent = {
-                        Switch(
-                            checked = state.settings.blurNovelIllustrationPreviews,
-                            onCheckedChange = onNovelIllustrationBlurChange, enabled = enabled
-                        )
-                    }
-                )
+                ProfileSwitchItem(Icons.Outlined.VisibilityOff, "模糊插图预览", "预览防剧透", 0, 1,
+                    checked = state.settings.blurNovelIllustrationPreviews, enabled = enabled, onChange = onNovelIllustrationBlurChange)
                 ProfileSectionTitle("恢复")
                 ProfileListItem(
                     Icons.Outlined.Restore, "恢复阅读默认值", "仅恢复全局默认值",
@@ -332,18 +327,9 @@ internal fun SettingsPage(
 
             SettingsDestination.DOWNLOADS -> {
                 ProfileSectionTitle("下载偏好")
-                ProfileListItem(
-                    Icons.Outlined.Wifi, "仅 Wi-Fi 下载",
+                ProfileSwitchItem(Icons.Outlined.Wifi, "仅 Wi-Fi 下载",
                     if (state.settings.wifiOnlyDownloads) "等待 Wi-Fi 连接后继续任务" else "允许使用当前网络下载",
-                    index = 0, count = 3, enabled = enabled,
-                    onClick = { onWifiOnlyChange(!state.settings.wifiOnlyDownloads) },
-                    trailingContent = {
-                        Switch(
-                            state.settings.wifiOnlyDownloads,
-                            onWifiOnlyChange,
-                            enabled = enabled
-                        )
-                    })
+                    0, 3, checked = state.settings.wifiOnlyDownloads, enabled = enabled, onChange = onWifiOnlyChange)
                 ProfileListItem(
                     Icons.Outlined.Download, "漫画图片并发数",
                     "${state.settings.comicImageConcurrency} 张",
@@ -465,38 +451,17 @@ internal fun SettingsPage(
             onDismissRequest = { picker = null },
             title = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
             text = {
-                Column(Modifier.selectableGroup()) {
-                    options.forEach { (value, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = selected == value,
-                                    enabled = enabled,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        when (current) {
-                                            SettingsPicker.THEME -> onThemeChange(
-                                                AppThemeMode.valueOf(
-                                                    value
-                                                )
-                                            )
-
-                                            SettingsPicker.DIRECTION -> onDirectionChange(value)
-                                            SettingsPicker.SCALE -> onScaleChange(value)
-                                            SettingsPicker.ORIENTATION -> onOrientationChange(value)
-                                        }
-                                        picker = null
-                                    }
-                                )
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected == value, onClick = null, enabled = enabled)
-                            Text(
-                                label,
-                                Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                Column(Modifier.selectableGroup().verticalScrollWithMouse(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                    options.forEachIndexed { index, (value, label) ->
+                        SegmentedRadioRow(label, selected == value, index, options.size, enabled = enabled) {
+                            when (current) {
+                                SettingsPicker.THEME -> onThemeChange(AppThemeMode.valueOf(value))
+                                SettingsPicker.DIRECTION -> onDirectionChange(value)
+                                SettingsPicker.SCALE -> onScaleChange(value)
+                                SettingsPicker.ORIENTATION -> onOrientationChange(value)
+                            }
+                            picker = null
                         }
                     }
                 }

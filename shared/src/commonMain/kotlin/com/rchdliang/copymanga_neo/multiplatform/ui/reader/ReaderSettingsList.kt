@@ -6,15 +6,17 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfileListItem
 
 @Composable
 internal fun ReaderSettingsLink(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String? = null, index: Int = 0, count: Int = 1,
     enabled: Boolean = true, onClick: () -> Unit) {
-    GroupedListRow(icon, label, value, first = index == 0, last = index == count - 1,
-        enabled = enabled, onClick = onClick)
+    ProfileListItem(icon, label, null, index, count, onClick, enabled = enabled,
+        modifier = if (value == null) Modifier else Modifier.semantics { stateDescription = value })
 }
 
 @Composable

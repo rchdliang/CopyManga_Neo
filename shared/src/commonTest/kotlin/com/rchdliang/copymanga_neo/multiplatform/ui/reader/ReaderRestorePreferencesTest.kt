@@ -3,11 +3,28 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
+import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.data.local.portable.PortableBackupCodec
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.*
 
 class ReaderRestorePreferencesTest {
+    @Test fun readingInfoKeepsReleaseColorsAndRoundTripsCustomRgb() {
+        val release = Json.decodeFromString<ReaderToolsSettings>(
+            """{"readingInfo":{"items":{"PAGES":{"position":"BOTTOM_RIGHT","darkText":true},"CLOCK":{"position":"TOP_LEFT"}}}}"""
+        )
+        assertEquals(0x000000, release.readingInfo[ReaderInfoItem.PAGES].resolvedTextRgb)
+        assertEquals(0xFFFFFF, release.readingInfo[ReaderInfoItem.CLOCK].resolvedTextRgb)
+        val updated = release.copy(readingInfo = release.readingInfo.update(ReaderInfoItem.CLOCK) {
+            it.copy(fontSizeSp = 21, outlineDp = 3, textRgb = 0xB0D2FF)
+        })
+        val backup = PortableBackupCodec.tools(updated)
+        assertEquals(updated, PortableBackupCodec.tools(backup))
+        assertEquals(release.readingInfo,
+            PortableBackupCodec.tools(JsonObject(backup - "readingInfo"), release.readingInfo).readingInfo)
+    }
+
     @Test fun defaultsAndIndependentLevelsSurviveSaveAndBackup() {
         val defaults = ReaderToolsSettings()
         assertEquals(ReaderRestoreLevel.M, defaults.restoreSelection().level)

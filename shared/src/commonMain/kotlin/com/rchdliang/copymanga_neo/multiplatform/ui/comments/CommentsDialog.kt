@@ -1,6 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommand
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommandGroup
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.foundation.gestures.Orientation
@@ -48,6 +51,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -771,8 +777,15 @@ internal fun CommentCard(
     val clipboard = rememberTextClipboard()
     val toast = LocalToastHost.current
     val scope = rememberCoroutineScope()
-    var menuComment by remember(comment.id) { mutableStateOf<MangaComment?>(null) }
-    val longPress: (MangaComment) -> Unit = { menuComment = it }
+    var menuComment by remember(comment.id) { mutableStateOf(comment) }
+    var menuOpen by remember(comment.id) { mutableStateOf(false) }
+    val longPress: (MangaComment) -> Unit = { menuComment = it; menuOpen = true }
+    fun copy(target: MangaComment) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            clipboard.copyText(AnnotatedString(target.content))
+                .onFailure { toast.showToast("复制失败，请检查剪贴板权限") }
+        }
+    }
     Box {
         Row(
             Modifier
@@ -844,29 +857,27 @@ internal fun CommentCard(
                 )
             }
         }
-        if (LocalRouteActive.current) AppDropdownMenu(expanded = menuComment != null, onDismissRequest = { menuComment = null }) {
-            menuComment?.takeIf(canDelete)?.let { selected ->
-                DropdownMenuItem(
-                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                    onClick = { menuComment = null; onDelete(selected) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("复制", color = MaterialTheme.colorScheme.onSurface) },
-                onClick = {
-                    menuComment?.let { selected ->
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            clipboard.copyText(AnnotatedString(selected.content))
-                                .onFailure { toast.showToast("复制失败，请检查剪贴板权限") }
-                        }
+        if (LocalRouteActive.current) {
+            if (onlineActions) Box(Modifier.matchParentSize().padding(horizontal = 16.dp)) {
+                AppCommandMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                    val target = menuComment
+                    buildList {
+                        add(MenuCommandGroup(listOf(
+                            MenuCommand("复制", Icons.Outlined.ContentCopy) { copy(target) },
+                            MenuCommand("举报", Icons.Outlined.Flag) { onReport(target) }
+                        )))
+                        if (canDelete(target)) add(MenuCommandGroup(listOf(
+                            MenuCommand("删除", Icons.Outlined.DeleteOutline, destructive = true) { onDelete(target) }
+                        )))
                     }
-                    menuComment = null
                 }
-            )
-            if (onlineActions) DropdownMenuItem(
-                text = { Text("举报", color = MaterialTheme.colorScheme.onSurface) },
-                onClick = { menuComment?.let(onReport); menuComment = null }
-            )
+            } else AppDropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (canDelete(menuComment)) DropdownMenuItem(
+                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                    onClick = { menuOpen = false; onDelete(menuComment) })
+                DropdownMenuItem(text = { Text("复制", color = MaterialTheme.colorScheme.onSurface) },
+                    onClick = { menuOpen = false; copy(menuComment) })
+            }
         }
     }
 }

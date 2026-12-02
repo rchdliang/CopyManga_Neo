@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -46,8 +47,9 @@ internal fun ReaderOverlayText(
     }, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it })
 }
 
-internal val ReaderInfoStyle.textColor get() = if (darkText) Color.Black else Color.White
-internal val ReaderInfoStyle.outlineColor get() = if (darkText) Color.White else Color.Black
+internal fun readerRgbColor(rgb: Int) = Color(0xFF000000.toInt() or rgb)
+internal val ReaderInfoStyle.textColor get() = readerRgbColor(resolvedTextRgb)
+internal val ReaderInfoStyle.outlineColor get() = if (textColor.luminance() < 0.179f) Color.White else Color.Black
 
 @Composable
 internal fun ReaderInfoLabel(text: String, appearance: ReaderInfoStyle, numeric: Boolean = false) {

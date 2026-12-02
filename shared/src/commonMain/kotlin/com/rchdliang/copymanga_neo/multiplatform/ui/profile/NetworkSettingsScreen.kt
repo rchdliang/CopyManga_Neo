@@ -71,13 +71,13 @@ internal fun NetworkSettingsScreen(
                 Modifier.widthIn(max = if (wide) 1080.dp else 720.dp).fillMaxWidth()
                     .verticalScrollWithMouse(rememberScrollState())
                     .padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(if (advanced) 16.dp else ProfileListDefaults.NavigationGroupGap)
             ) {
                 if (advanced) {
                     NetworkAdvancedSettings(state, viewModel, onRollback = { rollback = true }, onReset = { reset = true })
                 } else {
                     AppliedConnection(state.saved, Modifier.padding(horizontal = if (wide) 24.dp else 16.dp), wide, state.dirty)
-                    NetworkColumns(
+                    NetworkColumns(groupSpacing = ProfileListDefaults.NavigationGroupGap,
                         primary = {
                             ConnectionChoices(state, viewModel)
                             ProfileListItem(

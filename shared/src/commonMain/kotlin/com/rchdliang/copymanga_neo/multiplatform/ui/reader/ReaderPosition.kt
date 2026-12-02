@@ -1,8 +1,14 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import com.rchdliang.copymanga_neo.domain.model.ReaderBookmark
 
-internal data class ReaderDisplayedPosition(val page: ReaderPageEntry, val rangeLabel: String?)
+internal data class ReaderDisplayedPosition(
+    val page: ReaderPageEntry, val rangeLabel: String?, val rawPages: IntRange = page.page..page.page
+) {
+    fun containsBookmark(mark: ReaderBookmark, group: String?) = page.source != null &&
+        mark.chapterUuid == page.chapterUuid && mark.group == group && mark.page in rawPages
+}
 
 /** 手动定位的目标完整可见时优先显示；滚动时按可见高度选页，平局取上方。 */
 internal fun LazyListLayoutInfo.mostVisiblePage(pages: List<ReaderPageEntry>, selectedKey: String? = null): ReaderPageEntry? {
@@ -34,7 +40,8 @@ internal fun ReaderSpread.displayedPosition(
 ): ReaderDisplayedPosition? {
     val groupKey = key(pages)
     if (measuredKey != groupKey || displayReadyKey != groupKey) return null
-    return ReaderDisplayedPosition(pages[anchor(preferredIndex)], rawPageRange(pages))
+    return ReaderDisplayedPosition(pages[anchor(preferredIndex)], rawPageRange(pages),
+        pages[indices.first()].page..pages[indices.last()].page)
 }
 
 internal fun ReaderSpread.rawPageRange(pages: List<ReaderPageEntry>): String? =

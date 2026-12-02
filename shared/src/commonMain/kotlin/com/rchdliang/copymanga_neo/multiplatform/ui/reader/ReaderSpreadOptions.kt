@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Keyboard
@@ -16,6 +17,10 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
@@ -48,7 +53,7 @@ internal fun ReaderPairingOption(tools: ReaderToolsSettings, onChange: ((ReaderT
     val navigate = LocalReaderSettingsNavigation.current
     val currentTools by rememberUpdatedState(tools)
     ReaderSettingsLink(Icons.Outlined.ViewWeek, "本章配页", index = 0, count = 2, enabled = !chapter.isNullOrBlank()) {
-        navigate(ReaderSettingsPage("本章配页", grouped = true, secondaryAction = {
+        navigate(ReaderSettingsPage("本章配页", grouped = true, titleWeight = FontWeight.Normal, secondaryAction = {
             if (chapter != null && currentTools.pairingRestarts[chapter].orEmpty().isNotEmpty()) {
                 TextButton(onClick = {
                     onChange { it.copy(pairingRestarts = it.pairingRestarts - chapter) }
@@ -57,11 +62,11 @@ internal fun ReaderPairingOption(tools: ReaderToolsSettings, onChange: ((ReaderT
             }
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-                GroupedListHeading("整部漫画")
+                GroupedListHeading("整部漫画", FontWeight.Normal)
                 ReaderSettingSwitch(Icons.Outlined.ViewWeek, "每章首张单页", firstPageSingle(), change = onFirstPageSingleChange)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupedListHeading(chapterName?.takeIf { it.isNotBlank() }?.let { "仅本章 · ${metadataText(it)}" } ?: "仅本章")
+                GroupedListHeading(chapterName?.takeIf { it.isNotBlank() }?.let { "仅本章 · ${metadataText(it)}" } ?: "仅本章", FontWeight.Normal)
                 ReaderPairingEditor(currentTools, onChange, chapter, page, count) { navigate(null) }
             }
         })
@@ -98,7 +103,10 @@ internal fun ReaderPairingEditor(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, singleLine = true,
-                label = { Text("起始页") }, modifier = Modifier.weight(1f),
+                label = { Text("起始页") }, modifier = Modifier.weight(1f).semantics {
+                    if (target == null) error("请输入 1–${count - 1} 的页码")
+                    else if (duplicate) stateDescription = "此处已调整"
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = target == null
             )
@@ -109,31 +117,23 @@ internal fun ReaderPairingEditor(
                 Icon(Icons.Outlined.Add, "起始页加一")
             }
         }
-        Text(
-            when {
-                target == null -> "请输入 1–${count - 1} 的页码"
-                duplicate -> "此处已调整"
-                else -> "当前原图 ${page + 1} / $count · 可用页码 1–${count - 1}"
-            },
-            style = typography.bodySmall, color = if (target == null) colors.error else colors.onSurfaceVariant
-        )
-        TextButton(enabled = target != null && !duplicate, modifier = Modifier.align(Alignment.End), onClick = {
-            val start = target ?: return@TextButton
+        Button(enabled = target != null && !duplicate, modifier = Modifier.align(Alignment.End), onClick = {
+            val start = target ?: return@Button
             onChange { current ->
                 val updated = (current.pairingRestarts[chapter].orEmpty() + start).distinct().sorted()
                 current.copy(pairingRestarts = current.pairingRestarts + (chapter to updated))
             }
             done()
-        }) { Text("应用配页") }
+        }) { Text("应用") }
     }
     Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-        GroupedListHeading("已保存的调整")
+        GroupedListHeading("已保存的调整", FontWeight.Normal)
         if (boundaries.isEmpty()) Text("本章使用默认配页", style = typography.bodyMedium, color = colors.onSurfaceVariant)
         else {
             boundaries.forEachIndexed { index, start ->
                 GroupedListRow(Icons.Outlined.ViewWeek, "从第 ${start + 1} 页起",
-                    first = index == 0, last = index == boundaries.lastIndex, trailing = {
-                        TextButton(onClick = {
+                    first = index == 0, last = index == boundaries.lastIndex, labelWeight = FontWeight.Normal, trailing = {
+                        IconButton(modifier = Modifier.size(48.dp), onClick = {
                             onChange { current ->
                                 val remaining = current.pairingRestarts[chapter].orEmpty() - start
                                 val restarts = if (remaining.isEmpty()) current.pairingRestarts - chapter
@@ -141,7 +141,10 @@ internal fun ReaderPairingEditor(
                                 current.copy(pairingRestarts = restarts)
                             }
                             done()
-                        }) { Text("移除") }
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "移除从第 ${start + 1} 页起的配页调整",
+                                tint = colors.onSurfaceVariant)
+                        }
                     })
             }
         }

@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.LocalReaderCtrlWheelPinchSteps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -482,16 +484,14 @@ private fun MainNavigationRail(
                     label = { Text("更多", color = if (current in overflowTabs)
                         MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
                 )
-                AppDropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-                    overflowTabs.forEach { tab ->
-                        DropdownMenuItem(
-                            text = { Text(tab.title, color = MaterialTheme.colorScheme.onSurface) },
-                            leadingIcon = { TabIcon(tab, current == tab, updates) },
-                            trailingIcon = { if (current == tab) Icon(Icons.Filled.Check, "当前页面") },
-                            onClick = { overflowOpen = false; onSelect(tab) }
-                        )
-                    }
-                }
+                AppSelectionMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false },
+                    choices = overflowTabs, selected = current, label = { it.title },
+                    itemModifier = { tab -> Modifier.semantics {
+                        role = Role.Tab
+                        if (tab == current) stateDescription = "当前页面"
+                    } },
+                    icon = { tab, selected -> TabIcon(tab, selected, updates) }, onSelect = onSelect
+                )
             }
         }
     }

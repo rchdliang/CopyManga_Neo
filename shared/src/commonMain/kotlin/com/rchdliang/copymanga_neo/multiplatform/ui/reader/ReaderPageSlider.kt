@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -36,7 +37,7 @@ internal fun ReaderPageSlider(
     val last = (total - 1).coerceAtLeast(1)
     val enabled = total > 1
     ReaderSliderControl(
-        value = value, last = last, enabled = enabled,
+        value = value, range = 0..last, steps = last - 1, enabled = enabled,
         interactions = interactions, modifier = modifier.fillMaxWidth().testTag("reader-page-slider"),
         onValueChange = { raw ->
             val page = raw.roundToInt().coerceIn(0, last)
@@ -55,8 +56,9 @@ internal fun ReaderPageSlider(
 
 @Composable
 internal expect fun ReaderSliderControl(
-    value: Float, last: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
-    onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, thumb: @Composable () -> Unit
+    value: Float, range: IntRange, steps: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
+    onValueChange: (Float) -> Unit, onValueChangeFinished: (() -> Unit)?, thumb: @Composable () -> Unit,
+    track: @Composable (SliderState) -> Unit = { SliderDefaults.Track(it, enabled = enabled) }
 )
 
 @Composable

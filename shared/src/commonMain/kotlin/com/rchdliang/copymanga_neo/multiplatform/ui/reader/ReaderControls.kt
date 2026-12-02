@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Description
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -61,7 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -267,27 +268,33 @@ fun ReaderToolsOptions(
         ReaderSettingSwitch(Icons.AutoMirrored.Outlined.VolumeUp, "音量键翻页", settings.volumeKeys, first = false, last = false) { value ->
             onChange { it.copy(volumeKeys = value) }
         }
-        ReaderSettingSwitch(Icons.AutoMirrored.Filled.Comment, "章节评论区", settings.inlineComments, first = false) { value ->
+        ReaderSettingSwitch(Icons.AutoMirrored.Filled.Comment, "章末评论区", settings.inlineComments, first = false, last = false) { value ->
             onChange { it.copy(inlineComments = value) }
         }
-    }
-    ReaderGroupedChoice(Icons.Outlined.Timer, "自动阅读间隔", settings.autoIntervalSeconds, listOf(3, 5, 8, 12, 20),
-        { "$it 秒" }, supporting = "${settings.autoIntervalSeconds} 秒 · 从阅读工具栏启动") { value ->
-        onChange { it.copy(autoIntervalSeconds = value) }
+        val intervals = setOf(3, 5, 8, 12, 20, settings.autoIntervalSeconds).sorted()
+        ReaderGroupedChoice(Icons.Outlined.Timer, "自动阅读间隔", settings.autoIntervalSeconds, intervals,
+            { "$it 秒" }, first = false) { value -> onChange { it.copy(autoIntervalSeconds = value) } }
     }
 }
 
 @Composable
 fun ReaderLoadingOptions(settings: ReaderToolsSettings, onChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit) {
-    ReaderInlineChoice(Icons.Outlined.CloudDownload, "预加载", settings.preloadPages, listOf(0, 1, 2, 3), { if (it == 0) "关闭" else "$it 页" }, presentation = ReaderChoicePresentation.MENU) { value -> onChange { it.copy(preloadPages = value) } }
-    ReaderInlineChoice(Icons.Outlined.Replay, "失败重试", settings.imageRetries, listOf(0, 1, 2, 3), { if (it == 0) "不重试" else "$it 次" }, presentation = ReaderChoicePresentation.MENU) { value -> onChange { it.copy(imageRetries = value) } }
-    ReaderInlineChoice(Icons.Outlined.HourglassEmpty, "图片超时", settings.imageTimeoutSeconds, listOf(10, 15, 30, 60), { "$it 秒" }, presentation = ReaderChoicePresentation.MENU) { value -> onChange { it.copy(imageTimeoutSeconds = value) } }
+    Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+        ReaderGroupedChoice(Icons.Outlined.CloudDownload, "预加载", settings.preloadPages, listOf(0, 1, 2, 3),
+            { if (it == 0) "关闭" else "$it 页" }, last = false) { value -> onChange { it.copy(preloadPages = value) } }
+        ReaderGroupedChoice(Icons.Outlined.Replay, "失败重试", settings.imageRetries, listOf(0, 1, 2, 3),
+            { if (it == 0) "不重试" else "$it 次" }, first = false, last = false) { value -> onChange { it.copy(imageRetries = value) } }
+        ReaderGroupedChoice(Icons.Outlined.HourglassEmpty, "图片超时", settings.imageTimeoutSeconds,
+            setOf(10, 15, 30, 60, settings.imageTimeoutSeconds).sorted(), { "$it 秒" }, first = false) { value ->
+            onChange { it.copy(imageTimeoutSeconds = value) }
+        }
+    }
 }
 
 @Composable
 internal fun ReaderSettingSwitch(icon: ImageVector, label: String, checked: Boolean,
     first: Boolean = true, last: Boolean = true, change: (Boolean) -> Unit) {
-    GroupedListRow(icon, label, first = first, last = last,
+    GroupedListRow(icon, label, first = first, last = last, labelWeight = FontWeight.Normal,
         modifier = Modifier.testTag("reader-setting-$label").semantics {
             role = Role.Switch
             toggleableState = ToggleableState(checked)
@@ -329,6 +336,7 @@ fun ReaderCatalogDialog(
     if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = onDismiss,
         title = "章节目录",
+        titleWeight = FontWeight.Normal,
         text = {
             val listState = rememberLazyListState()
             var userScrolled by rememberSaveable { mutableStateOf(false) }
@@ -364,7 +372,8 @@ fun ReaderCatalogDialog(
                         val isCurrent = chapter.uuid == current
                         GroupedListRow(
                             Icons.Outlined.Description, metadataText(chapter.name),
-                            supporting = if (isCurrent) "正在阅读" else null,
+                            labelWeight = FontWeight.Normal,
+                            labelColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             first = index == 0, last = index == state.chapters.lastIndex,
                             onClick = { onSelect(chapter.uuid) },
                             modifier = Modifier.semantics { selected = isCurrent }
@@ -387,11 +396,13 @@ fun ReaderCatalogDialog(
 fun ReaderBookmarksDialog(
     bookmarks: List<ReaderBookmark>,
     onSelect: (ReaderBookmark) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isCurrentPage: (ReaderBookmark) -> Boolean = { false }
 ) {
     if (LocalRouteActive.current) GroupedListDialog(
         onDismissRequest = onDismiss,
         title = "本漫画的书签",
+        titleWeight = FontWeight.Normal,
         text = {
             if (bookmarks.isEmpty()) EmptyContent(
                 icon = Icons.Outlined.BookmarkBorder,
@@ -404,13 +415,19 @@ fun ReaderBookmarksDialog(
                     val last = !mark.sameChapterAs(bookmarks.getOrNull(index + 1))
                     val chapterTitle = metadataText(mark.chapterName).ifBlank { "未命名章节" }
                     val pageLabel = "第 ${mark.page + 1} 页"
+                    val current = isCurrentPage(mark)
                     Column {
                         if (first) {
                             if (index > 0) Spacer(Modifier.height(8.dp))
-                            GroupedListHeading(chapterTitle)
+                            GroupedListHeading(chapterTitle, FontWeight.Normal)
                         }
                         GroupedListRow(Icons.Outlined.BookmarkBorder, pageLabel, first = first, last = last,
-                            modifier = Modifier.semantics { onClick(label = "跳转至$chapterTitle · $pageLabel", action = null) },
+                            labelWeight = FontWeight.Normal,
+                            labelColor = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics {
+                                selected = current
+                                onClick(label = "跳转至$chapterTitle · $pageLabel", action = null)
+                            },
                             onClick = { onSelect(mark) })
                     }
                 }

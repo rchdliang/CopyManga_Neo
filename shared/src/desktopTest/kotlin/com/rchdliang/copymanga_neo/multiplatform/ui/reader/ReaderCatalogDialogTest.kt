@@ -29,8 +29,9 @@ class ReaderCatalogDialogTest {
 
             runOnIdle { catalog = ReaderCatalogUiState(chapters) }
             onNodeWithText("已下载章节").assertDoesNotExist()
-            onNodeWithText("正在阅读").assertIsDisplayed()
-            onNodeWithText(current.name).assertIsDisplayed().performClick()
+            onNodeWithText("正在阅读").assertDoesNotExist()
+            onNodeWithText(chapters[118].name).assertIsNotSelected()
+            onNodeWithText(current.name).assertIsDisplayed().assertIsSelected().performClick()
             runOnIdle { assertEquals(current.uuid, chosen) }
         }
 

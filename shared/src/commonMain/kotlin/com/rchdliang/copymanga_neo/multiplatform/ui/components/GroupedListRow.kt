@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -25,14 +26,16 @@ internal val GroupedListGap = 2.dp
 internal fun GroupedListDialog(
     title: String, onDismissRequest: () -> Unit, text: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit, dismissButton: (@Composable () -> Unit)? = null,
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false)
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    titleWeight: FontWeight = FontWeight.Bold,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = containerColor) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text(title, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 12.dp),
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleLarge, fontWeight = titleWeight)
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { text() }
                 FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
@@ -57,17 +60,18 @@ internal fun groupedListShape(first: Boolean, last: Boolean): CornerBasedShape {
 }
 
 @Composable
-internal fun GroupedListHeading(label: String) {
+internal fun GroupedListHeading(label: String, fontWeight: FontWeight = FontWeight.SemiBold) {
     Text(label, Modifier.padding(vertical = 4.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleMedium, fontWeight = fontWeight,
         color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable
 internal fun GroupedListRow(
-    icon: ImageVector, label: String, supporting: String? = null,
+    icon: ImageVector?, label: String, supporting: String? = null,
     first: Boolean = true, last: Boolean = true, modifier: Modifier = Modifier,
     enabled: Boolean = true, onClick: (() -> Unit)? = null,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface, labelWeight: FontWeight = FontWeight.Medium,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -78,10 +82,10 @@ internal fun GroupedListRow(
             .heightIn(min = if (supporting == null) 52.dp else 58.dp).padding(start = 20.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = secondary)
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = secondary)
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                color = if (enabled) colors.onSurface else secondary)
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = labelWeight,
+                color = if (enabled) labelColor else secondary)
             supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = secondary) }
         }
         if (trailing != null) trailing()

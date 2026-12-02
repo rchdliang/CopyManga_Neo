@@ -26,6 +26,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,6 +42,17 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 internal object ProfileListDefaults {
     val MinHeight = 72.dp
     val Gap = 3.dp
+    val NavigationGroupGap = 10.dp
+}
+
+@Composable
+internal fun ProfileSwitchItem(
+    icon: ImageVector, label: String, supportingText: String, index: Int, count: Int,
+    checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit
+) {
+    ProfileListItem(icon, label, supportingText, index, count, enabled = enabled, onClick = { onChange(!checked) },
+        modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(checked) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) })
 }
 
 /** 我的页面与黑名单管理共用的 Expressive 分组列表项。 */

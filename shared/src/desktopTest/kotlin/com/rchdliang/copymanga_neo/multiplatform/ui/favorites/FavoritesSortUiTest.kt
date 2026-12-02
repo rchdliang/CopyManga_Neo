@@ -45,6 +45,8 @@ class FavoritesSortUiTest {
         onNodeWithText("降序").performClick()
         runOnIdle { assertEquals(FavoritesSort.ADDED_ASC, sort) }
         onNodeWithContentDescription("排序方式").performClick()
+        onNode(hasText("添加时间") and isSelectable()).assertIsSelected()
+        onNode(hasText("更新时间") and isSelectable()).assertIsNotSelected()
         onNodeWithText("更新时间").performClick()
         runOnIdle { assertEquals(FavoritesSort.UPDATED_ASC, sort) }
         onNodeWithText("升序").performClick()

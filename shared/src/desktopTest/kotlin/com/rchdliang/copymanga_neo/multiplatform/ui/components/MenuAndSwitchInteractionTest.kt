@@ -1,0 +1,101 @@
+package com.rchdliang.copymanga_neo.multiplatform.ui.components
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
+import com.rchdliang.copymanga_neo.domain.model.MangaComment
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentMoment
+import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderSearchPanel
+import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderSearchUiState
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.AboutPage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class MenuAndSwitchInteractionTest {
+    @Test fun longPressUsesTheExactCommentOrReplyAndItsDeletePermission() =
+        runSkikoComposeUiTest(size = Size(412f, 740f)) {
+            val parent = MangaComment("p", "甲", null, "作品评论", "")
+            val reply = MangaComment("r", "乙", null, "独立回复", "")
+            val reports = mutableListOf<String>()
+            val deletes = mutableListOf<String>()
+            val now = CommentMoment.now()
+            setContent {
+                MaterialTheme { CommentCard(parent, now, previews = listOf(reply), onShowReplies = {},
+                    canDelete = { it.id == reply.id }, onDelete = { deletes += it.id }, onReport = { reports += it.id }) }
+            }
+            val longClick = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+            onNode(hasText("作品评论") and longClick).performSemanticsAction(SemanticsActions.OnLongClick)
+            onNodeWithText("删除").assertDoesNotExist()
+            onNodeWithText("举报").performClick()
+            onNode(hasText("独立回复", substring = true) and longClick).performSemanticsAction(SemanticsActions.OnLongClick)
+            onNodeWithText("删除").performClick()
+            runOnIdle { assertEquals(listOf(parent.id), reports); assertEquals(listOf(reply.id), deletes) }
+        }
+
+    @Test fun changingNovelSearchScopeResubmitsTheEditedQueryOnce() = runSkikoComposeUiTest(size = Size(400f, 700f)) {
+        val calls = mutableListOf<Pair<String, NovelSearchScope>>()
+        val state = NovelReaderSearchUiState(query = "正文", scope = NovelSearchScope.BOOK)
+        setContent {
+            MaterialTheme { NovelReaderSearchPanel(state, { query, scope -> calls += query to scope }, {}, {}, {}) }
+        }
+        onNode(hasSetTextAction()).performTextReplacement("新关键词")
+        onNodeWithText("全书").performClick()
+        onNode(hasText("全书") and isSelectable()).assertIsSelected()
+        onNode(hasText("本卷") and isSelectable()).assertIsNotSelected().performClick()
+        runOnIdle { assertEquals(listOf("新关键词" to NovelSearchScope.VOLUME), calls) }
+        onNodeWithText("新关键词").assertExists()
+    }
+
+    @Test fun autoUpdateHasOneSwitchAndOneCallbackEvenWhenClickingItsTrailingEdge() =
+        runSkikoComposeUiTest(size = Size(412f, 860f)) {
+            var checked by mutableStateOf(true)
+            var enabled by mutableStateOf(true)
+            val calls = mutableListOf<Boolean>()
+            setContent {
+                MaterialTheme { AboutPage(autoCheckUpdates = checked, autoCheckEnabled = enabled,
+                    onAutoCheckUpdatesChange = { checked = it; calls += it }) }
+            }
+            val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch) and hasClickAction()
+            onAllNodes(switch, useUnmergedTree = true).assertCountEquals(1)
+            val row = onNode(hasText("自动检查更新") and switch).assertIsOn()
+            row.performTouchInput { click(percentOffset(.9f, .5f)) }
+            row.assertIsOff().performClick().assertIsOn()
+            runOnIdle { enabled = false; assertEquals(listOf(false, true), calls) }
+            row.assertIsNotEnabled()
+        }
+
+    @Test fun batchCommandsKeepRangeEligibilityAndSupportKeyboardAcrossGroups() =
+        runSkikoComposeUiTest(size = Size(412f, 760f)) {
+            var between by mutableStateOf(false)
+            val calls = mutableListOf<String>()
+            setContent { MaterialTheme {
+                DownloadSelectionTopBar(selectedCount = if (between) 2 else 1, canSelectBetween = between,
+                    onExit = {}, onSelectAll = {}, onInvertSelection = {}, onSelectToLatest = {},
+                    onUnselectToLatest = { calls += "取消到最新" }, onSelectToFirst = {},
+                    onUnselectToFirst = {}, onSelectBetween = { calls += "区间" }, onUnselectBetween = {},
+                    onClearSelection = {}, unitLabel = "卷")
+            } }
+            onNodeWithContentDescription("更多").performClick()
+            onNodeWithText("选择两端之间").assertIsNotEnabled()
+            onNodeWithText("取消区间选择").assertIsNotEnabled()
+            onNodeWithText("选中本卷到最新").performKeyInput {
+                pressKey(Key.DirectionDown)
+                pressKey(Key.DirectionDown)
+                pressKey(Key.Enter)
+            }
+            onNodeWithText("取消选中本卷到最新").assertDoesNotExist()
+            runOnIdle { assertEquals(listOf("取消到最新"), calls); between = true }
+            onNodeWithContentDescription("更多").performClick()
+            onNodeWithText("选择两端之间").assertIsEnabled().performClick()
+            runOnIdle { assertEquals(listOf("取消到最新", "区间"), calls) }
+        }
+}

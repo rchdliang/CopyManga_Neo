@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SegmentedRadioRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.NetworkDefaults
@@ -158,14 +163,15 @@ private fun WebRoutesPanel(state: NetworkSettingsUiState, viewModel: NetworkSett
     val enabled = !state.busy
     var showNodes by rememberSaveable { mutableStateOf(false) }
     NetworkPanel("线路与节点", Icons.Outlined.Wifi) {
-        Column(Modifier.selectableGroup()) {
-            NetworkSelection.entries.forEach { mode ->
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+            NetworkSelection.entries.forEachIndexed { index, mode ->
                 val label = when (mode) {
                     NetworkSelection.DEFAULT -> "默认 API"
                     NetworkSelection.ROUTE -> "线路内轮询"
                     NetworkSelection.FIXED -> "固定节点"
                 }
-                NetworkChoice(label, draft.selection == mode, enabled && (mode == NetworkSelection.DEFAULT || draft.routes.isNotEmpty())) {
+                SegmentedRadioRow(label, draft.selection == mode, index, NetworkSelection.entries.size,
+                    enabled && (mode == NetworkSelection.DEFAULT || draft.routes.isNotEmpty())) {
                     viewModel.edit {
                         it.copy(selection = mode, fixedHost = it.fixedHost.ifBlank { it.routes.flatten().firstOrNull().orEmpty() })
                     }
@@ -183,20 +189,27 @@ private fun WebRoutesPanel(state: NetworkSettingsUiState, viewModel: NetworkSett
             }
             FieldDisclosure(showNodes, summary, "收起线路列表") { showNodes = !showNodes }
             if (showNodes) {
-                Column(Modifier.selectableGroup()) {
+                Column(Modifier.fillMaxWidth().padding(start = 12.dp).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(if (draft.selection == NetworkSelection.ROUTE)
+                        GroupedListGap else ProfileListDefaults.NavigationGroupGap)) {
                     draft.routes.forEachIndexed { index, nodes ->
+                        val routeLabel = "线路 ${index + 1}"
                         if (draft.selection == NetworkSelection.ROUTE) {
-                            NetworkChoice("线路 ${index + 1}", draft.routeIndex == index, enabled) {
+                            SegmentedRadioRow(routeLabel, draft.routeIndex == index, index, draft.routes.size, enabled,
+                                supporting = nodes.joinToString("\n").takeIf { it.isNotEmpty() }) {
                                 viewModel.edit { it.copy(routeIndex = index) }
                             }
                         } else {
-                            Text("线路 ${index + 1}", style = MaterialTheme.typography.titleSmall)
-                        }
-                        nodes.forEach { host ->
-                            if (draft.selection == NetworkSelection.FIXED) {
-                                NetworkChoice(host, draft.fixedHost == host, enabled) { viewModel.edit { it.copy(fixedHost = host) } }
-                            } else {
-                                NetworkHint(host)
+                            Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                                Text(routeLabel, Modifier.semantics { heading() },
+                                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                nodes.forEachIndexed { nodeIndex, host ->
+                                    if (draft.selection == NetworkSelection.FIXED) {
+                                        SegmentedRadioRow(host, draft.fixedHost == host, nodeIndex, nodes.size, enabled) {
+                                            viewModel.edit { it.copy(fixedHost = host) }
+                                        }
+                                    } else NetworkHint(host)
+                                }
                             }
                         }
                     }

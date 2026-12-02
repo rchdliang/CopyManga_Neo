@@ -3,29 +3,32 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
-import androidx.compose.foundation.clickable
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -41,7 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
@@ -284,6 +290,7 @@ private fun NovelSettingsSlider(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ColumnScope.NovelReaderBookmarks(
     bookmarks: List<LocalReadingRecord>,
@@ -292,9 +299,10 @@ internal fun ColumnScope.NovelReaderBookmarks(
     onDelete: (LocalReadingRecord) -> Unit
 ) {
     MouseDragLazyColumn(
-        Modifier
-            .weight(1f)
-            .fillMaxWidth()
+        Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = if (bookmarks.isEmpty()) PaddingValues(0.dp)
+            else PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(GroupedListGap)
     ) {
         if (bookmarks.isEmpty()) item {
             EmptyContent(
@@ -303,51 +311,55 @@ internal fun ColumnScope.NovelReaderBookmarks(
                 description = "阅读时点“添加书签”保存位置。"
             )
         }
-        items(
-            bookmarks,
-            key = { "${it.chapter}:${it.section}:${it.line}:${it.character}:${it.fraction}" }) { bookmark ->
-            var confirmDelete by remember(bookmark) { mutableStateOf(false) }
-            if (confirmDelete) ConfirmRemovalDialog("删除书签？", "将移除这个阅读位置，阅读历史保留。",
-                onConfirm = { confirmDelete = false; onDelete(bookmark) }, onDismiss = { confirmDelete = false })
-
-            ListItem(
-                headlineContent = {
-                    Text(
-                        bookmark.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        if (bookmark.chapter == volume.volume.id) {
-                            val image =
-                                volume.sections.firstOrNull { it.type == 2 && it.key == bookmark.section }
-                            val line = volume.document.lines.getOrNull(bookmark.line)
-                            image?.name ?: line?.substring(
-                                0,
-                                volume.document.clampCharacter(bookmark.line, 80)
-                            )
-                                ?.takeIf { it.isNotBlank() } ?: "点击继续阅读"
-                        } else "点击回到这卷继续阅读",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        Icons.Outlined.BookmarkBorder,
-                        null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.clickable { onOpen(bookmark) },
-                trailingContent = {
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Outlined.DeleteOutline, "删除书签")
-                    }
+        itemsIndexed(bookmarks, key = { _, record ->
+            "${record.chapter}:${record.section}:${record.line}:${record.character}:${record.fraction}"
+        }) { index, bookmark ->
+            val first = bookmarks.getOrNull(index - 1)?.chapter != bookmark.chapter
+            val last = bookmarks.getOrNull(index + 1)?.chapter != bookmark.chapter
+            Column {
+                if (first) Text(
+                    bookmark.name,
+                    Modifier.padding(start = 12.dp, top = if (index == 0) 6.dp else 12.dp, bottom = 6.dp)
+                        .semantics { heading() },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val shapes = when {
+                    first && last -> ListItemDefaults.shapes(shape = MaterialTheme.shapes.large)
+                    first -> ListItemDefaults.segmentedShapes(0, 2)
+                    last -> ListItemDefaults.segmentedShapes(1, 2)
+                    else -> ListItemDefaults.shapes()
                 }
-            )
+                val currentVolume = bookmark.chapter == volume.volume.id
+                val illustration = if (currentVolume) volume.sections.firstOrNull {
+                    it.type == 2 && it.key == bookmark.section
+                } else null
+                val lineLabel = "第 ${bookmark.line.toLong() + 1} 行"
+                val detail = when {
+                    illustration != null -> lineLabel
+                    currentVolume -> volume.document.lines.getOrNull(bookmark.line)?.let { line ->
+                        line.substring(0, volume.document.clampCharacter(bookmark.line, 80)).takeIf { it.isNotBlank() }
+                    }
+                    else -> null
+                }
+                var confirmDelete by remember(bookmark) { mutableStateOf(false) }
+                if (confirmDelete) ConfirmRemovalDialog("删除书签？", "将移除这个阅读位置，阅读历史保留。",
+                    onConfirm = { confirmDelete = false; onDelete(bookmark) }, onDismiss = { confirmDelete = false })
+
+                SegmentedListItem(
+                    onClick = { onOpen(bookmark) },
+                    shapes = shapes,
+                    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    verticalAlignment = Alignment.CenterVertically,
+                    leadingContent = { Icon(if (illustration == null) Icons.Outlined.BookmarkBorder else Icons.Outlined.Image, null) },
+                    supportingContent = detail?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                    trailingContent = {
+                        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "删除这条书签") }
+                    }
+                ) {
+                    Text(illustration?.name ?: lineLabel, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
     }
 }

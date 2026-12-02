@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -84,6 +86,11 @@ class AdaptiveNavigationRailTest {
                 } else {
                     onNodeWithContentDescription("更多导航").performClick()
                     onNodeWithText(tab.title).assertIsDisplayed().performClick()
+                    onNodeWithContentDescription("更多导航").performClick()
+                    onNodeWithText(tab.title).assertIsSelected()
+                        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "当前页面"))
+                        .performClick()
                 }
                 runOnIdle { assertEquals(tab, selected) }
             }

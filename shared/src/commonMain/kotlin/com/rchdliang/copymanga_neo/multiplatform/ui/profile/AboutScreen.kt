@@ -23,11 +23,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -81,28 +81,26 @@ internal fun AboutPage(
     fun open(url: String) {
         runCatching { uri.openUri(url) }.onFailure { toast.showToast("无法打开浏览器") }
     }
-    ProfileSettingsScaffold("关于", onNavigateBack) {
+    ProfileSettingsScaffold("关于", onNavigateBack, contentSpacing = ProfileListDefaults.NavigationGroupGap) {
         AppIdentityCard()
-        ProfileSectionTitle("版本更新")
-        ProfileListItem(
-            Icons.Outlined.Refresh, "检查更新",
-            if (state.checking) "正在检查最新版本…" else "获取最新发布版本",
-            0, 2, enabled = !state.checking, onClick = onCheckUpdate
-        )
-        ProfileListItem(
-            Icons.Outlined.Refresh, "自动检查更新", "启动时检查新版本",
-            1, 2, enabled = autoCheckEnabled,
-            onClick = { onAutoCheckUpdatesChange(!autoCheckUpdates) },
-            trailingContent = { Switch(autoCheckUpdates, onAutoCheckUpdatesChange, enabled = autoCheckEnabled) }
-        )
+        ProfileNavigationGroup("版本更新") {
+            ProfileListItem(
+                Icons.Outlined.Refresh, "检查更新",
+                if (state.checking) "正在检查最新版本…" else "获取最新发布版本",
+                0, 2, enabled = !state.checking, onClick = onCheckUpdate
+            )
+            ProfileSwitchItem(Icons.Outlined.Refresh, "自动检查更新", "启动时检查新版本", 1, 2,
+                checked = autoCheckUpdates, enabled = autoCheckEnabled, onChange = onAutoCheckUpdatesChange)
+        }
         autoCheckError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        ProfileSectionTitle("应用与开源")
-        ProfileListItem(
-            Icons.AutoMirrored.Outlined.OpenInNew, "GitHub", "项目源码、发布与反馈", 0, 2,
-            onClick = { open(ProjectLinks.GITHUB) })
-        ProfileListItem(
-            Icons.Outlined.Code, "第三方库", "使用的库、许可证与开源致谢", 1, 2,
-            onClick = onOpenLibraries)
+        ProfileNavigationGroup("应用与开源") {
+            ProfileListItem(
+                Icons.AutoMirrored.Outlined.OpenInNew, "GitHub", "项目源码、发布与反馈", 0, 2,
+                onClick = { open(ProjectLinks.GITHUB) })
+            ProfileListItem(
+                Icons.Outlined.Code, "第三方库", "使用的库、许可证与开源致谢", 1, 2,
+                onClick = onOpenLibraries)
+        }
     }
     if (LocalRouteActive.current) state.update?.let { release ->
         AppUpdateDialog(release, onDismissUpdate)
@@ -243,7 +241,7 @@ private val thirdPartyLibraries = listOf(
 internal fun ThirdPartyLibrariesPage(onBack: () -> Unit) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val toast = LocalToastHost.current
-    ProfileSettingsScaffold("第三方库与开源项目", onBack) {
+    ProfileSettingsScaffold("第三方库与开源项目", onBack, contentSpacing = GroupedListGap) {
         thirdPartyLibraries.forEachIndexed { index, library ->
             ProfileListItem(
                 Icons.Outlined.Code, library.name, library.license, index, thirdPartyLibraries.size,

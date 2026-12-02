@@ -43,6 +43,8 @@ Android 使用应用级 `AndroidAppContainer` 与 [AndroidGraph](../shared/src/a
 
 ## 存储、缓存与凭据
 
+设置与数据迁移只需兼容已发布正式版实际写出的格式，迁移测试也以这些格式为基线。
+
 `DocumentStorage` 管理设置和结构化记录，`CacheStorage` 管理二进制内容。文件后端使用临时文件与原子发布，读写异常显式返回，避免把损坏文件当成空数据覆盖。
 
 | 平台 | 数据与凭据 |

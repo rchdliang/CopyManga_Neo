@@ -1,6 +1,5 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -13,7 +12,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 
 internal enum class ReaderChoicePresentation { SEGMENTED, MENU }
@@ -67,33 +69,39 @@ private fun <T> ReaderChoiceMenu(icon: ImageVector, label: String, selected: T, 
             Text(title(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Icon(Icons.Outlined.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
         }
-        ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
+        AppDropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.onPreviewKeyEvent {
+            if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { expanded = false; true } else false
+        }) {
+            choices.forEach { option ->
+                val text = title(option)
+                DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(option); expanded = false },
+                    trailingIcon = { if (option == selected) Icon(Icons.Outlined.Check, null) },
+                    modifier = Modifier.testTag("reader-option-$label-$text"))
+            }
+        }
     }
 }
 
 @Composable
 internal fun <T> ReaderGroupedChoice(
-    icon: ImageVector, label: String, selected: T, choices: List<T>, title: (T) -> String,
-    first: Boolean = true, last: Boolean = true, supporting: String = title(selected), onSelect: (T) -> Unit
+    icon: ImageVector?, label: String, selected: T, choices: List<T>, title: (T) -> String,
+    first: Boolean = true, last: Boolean = true, onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        GroupedListRow(icon, label, supporting, first, last, modifier = Modifier.testTag("reader-menu-$label"),
-            onClick = { expanded = true })
-        ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
+    GroupedListRow(icon, label, first = first, last = last, labelWeight = FontWeight.Normal,
+        modifier = Modifier.testTag("reader-menu-$label"), onClick = { expanded = true }) {
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
+        }
     }
 }
 
 @Composable
-private fun <T> ReaderOptionsMenu(label: String, selected: T, choices: List<T>, title: (T) -> String,
+internal fun <T> ReaderOptionsMenu(label: String, selected: T, choices: List<T>, title: (T) -> String,
     expanded: Boolean, dismiss: () -> Unit, onSelect: (T) -> Unit) {
-    AppDropdownMenu(expanded, onDismissRequest = dismiss, modifier = Modifier.onPreviewKeyEvent {
-        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { dismiss(); true } else false
-    }) {
-        choices.forEach { option ->
-            DropdownMenuItem(text = { Text(title(option)) }, onClick = { onSelect(option); dismiss() },
-                trailingIcon = { if (option == selected) Icon(Icons.Outlined.Check, null) },
-                modifier = Modifier.testTag("reader-option-$label-${title(option)}"))
-        }
-    }
+    AppSelectionMenu(expanded, dismiss, choices, selected, title, tagPrefix = "reader-option-$label-", onSelect = onSelect)
 }
