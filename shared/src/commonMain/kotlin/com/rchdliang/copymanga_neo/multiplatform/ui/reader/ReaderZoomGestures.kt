@@ -16,10 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
@@ -143,21 +141,9 @@ fun Modifier.readerImageZoomable(
 ): Modifier = composed {
     val currentEnabled by rememberUpdatedState(enabledAt)
     val currentScrolling by rememberUpdatedState(isContentScrolling)
-    val wheelPinchSteps by rememberUpdatedState(LocalReaderCtrlWheelPinchSteps.current)
-    pointerInput(state, maxScale) {
-        // Tao 3 以独立的 ScaleChange 转发触控板捏合及 Windows Ctrl＋滚轮。
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type != PointerEventType.ScaleChange) continue
-                val change = event.changes.firstOrNull() ?: continue
-                if (change.isConsumed || !currentEnabled(change.position)) continue
-                val factor = readerPinchZoomFactor(change.scaleFactor, event.keyboardModifiers.isCtrlPressed, wheelPinchSteps)
-                state.stopFling()
-                state.transform(factor, change.position, Offset.Zero, maxScale)
-                change.consume()
-            }
-        }
+    readerScaleGestures(enabledAt) { factor, focus ->
+        state.stopFling()
+        state.transform(factor, focus, Offset.Zero, maxScale)
     }.pointerInput(state, isContinuous, maxScale) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

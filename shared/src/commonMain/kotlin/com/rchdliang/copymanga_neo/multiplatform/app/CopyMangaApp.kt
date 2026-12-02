@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.LocalReaderCtrlWheelPinchSteps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
@@ -243,6 +244,7 @@ fun CopyMangaApp(
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalUiPlatform provides platforms.ui, LocalShareViewModel provides share,
         LocalAppImageLoader provides appImageLoader, LocalStartupTrace provides repositories.startupTrace,
         LocalPredictiveBackEnabled provides preferences.predictiveBackEnabled,
+        LocalReaderCtrlWheelPinchSteps provides platforms.reader.ctrlWheelPinchStepsPerDoubling,
         LocalNovelReaderPlatform provides platforms.novel, LocalComicExportPlatform provides platforms.export) {
         MetadataTextHost(preferences.simplifyChinese, repositories.chineseDictionary) {
             CopyManga_NeoTheme(darkTheme = dark) {

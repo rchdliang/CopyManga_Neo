@@ -19,6 +19,30 @@ internal fun readerWheelZoomFactor(delta: Float): Float = 3f.pow(-delta.coerceIn
 
 internal val LocalReaderCtrlWheelPinchSteps = staticCompositionLocalOf<Float?> { null }
 
+/** Tao 3 将触控板捏合和 Windows Ctrl＋滚轮作为独立缩放事件传入。 */
+internal fun Modifier.readerScaleGestures(
+    enabledAt: (Offset) -> Boolean = { true },
+    onScale: (Float, Offset) -> Unit,
+): Modifier = composed {
+    val enabled by rememberUpdatedState(enabledAt)
+    val transform by rememberUpdatedState(onScale)
+    val steps by rememberUpdatedState(LocalReaderCtrlWheelPinchSteps.current)
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type != PointerEventType.ScaleChange) continue
+                val change = event.changes.firstOrNull() ?: continue
+                if (change.isConsumed || !enabled(change.position)) continue
+                val factor = readerPinchZoomFactor(change.scaleFactor, event.keyboardModifiers.isCtrlPressed, steps)
+                if (!factor.isFinite() || factor <= 0f) continue
+                transform(factor, change.position)
+                change.consume()
+            }
+        }
+    }
+}
+
 /** 还原宿主合成捏合前的滚轮刻度，再应用阅读器倍率；普通双指缩放不转换。 */
 internal fun readerPinchZoomFactor(zoom: Float, ctrlPressed: Boolean, stepsPerDoubling: Float?): Float {
     if (!ctrlPressed || stepsPerDoubling == null || !stepsPerDoubling.isFinite() || stepsPerDoubling <= 0f ||

@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.requireAppImageLoader
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.readerScaleGestures
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import com.rchdliang.copymanga_neo.multiplatform.resources.Res
@@ -320,34 +322,38 @@ internal fun NovelReaderGallery(
                         images[index].key,
                         pager.currentPage
                     ) { mutableStateOf(Offset.Zero) }
+                    fun transform(factor: Float, focus: Offset, pan: Offset) {
+                        val next = (scale * factor).coerceIn(1f, 5f)
+                        val ratio = next / scale
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val moved = offset * ratio + (focus - center) * (1f - ratio) + pan
+                        val (maxX, maxY) = novelImagePanLimits(size.width, size.height,
+                            imageSize.width, imageSize.height, next)
+                        offset = Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY))
+                        scale = next
+                        if (pager.currentPage == index) zoomed = next > 1f
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
                             .clipToBounds()
                             .onSizeChanged { size = it }
-                            .pointerInput(images[index].key) {
+                            .readerScaleGestures { factor, focus -> transform(factor, focus, Offset.Zero) }
+                            .pointerInput(images[index].key, pager.currentPage) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
                                     do {
                                         val event = awaitPointerEvent()
-                                        if (event.changes.count { it.pressed } > 1 || scale > 1f) {
-                                            val pan = event.calculatePan()
-                                            scale = (scale * event.calculateZoom()).coerceIn(1f, 5f)
-                                            val (maxX, maxY) = novelImagePanLimits(
-                                                size.width, size.height,
-                                                imageSize.width, imageSize.height, scale
-                                            )
-                                            offset = if (scale == 1f) Offset.Zero else Offset(
-                                                (offset.x + pan.x).coerceIn(-maxX, maxX),
-                                                (offset.y + pan.y).coerceIn(-maxY, maxY)
-                                            )
-                                            if (pager.currentPage == index) zoomed = scale > 1f
+                                        if (event.changes.count { it.pressed } > 1 ||
+                                            (scale > 1f && event.changes.any { it.pressed && it.previousPressed })) {
+                                            val focus = event.calculateCentroid(useCurrent = false)
+                                            if (focus.isValid()) transform(event.calculateZoom(), focus, event.calculatePan())
                                             event.changes.forEach { it.consume() }
                                         }
                                     } while (event.changes.any { it.pressed })
                                 }
                             }
-                            .pointerInput(images[index].key) {
+                            .pointerInput(images[index].key, pager.currentPage) {
                                 detectTapGestures(onDoubleTap = {
                                     scale = if (scale > 1f) 1f else 2.5f
                                     offset = Offset.Zero

@@ -3,6 +3,12 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.scene.ComposeScenePointer
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toPixelMap
@@ -73,6 +79,38 @@ class NovelIllustrationUiTest {
         onNodeWithContentDescription("打包导出本卷全部插图").performClick()
         assertTrue(exported)
         onNodeWithContentDescription("关闭").assertDoesNotExist()
+    }
+
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun nativePinchDisablesGalleryPagingUntilTheImageIsZoomedOut() {
+        val scene = ImageComposeScene(640, 500) {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                MaterialTheme { NovelReaderGallery(volume, listOf(image, image.copy(key = "b")), image.key) {} }
+            }
+        }
+        var frame = 0L
+        fun settle() { repeat(6) { frame += 16_000_000; scene.render(frame).close() } }
+        fun scrollable(node: SemanticsNode): Boolean =
+            node.config.contains(SemanticsActions.ScrollBy) || node.children.any(::scrollable)
+        fun pagingEnabled() = scene.semanticsOwners.any { scrollable(it.rootSemanticsNode) }
+        fun pinch(factor: Float, ctrl: Boolean) {
+            for (type in listOf(PointerEventType.ScaleStart, PointerEventType.ScaleChange, PointerEventType.ScaleEnd)) {
+                scene.sendPointerEvent(type, listOf(ComposeScenePointer(PointerId(1), Offset(320f, 250f),
+                    false, PointerType.Mouse)), keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = ctrl),
+                    timeMillis = frame / 1_000_000, scaleGestureFactor = if (type == PointerEventType.ScaleChange) factor else 1f)
+                settle()
+            }
+        }
+        try {
+            settle()
+            assertTrue(pagingEnabled())
+            for (ctrl in listOf(false, true)) {
+                pinch(2f, ctrl)
+                assertFalse(pagingEnabled())
+                pinch(.5f, ctrl)
+                assertTrue(pagingEnabled())
+            }
+        } finally { scene.close() }
     }
 
     @Test fun gallerySavesSelectedImageAndHasNoResetAction() = runSkikoComposeUiTest(size = Size(640f, 500f)) {
