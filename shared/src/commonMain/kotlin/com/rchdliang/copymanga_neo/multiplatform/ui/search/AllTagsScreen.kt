@@ -139,7 +139,7 @@ fun AllTagsScreen(
                     }
                 )
                 Text(
-                    if (keyword.isEmpty()) "共 ${tags.size} 个题材" else "匹配 ${visible.size} 个题材 · 共 ${tags.size} 个",
+                    if (keyword.isEmpty()) "共 ${tags.size} 个题材" else "匹配 ${visible.size} 个题材",
                     modifier = Modifier.padding(horizontal = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium

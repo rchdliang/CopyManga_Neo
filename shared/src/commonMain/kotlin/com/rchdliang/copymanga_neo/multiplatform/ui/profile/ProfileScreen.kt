@@ -699,63 +699,65 @@ internal fun LoginDialog(
                             style = MaterialTheme.typography.headlineSmall
                         )
                         LoginRequestModeGroup(requestMode, onRequestModeChange, enabled = !busy)
-                        OutlinedTextField(
-                            state = usernameState,
-                            label = {
-                                Text(
-                                    "账号", color = if (usernameError != null)
-                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            supportingText = if (usernameError == null) null else {
-                                { Text(usernameError, color = MaterialTheme.colorScheme.error) }
-                            },
-                            isError = usernameError != null,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Next
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { contentType = ContentType.Username },
-                            enabled = !isLoading
-                        )
-                        OutlinedSecureTextField(
-                            state = passwordState,
-                            label = {
-                                Text(
-                                    "密码", color = if (passwordError != null)
-                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            supportingText = if (passwordError == null) null else {
-                                { Text(passwordError, color = MaterialTheme.colorScheme.error) }
-                            },
-                            isError = passwordError != null,
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showPassword = !showPassword },
-                                    enabled = !isLoading
-                                ) {
-                                    Icon(
-                                        if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = if (showPassword) "隐藏密码" else "显示密码",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                state = usernameState,
+                                label = {
+                                    Text(
+                                        "账号", color = if (usernameError != null)
+                                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
-                            },
-                            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            onKeyboardAction = { submit() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { contentType = ContentType.Password },
-                            enabled = !isLoading
-                        )
+                                },
+                                supportingText = if (usernameError == null) null else {
+                                    { Text(usernameError, color = MaterialTheme.colorScheme.error) }
+                                },
+                                isError = usernameError != null,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Next
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { contentType = ContentType.Username },
+                                enabled = !isLoading
+                            )
+                            OutlinedSecureTextField(
+                                state = passwordState,
+                                label = {
+                                    Text(
+                                        "密码", color = if (passwordError != null)
+                                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                supportingText = if (passwordError == null) null else {
+                                    { Text(passwordError, color = MaterialTheme.colorScheme.error) }
+                                },
+                                isError = passwordError != null,
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { showPassword = !showPassword },
+                                        enabled = !isLoading
+                                    ) {
+                                        Icon(
+                                            if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = if (showPassword) "隐藏密码" else "显示密码",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                onKeyboardAction = { submit() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { contentType = ContentType.Password },
+                                enabled = !isLoading
+                            )
+                        }
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = MaterialTheme.shapes.medium
@@ -832,28 +834,21 @@ private fun LoginRequestModeGroup(current: RequestMode, onChange: ((RequestMode)
         Text("当前请求模式 · ${current.profileLabel}", style = MaterialTheme.typography.bodyMedium)
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("请求模式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(
-            Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-        ) {
-            listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB).forEach { mode ->
-                ToggleButton(
-                    checked = current == mode,
-                    onCheckedChange = { if (it) onChange(mode) },
-                    enabled = enabled,
-                    shapes = if (mode == RequestMode.OFFICIAL_APP) ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
-                ) { Text(mode.profileLabel, style = MaterialTheme.typography.labelLarge) }
-            }
+    Row(
+        Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = "请求模式" },
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB).forEach { mode ->
+            ToggleButton(
+                checked = current == mode,
+                onCheckedChange = { if (it) onChange(mode) },
+                enabled = enabled,
+                shapes = if (mode == RequestMode.OFFICIAL_APP) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
+            ) { Text(mode.profileLabel, style = MaterialTheme.typography.labelLarge) }
         }
-        Text(
-            "此选择与网络设置同步。登录另一模式后，原会话可能失效。",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

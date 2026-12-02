@@ -42,7 +42,7 @@ class AdaptiveNavigationRailTest {
                     MaterialTheme {
                         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets(top = 43.dp))) {
                             MainNavigationShell(
-                                MainTab.HOME, {}, false, null, 0, isPhone = phone,
+                                MainTab.HOME, {}, false, null, 2, isPhone = phone,
                                 railWindowInsets = WindowInsets(left = 43.dp, top = 43.dp, bottom = bottomInset)
                             ) { Box(Modifier.fillMaxSize().testTag("content")) }
                         }
@@ -51,15 +51,27 @@ class AdaptiveNavigationRailTest {
             }
 
             fun contentStart() = onNodeWithTag("content").getBoundsInRoot().left
+            fun assertCentered(label: String, iconLabel: String = label) {
+                val row = onNode(hasText(label) and isSelectable()).getBoundsInRoot()
+                val icon = onNodeWithContentDescription(iconLabel, useUnmergedTree = true).getBoundsInRoot()
+                val text = onNode(hasText(label) and !isSelectable(), useUnmergedTree = true).getBoundsInRoot()
+                assertEquals(43.dp, row.left)
+                assertEquals(contentStart(), row.right)
+                val center = (row.left.value + row.right.value) / 2f
+                assertEquals(center, (icon.left.value + icon.right.value) / 2f, 0.5f)
+                assertEquals(center, (text.left.value + text.right.value) / 2f, 0.5f)
+            }
             assertEquals(43.dp + 80.dp, contentStart())
             onNodeWithContentDescription("更多导航").assertDoesNotExist()
-            MainTab.entries.forEach { onNode(hasText(it.title) and isSelectable()).assertIsDisplayed() }
+            MainTab.entries.forEach { assertCentered(it.title) }
 
             runOnIdle { bottomInset = 24.dp }
             onNodeWithContentDescription("更多导航").assertIsDisplayed()
+            assertCentered("更多", "更多导航")
 
             runOnIdle { phone = false }
             assertEquals(43.dp + 96.dp, contentStart())
+            assertCentered("首页")
         }
 
     private fun checkRail(height: Float, fontScale: Float, dark: Boolean, hasOverflow: Boolean) =
@@ -135,10 +147,14 @@ class AdaptiveNavigationRailTest {
         onNodeWithContentDescription("更多导航").assertDoesNotExist()
     }
 
-    @Test fun expansionAndCollapseKeepIntermediateAnimationFrames() = runSkikoComposeUiTest(size = Size(1000f, 720f)) {
+    @Test fun expansionAndCollapseKeepIntermediateAnimationFrames() = checkRailAnimation(phone = false)
+
+    @Test fun landscapePhoneRailKeepsIntermediateAnimationFrames() = checkRailAnimation(phone = true)
+
+    private fun checkRailAnimation(phone: Boolean) = runSkikoComposeUiTest(size = Size(1000f, 720f)) {
         setContent {
             MaterialTheme {
-                MainNavigationShell(MainTab.HOME, {}, false, null, 0) {
+                MainNavigationShell(MainTab.HOME, {}, false, null, 0, isPhone = phone) {
                     Box(Modifier.fillMaxSize().testTag("content"))
                 }
             }
@@ -156,7 +172,7 @@ class AdaptiveNavigationRailTest {
         mainClock.advanceTimeBy(160)
         val expanding = onNodeWithTag("content").getBoundsInRoot().left.value
         val expandingGap = labelIconGap()
-        saveRender("animation-expanding")
+        saveRender(if (phone) "phone-animation-expanding" else "animation-expanding")
         mainClock.advanceTimeBy(2000)
         val expanded = onNodeWithTag("content").getBoundsInRoot().left.value
         saveRender("animation-expanded")
@@ -167,7 +183,7 @@ class AdaptiveNavigationRailTest {
         mainClock.advanceTimeBy(160)
         val collapsing = onNodeWithTag("content").getBoundsInRoot().left.value
         val collapsingGap = labelIconGap()
-        saveRender("animation-collapsing")
+        saveRender(if (phone) "phone-animation-collapsing" else "animation-collapsing")
         mainClock.advanceTimeBy(2000)
         assertTrue(collapsing > collapsed && collapsing < expanded, "Collapse must retain intermediate widths")
         assertTrue(collapsingGap > 0f,

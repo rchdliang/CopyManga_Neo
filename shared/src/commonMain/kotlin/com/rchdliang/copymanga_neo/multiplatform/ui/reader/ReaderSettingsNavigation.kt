@@ -3,7 +3,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.font.FontWeight
 internal class ReaderSettingsPage(
     val title: String, val secondaryAction: (@Composable () -> Unit)? = null,
-    val grouped: Boolean = false, val titleWeight: FontWeight = FontWeight.Bold, val content: @Composable () -> Unit
+    val grouped: Boolean = false, val titleWeight: FontWeight = FontWeight.Normal, val content: @Composable () -> Unit
 )
 internal val LocalReaderSettingsNavigation = staticCompositionLocalOf<(ReaderSettingsPage?) -> Unit> { {} }
 

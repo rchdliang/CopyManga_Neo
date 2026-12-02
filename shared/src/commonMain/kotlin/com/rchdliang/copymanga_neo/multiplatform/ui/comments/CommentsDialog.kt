@@ -109,7 +109,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -959,7 +958,7 @@ private fun commentText(
     threadUsername: String? = null
 ) = buildAnnotatedString {
     val nameStyle =
-        SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+        SpanStyle(color = MaterialTheme.colorScheme.primary)
     if (showUsername) withStyle(nameStyle) { append(comment.username.ifBlank { "匿名用户" }) }
     val parentUsername = comment.parentUsername?.takeIf { it.isNotBlank() && it != threadUsername }
     parentUsername?.let { parent ->

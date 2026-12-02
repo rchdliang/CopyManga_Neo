@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.text.font.FontWeight
 import com.rchdliang.copymanga_neo.domain.model.AppRelease
 import com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget
 import com.rchdliang.copymanga_neo.domain.model.WindowsReleasePackage
@@ -50,7 +49,7 @@ fun AppUpdateDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(release.version, style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    color = MaterialTheme.colorScheme.onSurface)
                 SelectionContainer {
                     Text(
                         release.releaseNotes.takeIf { it.isNotBlank() } ?: "此版本未提供更新说明，可前往发布页查看。",

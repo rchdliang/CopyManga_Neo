@@ -212,7 +212,7 @@ fun ComicCard(
 
         if (rank != null && visibility == ComicCoverVisibility.VISIBLE) {
             Text(
-                text = "第 $rank 位",
+                text = "# $rank",
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                     .padding(horizontal = 6.dp, vertical = 2.dp),

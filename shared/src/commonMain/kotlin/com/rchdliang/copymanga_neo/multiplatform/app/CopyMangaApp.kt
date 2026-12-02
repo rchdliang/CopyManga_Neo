@@ -29,7 +29,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -431,6 +434,16 @@ private fun MainNavigationRail(
             )
             Modifier.widthIn(max = widthLimit)
         } else Modifier
+        // 宽导航项按 96 dp 排列图标、文字和指示器，在手机 80 dp 的触区内居中显示。
+        val itemModifier = if (landscapePhone) {
+            Modifier.clipToBounds().layout { measurable, constraints ->
+                val item = measurable.measure(constraints.copy(maxWidth = maxOf(constraints.maxWidth, 96.dp.roundToPx())))
+                val visibleWidth = constraints.constrainWidth(item.width)
+                layout(visibleWidth, item.height) {
+                    item.placeRelative((visibleWidth - item.width) / 2, 0)
+                }
+            }
+        } else Modifier
         WideNavigationRail(
             state = rail,
             modifier = railModifier,
@@ -463,6 +476,7 @@ private fun MainNavigationRail(
             visibleTabs.forEach { tab ->
                 key(tab) {
                     WideNavigationRailItem(railExpanded = railExpanded,
+                        modifier = itemModifier,
                         selected = current == tab, onClick = { onSelect(tab) },
                         icon = { TabIcon(tab, current == tab, updates) },
                         label = { Text(tab.title, color = if (current == tab)
@@ -472,6 +486,7 @@ private fun MainNavigationRail(
             if (overflowTabs.isNotEmpty()) Box {
                 WideNavigationRailItem(
                     railExpanded = railExpanded,
+                    modifier = itemModifier,
                     selected = current in overflowTabs,
                     onClick = { overflowOpen = true },
                     icon = {

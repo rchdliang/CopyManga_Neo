@@ -37,6 +37,12 @@ class LoginDialogScrollTest {
                 }
             }
             onNodeWithText("App 模式").assertIsOn()
+            onNodeWithText("请求模式").assertDoesNotExist()
+            onNodeWithContentDescription("请求模式").assertExists()
+            onNodeWithText("此选择与网络设置同步", substring = true).assertDoesNotExist()
+            val usernameBounds = onNode(hasSetTextAction() and hasText("账号")).getUnclippedBoundsInRoot()
+            val passwordBounds = onNode(hasSetTextAction() and hasText("密码")).getUnclippedBoundsInRoot()
+            assertEquals(8.dp, passwordBounds.top - usernameBounds.bottom)
             onNode(hasSetTextAction() and hasText("账号")).performTextInput("sample")
             onNode(hasSetTextAction() and hasText("密码")).performTextInput("sample-password")
             onNodeWithText("网页模式").performScrollTo().performClick()

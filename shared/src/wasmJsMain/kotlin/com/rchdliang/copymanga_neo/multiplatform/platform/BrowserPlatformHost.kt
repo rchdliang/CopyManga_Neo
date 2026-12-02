@@ -171,11 +171,11 @@ private external fun browserPlainText(html: String): String
    const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#0008;display:grid;place-items:center;padding:24px';
    const panel=document.createElement('section');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',label);
    panel.style.cssText='width:min(100%,420px);box-sizing:border-box;padding:24px;border-radius:28px;background:'+palette[0]+';color:'+palette[1]+';font:16px/1.5 system-ui;box-shadow:0 8px 40px #0006';
-   const title=document.createElement('h2');title.textContent=label;title.style.cssText='font-size:24px;font-weight:500;margin:0 0 12px';
+   const title=document.createElement('h2');title.textContent=label;title.style.cssText='font-size:24px;font-weight:400;margin:0 0 12px';
    const message=document.createElement('p');message.textContent='已准备好。请点击继续打开浏览器系统界面。';message.setAttribute('role','status');
    const proceed=document.createElement('button');proceed.textContent='继续';
    const cancel=document.createElement('button');cancel.textContent='取消';
-   for(const button of [proceed,cancel]){button.type='button';button.style.cssText='font:inherit;font-weight:600;min-height:48px;padding:10px 24px;margin:8px 8px 0 0;border-radius:24px;cursor:pointer;border:1px solid '+palette[4]+';background:transparent;color:'+palette[1];}
+   for(const button of [proceed,cancel]){button.type='button';button.style.cssText='font:inherit;min-height:48px;padding:10px 24px;margin:8px 8px 0 0;border-radius:24px;cursor:pointer;border:1px solid '+palette[4]+';background:transparent;color:'+palette[1];}
    proceed.style.cssText+=';background:'+palette[2]+';color:'+palette[3]+';border-color:'+palette[2];
    panel.append(title,message,proceed,cancel);overlay.append(panel);document.body.append(overlay);
    const siblings=Array.from(document.body.children).filter(element=>element!==overlay).map(element=>[element,element.inert]);siblings.forEach(([element])=>element.inert=true);

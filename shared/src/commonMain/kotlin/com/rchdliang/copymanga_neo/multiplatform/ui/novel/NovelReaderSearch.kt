@@ -54,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -273,10 +272,7 @@ internal fun NovelReaderSearchPanel(
                         val start = hit.match.matchStart.coerceIn(0, length)
                         val end = hit.match.matchEnd.coerceIn(start, length)
                         if (start < end) addStyle(
-                            SpanStyle(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primary
-                            ), start, end
+                            SpanStyle(color = colors.primary), start, end
                         )
                     }.toAnnotatedString()
                 }

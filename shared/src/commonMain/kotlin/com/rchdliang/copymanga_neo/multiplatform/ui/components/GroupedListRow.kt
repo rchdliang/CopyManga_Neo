@@ -27,7 +27,7 @@ internal fun GroupedListDialog(
     title: String, onDismissRequest: () -> Unit, text: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit, dismissButton: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
-    titleWeight: FontWeight = FontWeight.Bold,
+    titleWeight: FontWeight = FontWeight.Normal,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties,
@@ -60,7 +60,7 @@ internal fun groupedListShape(first: Boolean, last: Boolean): CornerBasedShape {
 }
 
 @Composable
-internal fun GroupedListHeading(label: String, fontWeight: FontWeight = FontWeight.SemiBold) {
+internal fun GroupedListHeading(label: String, fontWeight: FontWeight = FontWeight.Normal) {
     Text(label, Modifier.padding(vertical = 4.dp).semantics { heading() },
         style = MaterialTheme.typography.titleMedium, fontWeight = fontWeight,
         color = MaterialTheme.colorScheme.onSurface)
@@ -71,7 +71,7 @@ internal fun GroupedListRow(
     icon: ImageVector?, label: String, supporting: String? = null,
     first: Boolean = true, last: Boolean = true, modifier: Modifier = Modifier,
     enabled: Boolean = true, onClick: (() -> Unit)? = null,
-    labelColor: Color = MaterialTheme.colorScheme.onSurface, labelWeight: FontWeight = FontWeight.Medium,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface, labelWeight: FontWeight = FontWeight.Normal,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
