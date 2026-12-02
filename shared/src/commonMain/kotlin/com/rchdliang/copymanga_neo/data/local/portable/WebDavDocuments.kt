@@ -22,7 +22,7 @@ internal class WebDavSection<T : Any>(
     private fun encode(value: T) = WebDavRows.index(key, webDavJson.encodeToJsonElement(store.serializer, portable(value)))
     private fun decode(rows: JsonObject) = webDavJson.decodeFromJsonElement(store.serializer, WebDavRows.document(key, rows))
 
-    fun fromLegacy(value: JsonElement): JsonObject = encode(webDavJson.decodeFromJsonElement(store.serializer, value))
+    fun unpack(value: JsonElement): JsonObject = encode(webDavJson.decodeFromJsonElement(store.serializer, value))
 
     suspend fun snapshot(): JsonObject {
         prepare()
@@ -90,30 +90,12 @@ internal class WebDavDocuments(private val sections: List<WebDavSection<*>>) {
         sections.forEach { it.validate(data.getValue(it.key).jsonObject) }
     }
 
-    fun fromLegacy(data: JsonObject) = JsonObject(sections.associate { it.key to it.fromLegacy(data.getValue(it.key)) }).also(::validate)
-
     fun pack(data: JsonObject) = JsonObject(sections.associate {
         it.key to WebDavRows.document(it.key, data.getValue(it.key).jsonObject)
     })
 
     fun unpack(data: JsonObject): JsonObject {
         require(data.keys == WebDavRows.empty.keys)
-        return fromLegacy(data)
-    }
-
-    fun readLegacy(raw: String): Pair<JsonObject, Map<String, String>> {
-        try {
-            val root = webDavJson.parseToJsonElement(raw).jsonObject
-            require(root.keys - "receipts" == setOf("format", "version", "data"))
-            require(root["format"] == JsonPrimitive("copymanga-neo-webdav") && root["version"] == JsonPrimitive(1))
-            val data = root.getValue("data").jsonObject
-            require(data.keys == WebDavRows.empty.keys + setOf("app-settings.json", "comic-reader-settings.json",
-                "novel-reader-settings.json", "novel-illustration-blur.json", "reader-tools.json", "theme-blacklist.json"))
-            val receipts = root["receipts"]?.let { webDavJson.decodeFromJsonElement<Map<String, String>>(it) }.orEmpty()
-            validateWebDavReceipts(receipts)
-            return fromLegacy(data) to receipts
-        } catch (_: Exception) {
-            throw WebDavFailure("旧版 WebDAV 同步文件无效，请检查文件后重试")
-        }
+        return JsonObject(sections.associate { it.key to it.unpack(data.getValue(it.key)) }).also(::validate)
     }
 }

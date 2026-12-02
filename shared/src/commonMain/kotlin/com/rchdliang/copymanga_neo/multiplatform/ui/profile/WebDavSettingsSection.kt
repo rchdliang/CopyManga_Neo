@@ -79,7 +79,7 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
         title = { Text("WebDAV 连接") },
         text = {
             Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("各设备填写同一可写目录，同步历史、进度、书签、小说标注和书架阅读状态。所有设置由本机单独保存。",
+                Text("各设备填写同一可写目录，阅读数据会同步到其中的「CopyManga Neo」文件夹。",
                     style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(directory, { directory = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                     label = { Text("WebDAV 目录地址") }, placeholder = { Text("https://example.com/dav/") },

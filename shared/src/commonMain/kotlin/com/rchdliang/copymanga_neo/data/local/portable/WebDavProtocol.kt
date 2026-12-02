@@ -27,12 +27,12 @@ internal data class WebDavHead(
             }
             val compact = changes.isNotEmpty() && (seed || recordCount >= 256 ||
                 changes.toString().utf8Size() >= 128 * 1024)
-            return WebDavHead("copymanga-neo-webdav", 2, revision, base, changes, receipts, compact)
+            return WebDavHead("copymanga-neo-webdav", WEB_DAV_VERSION, revision, base, changes, receipts, compact)
         }
 
         fun decode(text: String): WebDavHead = try {
             webDavJson.decodeFromString<WebDavHead>(text).also {
-                require(it.format == "copymanga-neo-webdav" && it.version == 2 && it.revision.matches(idPattern))
+                require(it.format == "copymanga-neo-webdav" && it.version == WEB_DAV_VERSION && it.revision.matches(idPattern))
                 require(it.base == null || it.base.matches(idPattern))
                 require(it.snapshot == null || it.compacting && it.changes.isEmpty())
                 validateWebDavReceipts(it.receipts)
@@ -52,10 +52,10 @@ internal data class WebDavBase(val format: String, val version: Int, val revisio
     }
 
     companion object {
-        fun create(id: String, data: JsonObject) = WebDavBase("copymanga-neo-webdav-base", 2, id, data)
+        fun create(id: String, data: JsonObject) = WebDavBase("copymanga-neo-webdav-base", WEB_DAV_VERSION, id, data)
         fun decode(text: String, documents: WebDavDocuments): WebDavBase = try {
             webDavJson.decodeFromString<WebDavBase>(text).let { wire ->
-                require(wire.format == "copymanga-neo-webdav-base" && wire.version == 2 && wire.revision.matches(idPattern))
+                require(wire.format == "copymanga-neo-webdav-base" && wire.version == WEB_DAV_VERSION && wire.revision.matches(idPattern))
                 when (wire.encoding) {
                     "rows" -> wire.also { documents.validate(it.data) }
                     "documents" -> create(wire.revision, documents.unpack(wire.data))
@@ -86,6 +86,8 @@ internal class WebDavRemote(
 
     suspend fun get(file: WebDavFile, tag: String? = null) =
         transport.read(settings.directory, settings.username, password, tag, file)
+
+    suspend fun ensureCollection() = transport.ensureCollection(settings.directory, settings.username, password)
 
     suspend fun putHead(body: String, previous: String?): WebDavTransport.Write =
         transport.write(settings.directory, settings.username, password, body, previous)

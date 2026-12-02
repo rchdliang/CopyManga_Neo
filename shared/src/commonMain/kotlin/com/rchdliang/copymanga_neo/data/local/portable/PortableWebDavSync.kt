@@ -19,6 +19,8 @@ import okio.utf8Size
 @Serializable
 private data class WebDavConnection(val settings: WebDavSettings, val password: String)
 
+private fun WebDavSettings.syncTarget() = copy(directory = webDavSyncDirectory(directory))
+
 @Serializable
 private data class WebDavDeviceState(
     val sessionSettings: WebDavSettings = WebDavSettings(),
@@ -34,15 +36,12 @@ private data class WebDavUpload(val token: String, val delta: JsonObject, val be
 private data class WebDavCheckpoint(
     val directory: String = "",
     val username: String = "",
-    val data: JsonObject = JsonObject(emptyMap()),
     val etag: String? = null,
     val pendingBase: JsonObject? = null,
     val writer: String = "",
-    val receipts: Map<String, String> = emptyMap(),
     val uploading: WebDavUpload? = null,
     val head: WebDavHead? = null,
-    val baseSlot: Int = 0,
-    val established: Boolean = false
+    val baseSlot: Int = 0
 )
 
 internal const val WEB_DAV_CHECKPOINT = "webdav-checkpoint.json"
@@ -138,12 +137,16 @@ internal class PortableWebDavSync(
         if (restorePending()) throw WebDavFailure("有待恢复的本地备份，请先重启完成恢复或取消恢复")
         mutable.update { it.copy(syncing = true, error = null) }
         try {
-            finishPending(settings)
+            val target = settings.syncTarget()
+            finishPending(target)
             if (settings.hasPassword && password.isNullOrEmpty()) throw WebDavFailure("请在连接设置中重新输入本次使用的 WebDAV 密码")
-            val remote = WebDavRemote(settings, password.orEmpty(), transport, documents)
-            upgradeCheckpoint(settings, remote)
-            resolveUpload(settings, remote)
-            reconcile(settings, remote)
+            val remote = WebDavRemote(target, password.orEmpty(), transport, documents)
+            initializeCheckpoint(target)
+            resolveUpload(target, remote)
+            reconcile(target, remote)
+            val now = Clock.System.now().toEpochMilliseconds()
+            device.update { it.copy(lastDirectory = settings.directory, lastUsername = settings.username, lastSuccessAt = now) }.getOrThrow()
+            mutable.update { it.copy(lastSuccessAt = now, error = null) }
         } finally {
             mutable.update { it.copy(syncing = false) }
         }
@@ -153,15 +156,10 @@ internal class PortableWebDavSync(
         checkpoint.ensureLoaded().getOrThrow()
         val saved = checkpoint.state.value
         val before = saved.pendingBase ?: return
-        if (saved.directory != settings.directory || saved.username != settings.username) return
+        if (saved.directory != settings.directory || saved.username != settings.username || saved.head?.version != WEB_DAV_VERSION) return
         withContext(NonCancellable) {
-            if (saved.head == null) {
-                val current = documents.fromLegacy(saved.data)
-                documents.apply(documents.fromLegacy(JsonObject(saved.data + before)), current)
-            } else {
-                val current = localView(saved).data
-                documents.apply(WebDavRows.apply(current, before), current)
-            }
+            val current = localView(saved).data
+            documents.apply(WebDavRows.apply(current, before), current)
             checkpoint.update { saved.copy(pendingBase = null) }.getOrThrow()
         }
     }
@@ -181,7 +179,7 @@ internal class PortableWebDavSync(
 
     /** Write an inactive snapshot slot first. The single checkpoint write publishes it and the replayable local delta together. */
     private suspend fun accept(settings: WebDavSettings, writer: String, view: WebDavView,
-        before: JsonObject?, established: Boolean = true, baseBody: String? = null) {
+        before: JsonObject?, baseBody: String? = null) {
         val previous = checkpoint.state.value
         var slot = previous.baseSlot
         if (view.base != null && previous.head?.base != view.base.revision) {
@@ -190,30 +188,17 @@ internal class PortableWebDavSync(
         }
         checkpoint.update {
             WebDavCheckpoint(settings.directory, settings.username, etag = view.tag, pendingBase = before,
-                writer = writer, head = view.head, baseSlot = slot, established = established)
+                writer = writer, head = view.head, baseSlot = slot)
         }.getOrThrow()
         cached = view
         if (before != null) finishPending(settings)
     }
 
-    private suspend fun upgradeCheckpoint(settings: WebDavSettings, remote: WebDavRemote) {
-        val old = checkpoint.state.value.takeIf { it.directory == settings.directory && it.username == settings.username }
-        if (old?.head != null) return
-        var legacy = old?.data ?: JsonObject(emptyMap())
-        var captured: JsonObject? = null
-        val writer = old?.writer?.takeIf { it.isNotEmpty() } ?: Uuid.random().toHexString()
-        old?.uploading?.let { upload ->
-            val existing = remote.get(WebDavFile.LEGACY) as? WebDavRead.File
-            if (existing != null && documents.readLegacy(existing.text).second[writer] == upload.token) {
-                legacy = JsonObject(legacy + upload.delta)
-                captured = upload.before?.let { documents.fromLegacy(JsonObject(legacy + it)) }
-            }
-        }
-        val data = if (legacy.isEmpty()) WebDavRows.empty else documents.fromLegacy(legacy)
-        val revision = Uuid.random().toHexString()
-        val base = if (legacy.isEmpty()) null else WebDavBase.create(revision, data)
-        val head = WebDavHead.create(revision, base?.revision, JsonObject(emptyMap()), emptyMap(), false)
-        accept(settings, writer, WebDavView(head, null, base, data), captured?.let { WebDavRows.diff(data, it) }, established = false)
+    private suspend fun initializeCheckpoint(target: WebDavSettings) {
+        val saved = checkpoint.state.value
+        if (saved.directory == target.directory && saved.username == target.username && saved.head?.version == WEB_DAV_VERSION) return
+        val head = WebDavHead.create(Uuid.random().toHexString(), null, JsonObject(emptyMap()), emptyMap(), false)
+        accept(target, Uuid.random().toHexString(), WebDavView(head, null, null, WebDavRows.empty), null)
     }
 
     private suspend fun resolveUpload(settings: WebDavSettings, remote: WebDavRemote) {
@@ -240,18 +225,14 @@ internal class PortableWebDavSync(
         repeat(3) {
             try {
                 val current = remote.read(known)
-                var legacy: Pair<JsonObject, Map<String, String>>? = null
                 if (current == null) {
+                    remote.ensureCollection()
                     if (remote.get(WebDavFile.BASE) is WebDavRead.File) {
                         if (remote.get(WebDavFile.INDEX) is WebDavRead.File) throw WebDavRevisionChanged()
                         throw WebDavFailure("WebDAV 同步目录缺少与基础快照配套的增量文件")
                     }
-                    if (!saved.established) {
-                        legacy = (remote.get(WebDavFile.LEGACY) as? WebDavRead.File)?.let { documents.readLegacy(it.text) }
-                    }
                 }
-                val remoteData = current?.data ?: legacy?.first
-                val merged = remoteData?.let { documents.merge(known.data, captured, it) } ?: captured
+                val merged = current?.let { documents.merge(known.data, captured, it.data) } ?: captured
                 documents.validate(merged)
                 val before = WebDavRows.diff(merged, captured).takeIf { it.isNotEmpty() }
                 var prepared: PreparedWebDavBase? = null
@@ -262,7 +243,7 @@ internal class PortableWebDavSync(
                     val token = Uuid.random().toHexString()
                     val base = current?.base
                     val patch = WebDavRows.diff(base?.data ?: WebDavRows.empty, merged)
-                    val receipts = (current?.head?.receipts ?: legacy?.second.orEmpty()) + (saved.writer to token)
+                    val receipts = current?.head?.receipts.orEmpty() + (saved.writer to token)
                     var head = WebDavHead.create(token, base?.revision, patch, receipts, seed = current == null)
                     if (head.compacting) {
                         // Validate the complete replacement before committing a rotation that other devices must finish.
@@ -290,9 +271,6 @@ internal class PortableWebDavSync(
                         accept(settings, saved.writer, folded, null, baseBody = prepared?.body)
                     }
                 }
-                val now = Clock.System.now().toEpochMilliseconds()
-                device.update { it.copy(lastDirectory = settings.directory, lastUsername = settings.username, lastSuccessAt = now) }.getOrThrow()
-                mutable.update { it.copy(lastSuccessAt = now, error = null) }
                 return
             } catch (_: WebDavRevisionChanged) {
                 // Re-read the winning index and repeat the three-way merge with the original capture.
@@ -309,7 +287,7 @@ internal class PortableWebDavSync(
             if (settings.directory.isEmpty()) return@collectLatest
             if (!settings.automatic) {
                 action("上次同步尚未写入完成，请检查本地存储后重试") {
-                    if (version == configurationVersion.value && !restorePending()) finishPending(settings)
+                    if (version == configurationVersion.value && !restorePending()) finishPending(settings.syncTarget())
                 }
                 return@collectLatest
             }

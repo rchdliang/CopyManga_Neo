@@ -12,10 +12,12 @@ import kotlinx.coroutines.ensureActive
 
 internal class WebDavFailure(message: String) : Exception(message)
 
+internal const val WEB_DAV_VERSION = 1
+private const val WEB_DAV_FOLDER = "CopyManga Neo"
+
 internal enum class WebDavFile(val filename: String) {
-    INDEX("copymanga-neo-sync-v2.json"),
-    BASE("copymanga-neo-base-v2.json"),
-    LEGACY("copymanga-neo-sync-v1.json")
+    INDEX("copymanga-neo-sync-v${WEB_DAV_VERSION}.json"),
+    BASE("copymanga-neo-base-v${WEB_DAV_VERSION}.json")
 }
 
 internal fun webDavDirectory(input: String): String {
@@ -28,6 +30,12 @@ internal fun webDavDirectory(input: String): String {
         throw WebDavFailure("请填写完整的 HTTP 或 HTTPS 目录地址，账号和密码请分别填写")
     }
     return url.toString().trimEnd('/') + "/"
+}
+
+internal fun webDavSyncDirectory(input: String): String {
+    val parent = webDavDirectory(input)
+    val lastSegment = Url(parent).encodedPath.trimEnd('/').substringAfterLast('/').decodeURLPart()
+    return if (lastSegment == WEB_DAV_FOLDER) parent else parent + WEB_DAV_FOLDER.encodeURLPathPart() + "/"
 }
 
 internal sealed interface WebDavRead {
@@ -43,6 +51,19 @@ internal fun strongWebDavTag(value: String?): String? = value?.takeIf {
 
 /** Platform clients disable redirects and have no site authentication or cookies installed. */
 internal class WebDavTransport(private val client: () -> HttpClient) {
+    suspend fun ensureCollection(directory: String, user: String, password: String) = network {
+        client().prepareRequest(directory) {
+            method = HttpMethod("MKCOL")
+            if (user.isNotEmpty()) basicAuth(user, password)
+        }.execute { response ->
+            // RFC 4918: a collection that already exists returns 405, including a concurrent create.
+            when (response.status.value) {
+                200, 201, 204, 405 -> Unit
+                else -> fail(response.status.value)
+            }
+        }
+    }
+
     suspend fun read(directory: String, user: String, password: String, knownTag: String?,
         file: WebDavFile = WebDavFile.INDEX): WebDavRead = network {
         client().prepareGet(webDavDirectory(directory) + file.filename) {
@@ -83,7 +104,7 @@ internal class WebDavTransport(private val client: () -> HttpClient) {
 
     private fun fail(code: Int): Nothing = throw WebDavFailure(when (code) {
         401, 403 -> "WebDAV 认证或授权失败，请检查账号、应用密码和目录权限（HTTP $code）"
-        404, 409 -> "找不到 WebDAV 目录，请填写已存在的可写目录（HTTP $code）"
+        404, 409 -> "无法访问 WebDAV 同步目录，请确认父目录存在且 CopyManga Neo 可作为文件夹使用（HTTP $code）"
         in 300..399 -> "WebDAV 地址发生重定向，请填写最终目录地址（HTTP $code）"
         423 -> "同步文件被锁定，请稍后重试"
         507 -> "WebDAV 空间不足"

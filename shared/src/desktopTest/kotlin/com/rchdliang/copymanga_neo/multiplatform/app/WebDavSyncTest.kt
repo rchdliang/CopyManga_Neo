@@ -24,7 +24,6 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
-import com.rchdliang.copymanga_neo.data.local.portable.DocumentEnvelope
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.Base64
@@ -35,20 +34,23 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
 class WebDavSyncTest {
-    private val index = "copymanga-neo-sync-v2.json"
-    private val baseFile = "copymanga-neo-base-v2.json"
-    private val legacyFile = "copymanga-neo-sync-v1.json"
+    private val index = "copymanga-neo-sync-v1.json"
+    private val baseFile = "copymanga-neo-base-v1.json"
     private enum class PutFailure { BEFORE_STORE, AFTER_STORE }
     private val password = "synthetic-webdav-password"
     private val sample = LocalReadingRecord("guest", "comic", "comic", "one", "第一话", page = 2, updatedAt = 10)
     private val note = NovelAnnotation("id", "user:alice", RequestMode.WEB.name, "novel", "vol", "卷", "正文",
         NovelTextRange(0, 0, 0, 2), createdAt = 10)
 
-    /** A real loopback HTTP endpoint exercising conditional collection-member GET/PUT on the desktop engine. */
+    /** A loopback WebDAV collection with authenticated creation and conditional member operations. */
     private inner class Dav : AutoCloseable {
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         private val executor = Executors.newCachedThreadPool()
-        val directory = "http://127.0.0.1:${server.address.port}/dav/"
+        val directory = "http://127.0.0.1:${server.address.port}/dav/sync%20root/"
+        private val appPath = "/dav/sync root/CopyManga Neo/"
+        private val requested = mutableListOf<Pair<String, String>>()
+        @Volatile var collectionExists = false
+        @Volatile var createError: Int? = null
         val puts = AtomicInteger()
         val gets = AtomicInteger()
         val conflicts = AtomicInteger()
@@ -60,6 +62,7 @@ class WebDavSyncTest {
         fun body(name: String): String? = synchronized(this) { files[name] }
         fun writes() = synchronized(this) { written.toList() }
         fun reads() = synchronized(this) { downloaded.toList() }
+        fun requests() = synchronized(this) { requested.toList() }
         @Volatile var weakTag = false
         @Volatile var writers: CountDownLatch? = null
         @Volatile var beforePut: (() -> Unit)? = null
@@ -71,11 +74,24 @@ class WebDavSyncTest {
             server.start()
         }
         private fun handle(request: HttpExchange) {
-            val filename = request.requestURI.path.removePrefix("/dav/")
-            require(filename in setOf(index, baseFile, legacyFile))
+            val path = request.requestURI.path
+            synchronized(this) { requested += request.requestMethod to request.requestURI.rawPath }
             val auth = "Basic " + Base64.getEncoder().encodeToString("sync:$password".toByteArray())
             if (request.requestHeaders.getFirst("Authorization") != auth || request.requestHeaders.containsKey("Cookie")) {
                 request.sendResponseHeaders(401, -1)
+                return
+            }
+            if (path == appPath && request.requestMethod == "MKCOL") {
+                synchronized(this) {
+                    val status = createError ?: if (collectionExists) 405 else 201
+                    if (status == 201) collectionExists = true
+                    request.sendResponseHeaders(status, -1)
+                }
+                return
+            }
+            val filename = path.removePrefix(appPath)
+            if (!path.startsWith(appPath) || filename !in setOf(index, baseFile) || !collectionExists) {
+                request.sendResponseHeaders(if (request.requestMethod == "PUT") 409 else 404, -1)
                 return
             }
             if (request.requestMethod == "PUT" && filename == index) {
@@ -130,6 +146,7 @@ class WebDavSyncTest {
             }
         }
         fun replace(text: String, name: String = index) = synchronized(this) {
+            collectionExists = true
             files[name] = text
             revisions[name] = (revisions[name] ?: 0) + 1
         }
@@ -218,23 +235,30 @@ class WebDavSyncTest {
         assertEquals(count, dav.puts.get())
     }
 
-    @Test fun versionOneSampleIsReadableOnAFreshDevice() = exercise {
-        dav.replace("""
-            {"format":"copymanga-neo-webdav","version":1,"data":{
-              "reading-library.json":{"records":[{"owner":"guest","kind":"novel","path":"book","chapter":"vol",
-                "name":"第一卷","line":5,"character":8,"updatedAt":1700000000000}]},
-              "novel-annotations.json":[],"reading-progress.json":{},"shelf-reading.json":{},
-              "app-settings.json":{},"comic-reader-settings.json":{},"novel-reader-settings.json":{"fontSize":22},
-              "novel-illustration-blur.json":{},"reader-tools.json":{},"theme-blacklist.json":{}
-            }}
-        """.trimIndent(), legacyFile)
-        val original = dav.body(legacyFile)
-        val app = open("v1")
-        connect(app)
-        app.webDav.sync().getOrThrow()
-        assertEquals(8, app.localReading.latest("guest", "novel", "book")?.character)
-        assertEquals(18f, app.novelPreferences.settings.first().fontSize)
-        assertEquals(original, dav.body(legacyFile))
+    @Test fun freshSyncUsesOnlyTheApplicationFolderAndFormatOne() = exercise {
+        val first = open("first")
+        first.localReading.toggleBookmark(sample).getOrThrow()
+        connect(first)
+        first.webDav.sync().getOrThrow()
+
+        val requests = dav.requests()
+        val folder = "/dav/sync%20root/CopyManga%20Neo/"
+        val creation = requests.indexOf("MKCOL" to folder)
+        val firstWrite = requests.indexOfFirst { it.first == "PUT" }
+        assertTrue(creation >= 0 && firstWrite > creation)
+        assertTrue(requests.all { it.second in setOf(folder, folder + index, folder + baseFile) })
+        for (name in listOf(index, baseFile)) {
+            val file = Json.parseToJsonElement(assertNotNull(dav.body(name))).jsonObject
+            assertEquals(1, file.getValue("version").jsonPrimitive.int)
+        }
+
+        val second = open("explicit-folder")
+        second.webDav.configure(dav.directory + "CopyManga%20Neo/", "sync", password, false).getOrThrow()
+        second.webDav.sync().getOrThrow()
+        assertEquals(sample, second.localReading.snapshot.value.bookmarks.single())
+        second.webDav.sync().getOrThrow()
+        assertEquals(1, dav.requests().count { it.first == "MKCOL" })
+        assertTrue(dav.requests().all { it.second.startsWith(folder) && !it.second.removePrefix(folder).contains('/') })
     }
 
     @Test fun racingWritersRetryAndPageTurnsDuringPutSurvive() = exercise {
@@ -263,37 +287,23 @@ class WebDavSyncTest {
         assertEquals(7, b.localReading.latest("guest", "comic", "comic")?.page)
     }
 
-    @Test fun upgradeResolvesAnUnacknowledgedV1PutBeforeImportingOnlyReadingData() = exercise {
-        val writer = "1".repeat(32)
-        val token = "2".repeat(32)
-        val emptyData = Json.parseToJsonElement("""
-            {"reading-library.json":{},"novel-annotations.json":[],"reading-progress.json":{},"shelf-reading.json":{},
-             "app-settings.json":{},"comic-reader-settings.json":{},"novel-reader-settings.json":{"fontSize":32},
-             "novel-illustration-blur.json":{},"reader-tools.json":{},"theme-blacklist.json":{}}
-        """.trimIndent())
-        // The other v1 client has already deleted the note after our server accepted the PUT.
-        val legacy = buildJsonObject {
-            put("format", "copymanga-neo-webdav"); put("version", 1); put("data", emptyData)
-            put("receipts", buildJsonObject { put(writer, token) })
-        }.toString()
-        dav.replace(legacy, legacyFile)
-        val old = buildJsonObject {
-            put("directory", dav.directory); put("username", "sync"); put("writer", writer); put("data", emptyData)
-            put("uploading", buildJsonObject {
-                put("token", token); put("before", JsonNull)
-                put("delta", buildJsonObject { put("novel-annotations.json", Json.encodeToJsonElement(listOf(note))) })
-            })
-        }
-        services(root.resolve("old")).documents.write(WEB_DAV_CHECKPOINT,
-            DocumentEnvelope.encode("copymanga.document/$WEB_DAV_CHECKPOINT", 1, old))
-        val app = open("old")
-        app.annotations.save(note).getOrThrow()
-        app.novelPreferences.update(NovelReaderPreferences(fontSize = 23f)).getOrThrow()
+    @Test fun deniedCollectionCreationCanRetryWithAnExistingEmptyFolder() = exercise {
+        val app = open("retry")
+        app.localReading.toggleBookmark(sample).getOrThrow()
         connect(app)
+        dav.createError = 403
+        val error = app.webDav.sync().exceptionOrNull()
+        assertContains(assertNotNull(error?.message), "403")
+        assertEquals(0, dav.puts.get())
+        assertNull(dav.content)
+        assertEquals(sample, app.localReading.snapshot.value.bookmarks.single())
+
+        dav.createError = null
+        dav.collectionExists = true
         app.webDav.sync().getOrThrow()
-        assertTrue(app.annotations.annotations.first().isEmpty())
-        assertEquals(23f, app.novelPreferences.settings.first().fontSize)
-        assertEquals(legacy, dav.body(legacyFile))
+        assertNotNull(dav.body(index))
+        assertNotNull(dav.body(baseFile))
+        assertEquals(2, dav.requests().count { it.first == "MKCOL" })
     }
 
     @Test fun lostPutAcknowledgementDistinguishesUnsentEditsFromSubsequentRemoteDeletion() = exercise {
