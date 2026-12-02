@@ -28,29 +28,33 @@ macOS、Linux 和 Web 版极少/未经实机测试，安装包和构建方式见
 
 ## 界面截图
 
+以下 10 张实拍图来自运行 1.1.3 的 Android 平板，分辨率为 3048 × 2032。
+
 <table>
-<tr><th>首页 · 标签黑名单</th><th>漫画双页阅读</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-home.png"><img src="screenshots/cmp/android-tablet-home.png" width="450" alt="首页中命中黑名单的漫画封面显示模糊和隐藏图标，作品标题仍可见"></a></td><td><a href="screenshots/cmp/android-tablet-comic-reader.png"><img src="screenshots/cmp/android-tablet-comic-reader.png" width="450" alt="漫画双页阅读"></a></td></tr>
-<tr><th>轻小说双栏阅读</th><th>离线下载 · 选择章节</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-novel-reader.png"><img src="screenshots/cmp/android-tablet-novel-reader.png" width="450" alt="轻小说双栏阅读"></a></td><td><a href="screenshots/cmp/android-tablet-download-selection.png"><img src="screenshots/cmp/android-tablet-download-selection.png" width="450" alt="离线下载 · 选择章节"></a></td></tr>
+<tr><th>首页 · 标签黑名单与排行</th><th>漫画双页阅读</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-home.png"><img src="screenshots/cmp/android-tablet-home.png" width="450" alt="首页模糊命中黑名单的作品封面，排行榜在封面右上角显示名次"></a></td><td><a href="screenshots/cmp/android-tablet-comic-reader.png"><img src="screenshots/cmp/android-tablet-comic-reader.png" width="450" alt="横屏并排显示漫画第 4–5 页，底部为阅读进度与工具栏"></a></td></tr>
+<tr><th>轻小说双栏阅读</th><th>离线下载 · 批量选章</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-novel-reader.png"><img src="screenshots/cmp/android-tablet-novel-reader.png" width="450" alt="轻小说正文分为左右两栏，阅读工具栏显示卷名与进度"></a></td><td><a href="screenshots/cmp/android-tablet-download-selection.png"><img src="screenshots/cmp/android-tablet-download-selection.png" width="450" alt="下载管理已选中两章，展开的菜单可选择两端之间的章节"></a></td></tr>
 </table>
 
 <details>
 <summary>浏览与书架</summary>
 
 <table>
-<tr><th>搜索与筛选</th><th>书架</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-search.png"><img src="screenshots/cmp/android-tablet-search.png" width="450" alt="搜索与筛选"></a></td><td><a href="screenshots/cmp/android-tablet-bookshelf.png"><img src="screenshots/cmp/android-tablet-bookshelf.png" width="450" alt="书架"></a></td></tr>
+<tr><th>搜索与筛选</th><th>书架 · 排序</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-search.png"><img src="screenshots/cmp/android-tablet-search.png" width="450" alt="搜索页按冒险题材筛选漫画，以双列展示结果"></a></td><td><a href="screenshots/cmp/android-tablet-bookshelf.png"><img src="screenshots/cmp/android-tablet-bookshelf.png" width="450" alt="漫画书架展开排序菜单，当前按阅读时间降序排列"></a></td></tr>
 <tr><th>作品详情</th><th>专题</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-detail.png"><img src="screenshots/cmp/android-tablet-detail.png" width="450" alt="作品详情"></a></td><td><a href="screenshots/cmp/android-tablet-topics.png"><img src="screenshots/cmp/android-tablet-topics.png" width="450" alt="专题"></a></td></tr>
-<tr><th>探索</th><th>我的</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-explore.png"><img src="screenshots/cmp/android-tablet-explore.png" width="450" alt="探索"></a></td><td><a href="screenshots/cmp/android-tablet-profile.png"><img src="screenshots/cmp/android-tablet-profile.png" width="450" alt="我的"></a></td></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-detail.png"><img src="screenshots/cmp/android-tablet-detail.png" width="450" alt="漫画详情展示题材、继续阅读入口与章节列表"></a></td><td><a href="screenshots/cmp/android-tablet-topics.png"><img src="screenshots/cmp/android-tablet-topics.png" width="450" alt="漫画专题按双栏展示各期推荐"></a></td></tr>
+<tr><th>探索 · 漫画推荐</th><th>我的</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-explore.png"><img src="screenshots/cmp/android-tablet-explore.png" width="450" alt="漫画推荐以三栏展示作品封面、题材和简介"></a></td><td><a href="screenshots/cmp/android-tablet-profile.png"><img src="screenshots/cmp/android-tablet-profile.png" width="450" alt="已登录的个人页同时展示阅读记录、网络连接与应用设置"></a></td></tr>
 </table>
 
 </details>
 
 <details>
 <summary>阅读设置与画质增强</summary>
+
+以下三张使用同版本的 Compose 原生界面测试渲染。
 
 <table>
 <tr><th>阅读设置</th><th>显示设置</th></tr>
