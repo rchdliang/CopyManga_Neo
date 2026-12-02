@@ -387,8 +387,10 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                             // Deliberately dispose reading effects while retaining window, graph and saveables.
                         } else if (ready != null) appState.SaveableStateProvider("application") {
                             com.rchdliang.copymanga_neo.multiplatform.platform.DesktopUriHandlerProvider {
-                                CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
-                                    openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
+                                host.ProvideWindowClipboard {
+                                    CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
+                                        openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
+                                }
                             }
                         } else StartupSurface(error) { attempt++ }
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))

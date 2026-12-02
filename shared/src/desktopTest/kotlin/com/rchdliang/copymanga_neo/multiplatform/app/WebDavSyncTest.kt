@@ -1,7 +1,12 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
@@ -12,6 +17,7 @@ import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStora
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.multiplatform.platform.createDesktopHttpClient
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsTextPaste
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.DataSettingsPage
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.WebDavSettingsSection
 import com.sun.net.httpserver.HttpExchange
@@ -561,12 +567,49 @@ class WebDavSyncTest {
     @Test fun connectionCanBeConfiguredAndSyncedFromDataSettings() = exercise {
         val repository = open("ui").webDav
         runSkikoComposeUiTest(size = Size(460f, 840f)) {
-            setContent { MaterialTheme { DataSettingsPage(webDavSection = { WebDavSettingsSection(repository) }) } }
+            var nativeText = ""
+            val nativeReads = AtomicInteger()
+            val emptyClipboard = object : Clipboard {
+                override suspend fun getClipEntry(): ClipEntry? = null
+                override suspend fun setClipEntry(clipEntry: ClipEntry?) = Unit
+            }
+            setContent {
+                CompositionLocalProvider(LocalClipboard provides emptyClipboard) {
+                    ProvideWindowsTextPaste({ nativeReads.incrementAndGet(); Result.success(nativeText) }) {
+                        MaterialTheme { DataSettingsPage(webDavSection = { WebDavSettingsSection(repository) }) }
+                    }
+                }
+            }
+            val shortcut = if (System.getProperty("os.name").startsWith("Mac", true)) Key.MetaLeft else Key.CtrlLeft
+            fun SemanticsNodeInteraction.shortcut(key: Key) = performKeyInput {
+                keyDown(shortcut)
+                pressKey(key)
+                keyUp(shortcut)
+            }
+            fun SemanticsNodeInteraction.paste(text: String, expectedLength: Int = text.length) {
+                runOnIdle { nativeText = text }
+                val previousReads = nativeReads.get()
+                shortcut(Key.V)
+                waitUntil("The focused editor reads the Windows clipboard", timeoutMillis = 5_000) {
+                    nativeReads.get() > previousReads
+                }
+                waitUntil("Pasted text is present in the editor", timeoutMillis = 5_000) {
+                    fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].length == expectedLength
+                }
+            }
             onNodeWithText("连接设置").performScrollTo().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("WebDAV 连接").fetchSemanticsNodes().isNotEmpty() }
-            onNode(hasSetTextAction() and hasText("WebDAV 目录地址")).performTextInput(dav.directory)
-            onNode(hasSetTextAction() and hasText("用户名")).performTextInput("sync")
-            onNode(hasSetTextAction() and hasText("密码或应用密码")).performTextInput(password)
+            val directory = onNode(hasSetTextAction() and hasText("WebDAV 目录地址")).performClick()
+            directory.performTextInput("旧地址")
+            directory.shortcut(Key.A)
+            directory.paste(dav.directory)
+            directory.assertTextContains(dav.directory)
+            val user = onNode(hasSetTextAction() and hasText("用户名")).performClick()
+            user.performTextInput("sc")
+            user.performKeyInput { pressKey(Key.DirectionLeft) }
+            user.paste("yn", expectedLength = 4)
+            user.assertTextContains("sync")
+            onNode(hasSetTextAction() and hasText("密码或应用密码")).performClick().paste(password)
             onNodeWithText("保存并开启同步").performClick()
             waitUntil(timeoutMillis = 5_000) { repository.state.value.settings.automatic }
             onNodeWithText("立即同步").performScrollTo().performClick()

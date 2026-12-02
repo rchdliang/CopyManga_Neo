@@ -9,6 +9,7 @@ import com.rchdliang.copymanga_neo.domain.model.ReaderExportImage
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackDispatcher
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsTextPaste
 import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadNotificationPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
@@ -179,6 +180,11 @@ class DesktopPlatformHost(
             }
         }
         pendingToasts.trySend("链接已复制到剪贴板")
+    }
+
+    @Composable
+    fun ProvideWindowClipboard(content: @Composable () -> Unit) {
+        if (windowsClipboardOwner != null) ProvideWindowsTextPaste(::readClipboardText, content) else content()
     }
 
     override suspend fun readClipboardText(): Result<String?> = result {
