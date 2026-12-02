@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,10 +16,14 @@ class DesktopNotificationSettingsTest {
         override fun uninitializeCom() { calls += "cleanup" }
     }
 
-    @Test fun windowsUsesFixedSettingsProtocolWithoutBrowserCapability() {
+    @Test fun windowsUsesFixedSettingsProtocolWithoutBrowserCapability() = runBlocking {
         assertNull(desktopNotificationSettingsUnavailableReason("Windows 11", false))
+        val caller = Thread.currentThread()
         val api = FakeApi()
-        openDesktopNotificationSettings("Windows 11", false) { api }
+        openDesktopNotificationSettings("Windows 11", false) {
+            assertTrue(Thread.currentThread() !== caller)
+            api
+        }
         assertEquals(listOf("init", "ms-settings:notifications", "cleanup"), api.calls)
     }
 
@@ -31,7 +36,7 @@ class DesktopNotificationSettingsTest {
         assertNull(host.notificationSettingsUnavailableReason)
     }
 
-    @Test fun unsupportedDesktopAndHeadlessNeverLoadNativeLibraries() {
+    @Test fun unsupportedDesktopAndHeadlessNeverLoadNativeLibraries() = runBlocking {
         for ((os, headless) in listOf("Linux" to false, "Mac OS X" to false, "Windows 11" to true)) {
             assertNotNull(desktopNotificationSettingsUnavailableReason(os, headless))
             assertFailsWith<IllegalStateException> {
@@ -40,7 +45,7 @@ class DesktopNotificationSettingsTest {
         }
     }
 
-    @Test fun shellFailureCodesAreNotReportedAsSuccessAndAlwaysCleanup() {
+    @Test fun shellFailureCodesAreNotReportedAsSuccessAndAlwaysCleanup() = runBlocking {
         for (code in listOf(0L, 2L, 5L, 31L, 32L)) {
             val api = FakeApi(code = code)
             val error = assertFailsWith<IllegalStateException> {
@@ -51,26 +56,26 @@ class DesktopNotificationSettingsTest {
         }
     }
 
-    @Test fun alreadyInitializedComStillBalancesCleanup() {
+    @Test fun alreadyInitializedComStillBalancesCleanup() = runBlocking {
         val api = FakeApi(init = 1)
         openDesktopNotificationSettings("Windows 11", false) { api }
         assertEquals("cleanup", api.calls.last())
     }
 
-    @Test fun failedComInitializationDoesNotDispatchOrUninitialize() {
+    @Test fun failedComInitializationDoesNotDispatchOrUninitialize() = runBlocking {
         val api = FakeApi(init = -2147417850) // RPC_E_CHANGED_MODE
         assertFailsWith<IllegalStateException> { openDesktopNotificationSettings("Windows 11", false) { api } }
         assertEquals(listOf("init"), api.calls)
     }
 
-    @Test fun unavailableNativeLibraryHasManualSettingsGuidance() {
+    @Test fun unavailableNativeLibraryHasManualSettingsGuidance() = runBlocking {
         val error = assertFailsWith<IllegalStateException> {
             openDesktopNotificationSettings("Windows 11", false) { throw UnsatisfiedLinkError("synthetic") }
         }
         assertTrue(error.message!!.contains("手动"))
     }
 
-    @Test fun nativeDispatchErrorCleansUpWithoutBrowserFallback() {
+    @Test fun nativeDispatchErrorCleansUpWithoutBrowserFallback() = runBlocking {
         val api = FakeApi(dispatchError = UnsatisfiedLinkError("synthetic"))
         assertFailsWith<IllegalStateException> { openDesktopNotificationSettings("Windows 11", false) { api } }
         assertEquals(listOf("init", "ms-settings:notifications", "cleanup"), api.calls)

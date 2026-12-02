@@ -331,9 +331,7 @@ class DesktopPlatformHost(
         // AWT desktop notifications have no runtime permission prompt. This does not claim a notification was sent.
     }
     override suspend fun openNotificationSettings(): Result<Unit> = result {
-        withContext(Dispatchers.IO) {
-            openDesktopNotificationSettings(System.getProperty("os.name"), headlessDesktop)
-        }
+        openDesktopNotificationSettings(System.getProperty("os.name"), headlessDesktop)
     }
 
     private fun requireGui() { check(!GraphicsEnvironment.isHeadless()) { "当前环境没有可用的图形桌面" } }

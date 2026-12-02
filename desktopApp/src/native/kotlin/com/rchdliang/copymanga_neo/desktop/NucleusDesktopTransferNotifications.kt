@@ -11,7 +11,6 @@ import dev.nucleusframework.composenativetray.utils.TrayClickTracker
 import dev.nucleusframework.notification.common.NotificationManager
 import dev.nucleusframework.notification.common.NotificationResult
 import dev.nucleusframework.notification.common.notification
-import dev.nucleusframework.notification.windows.WindowsNotificationCenter
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.nio.file.Files
@@ -35,6 +34,11 @@ internal class NucleusDesktopTransferNotifications(
     private val id = "copymanga-" + UUID.randomUUID()
     private val tracker = DesktopTransferNotificationTracker()
     private val macOS = System.getProperty("os.name").startsWith("Mac", true)
+
+    private val windowsToasts = if (macOS) null else WindowsTransferToasts(
+        openDownloads = { action { onOpenDownloads() } },
+        warn = { warning -> action { onWarning(warning) } },
+    )
 
     init {
         scope.launch {
@@ -103,15 +107,20 @@ internal class NucleusDesktopTransferNotifications(
                         }
                         tracker.events(progress, export).forEach { notice ->
                             try {
-                                val result = withContext(Dispatchers.IO) {
-                                    NotificationManager.initialize()
-                                    notification(title = notice.title, message = notice.message,
-                                        onActivated = { action { onOpenDownloads() } }).send()
+                                withContext(Dispatchers.IO) {
+                                    if (windowsToasts != null) windowsToasts.send(notice)
+                                    else {
+                                        NotificationManager.initialize()
+                                        val result = notification(title = notice.title, message = notice.message,
+                                            onActivated = { action { onOpenDownloads() } }).send()
+                                        if (result is NotificationResult.Failure) error(result.reason)
+                                    }
                                 }
-                                if (result is NotificationResult.Failure) onWarning("系统通知不可用：${result.reason}")
                             } catch (cancelled: CancellationException) { throw cancelled }
                             catch (failure: Exception) {
                                 onWarning("系统通知不可用：${failure.message.orEmpty()}")
+                            } catch (failure: LinkageError) {
+                                onWarning("系统通知组件不可用：${failure.message.orEmpty()}")
                             }
                         }
                     }
@@ -123,8 +132,7 @@ internal class NucleusDesktopTransferNotifications(
                 withContext(NonCancellable + Dispatchers.IO) {
                     try { if (macOS) MacTrayInitializer.dispose(id) else WindowsTrayInitializer.dispose(id) }
                     finally {
-                        if (!macOS) WindowsNotificationCenter.uninitialize()
-                        icon?.let { Files.deleteIfExists(it) }
+                        try { windowsToasts?.close() } finally { icon?.let { Files.deleteIfExists(it) } }
                     }
                 }
                 mutableStatus.value = DesktopNotificationStatus.Closed

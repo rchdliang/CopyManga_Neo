@@ -18,6 +18,7 @@ kotlin {
     }
 }
 dependencies {
+    testImplementation(kotlin("test"))
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(libs.compose.multiplatform.material3)

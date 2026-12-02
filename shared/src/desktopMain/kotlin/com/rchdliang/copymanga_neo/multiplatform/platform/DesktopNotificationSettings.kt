@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.WString
@@ -12,13 +15,22 @@ internal fun desktopNotificationSettingsUnavailableReason(osName: String, headle
     else -> null
 }
 
+// A pooled I/O thread may already be initialized as MTA. ShellExecute requires a compatible STA.
+private val settingsDispatcher = Executors.newSingleThreadExecutor { task ->
+    Thread(task, "copymanga-notification-settings").apply { isDaemon = true }
+}.asCoroutineDispatcher()
+
 /** Only dispatches the fixed Settings URI. Does not change permissions or use a browser fallback. */
-internal fun openDesktopNotificationSettings(
+internal suspend fun openDesktopNotificationSettings(
     osName: String,
     headless: Boolean,
     createApi: () -> WindowsSettingsApi = { JnaWindowsSettingsApi() },
 ) {
     desktopNotificationSettingsUnavailableReason(osName, headless)?.let { error(it) }
+    withContext(settingsDispatcher) { dispatchNotificationSettings(createApi) }
+}
+
+private fun dispatchNotificationSettings(createApi: () -> WindowsSettingsApi) {
     try {
         val api = createApi()
         // No suspension between initialization, dispatch and cleanup: COM belongs to this thread.
