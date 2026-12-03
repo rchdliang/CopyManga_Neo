@@ -269,8 +269,9 @@ internal fun NovelReaderDirectory(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "目录",
+                LabelWithPill(
+                    label = "目录",
+                    badge = if (state.volumes.isNotEmpty()) "${volumes.size} 卷" else null,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -281,7 +282,6 @@ internal fun NovelReaderDirectory(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (state.volumes.isNotEmpty()) MetadataPill("${volumes.size} 卷")
             IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭目录") }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
