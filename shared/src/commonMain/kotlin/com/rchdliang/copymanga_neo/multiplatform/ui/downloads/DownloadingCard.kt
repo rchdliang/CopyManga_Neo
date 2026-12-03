@@ -129,7 +129,7 @@ fun DownloadingCard(
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(8.dp))
-                        DownloadStatusChip(text = stateText, color = statusColor)
+                        DownloadStatusChip(text = stateText, status = progressInfo.status)
                     }
 
                     if (currentUnit != null) {
@@ -262,18 +262,28 @@ fun DownloadingCard(
 @Composable
 private fun DownloadStatusChip(
     text: String,
-    color: androidx.compose.ui.graphics.Color,
+    status: DownloadTaskStatus,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val (containerColor, contentColor) = when (status) {
+        DownloadTaskStatus.REQUESTING_PAGE, DownloadTaskStatus.DOWNLOADING ->
+            colors.primaryContainer to colors.onPrimaryContainer
+        DownloadTaskStatus.IDLE, DownloadTaskStatus.WAITING, DownloadTaskStatus.WAITING_FOR_WIFI, DownloadTaskStatus.PAUSED ->
+            colors.surfaceContainerHighest to colors.onSurfaceVariant
+        DownloadTaskStatus.ERROR, DownloadTaskStatus.PAUSED_BY_RISK ->
+            colors.errorContainer to colors.onErrorContainer
+        DownloadTaskStatus.COMPLETED -> colors.primary.copy(alpha = 0.12f) to colors.primary
+    }
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.extraSmall)
-            .background(color.copy(alpha = 0.12f))
+            .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
-            color = color,
+            color = contentColor,
             style = MaterialTheme.typography.labelSmall
         )
     }

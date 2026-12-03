@@ -500,7 +500,11 @@ private fun AccountCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    MetadataPill(uiState.requestMode.profileLabel, shape = MaterialTheme.shapes.extraSmall)
+                    MetadataPill(
+                        uiState.requestMode.profileLabel, shape = MaterialTheme.shapes.extraSmall,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 }
                 Box {
                     IconButton(onClick = { menu = true }, enabled = enabled) {

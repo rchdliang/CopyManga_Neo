@@ -18,7 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** 下载区标题、书目计数和请求模式共用的非交互标签。 */
+/** 非交互信息标签。普通数量使用中性色，已选容器内的数量使用独立的表面色。 */
 @Composable
 internal fun MetadataPill(
     text: String,
@@ -26,8 +26,9 @@ internal fun MetadataPill(
     compact: Boolean = false,
     enabled: Boolean = true,
     shape: Shape = CircleShape,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer
+    onSelectedContainer: Boolean = false,
+    containerColor: Color = if (onSelectedContainer) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHighest,
+    contentColor: Color = if (onSelectedContainer) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -48,7 +49,7 @@ internal fun LabelWithPill(
     label: String, badge: String?, modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyMedium, color: Color = LocalContentColor.current,
     compact: Boolean = false, enabled: Boolean = true, trailing: Boolean = false,
-    badgeContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer
+    onSelectedContainer: Boolean = false
 ) {
     FlowRow(
         modifier,
@@ -60,7 +61,7 @@ internal fun LabelWithPill(
         Text(label, Modifier.align(Alignment.CenterVertically), style = style, color = color)
         if (trailing) Spacer(Modifier.weight(1f))
         badge?.let {
-            MetadataPill(it, Modifier.align(Alignment.CenterVertically), compact, enabled, containerColor = badgeContainerColor)
+            MetadataPill(it, Modifier.align(Alignment.CenterVertically), compact, enabled, onSelectedContainer = onSelectedContainer)
         }
     }
 }

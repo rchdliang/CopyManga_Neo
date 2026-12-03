@@ -199,7 +199,7 @@ private fun TagChoice(
                 metadataText(tag.name), tag.count?.let { "$it 部" },
                 Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.titleSmall,
                 color = color, compact = true, enabled = tag.enabled, trailing = true,
-                badgeContainerColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer
+                onSelectedContainer = selected
             )
         }
     )

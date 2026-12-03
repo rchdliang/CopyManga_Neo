@@ -294,9 +294,12 @@ internal fun SearchOptionRow(
                         enabled = option.enabled,
                         onClick = { onSelected(option) },
                         label = {
-                            LabelWithPill(metadataText(option.name), option.count?.toString(),
+                            LabelWithPill(
+                                metadataText(option.name), option.count?.toString(),
                                 style = MaterialTheme.typography.labelLarge, compact = true, enabled = option.enabled,
-                                color = if (option.enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+                                color = if (option.enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f),
+                                onSelectedContainer = checked
+                            )
                         })
                 }
             }

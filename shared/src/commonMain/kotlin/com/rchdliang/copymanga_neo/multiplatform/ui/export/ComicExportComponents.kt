@@ -83,9 +83,7 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                                     ComicExportFormat.CHAPTER_ZIP -> "${plan.chapterCount} 章"
                                     else -> null
                                 }
-                                if (count != null) MetadataPill(count, compact = true,
-                                    containerColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer)
+                                if (count != null) MetadataPill(count, compact = true, onSelectedContainer = selected)
                             }
                         }
                     }

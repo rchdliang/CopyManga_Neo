@@ -479,7 +479,10 @@ private fun NovelDirectoryVolume(
                     style = MaterialTheme.typography.titleSmall,
                     color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
-                if (chapterCount != null) MetadataPill("$chapterCount 章", Modifier.padding(start = 8.dp), compact = true)
+                if (chapterCount != null) MetadataPill(
+                    "$chapterCount 章", Modifier.padding(start = 8.dp), compact = true,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             }
             if (bookmarked) Icon(
                 Icons.Filled.Bookmark,

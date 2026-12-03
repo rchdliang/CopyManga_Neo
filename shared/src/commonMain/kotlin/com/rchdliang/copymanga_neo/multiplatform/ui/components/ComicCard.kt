@@ -226,8 +226,12 @@ fun ComicCard(
         }
 
         if (coverLabel != null && rank == null) {
-            MetadataPill(coverLabel, Modifier.align(Alignment.TopEnd).padding(6.dp),
-                compact = true, shape = MaterialTheme.shapes.extraSmall)
+            MetadataPill(
+                coverLabel, Modifier.align(Alignment.TopEnd).padding(6.dp),
+                compact = true, shape = MaterialTheme.shapes.extraSmall,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
         }
 
         if (isSelected) {
