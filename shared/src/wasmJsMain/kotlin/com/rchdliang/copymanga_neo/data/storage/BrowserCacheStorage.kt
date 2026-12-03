@@ -74,9 +74,15 @@ private external fun browserCacheOperation(name: String, action: String, path: S
   if (!globalThis.navigator?.storage?.estimate) throw new Error('Browser storage quota information is unavailable');
   const value = await navigator.storage.estimate();
   if (!Number.isFinite(value.quota) || !Number.isFinite(value.usage)) throw new Error('Browser storage quota is unknown');
-  return String(Math.max(0, value.quota - value.usage));
+  return { available: Math.max(0, value.quota - value.usage), capacity: value.quota, usage: value.usage };
 }""")
-private external fun browserAvailableStorage(): Promise<JsString>
+private external fun browserStorageSpace(): Promise<BrowserStorageSpace>
+
+private external interface BrowserStorageSpace : JsAny {
+    val available: Double
+    val capacity: Double
+    val usage: Double
+}
 
 /** IndexedDB transactions acknowledge writes only after commit. Quota failures propagate. */
 class BrowserCacheStorage(namespace: String) : CacheStorage {
@@ -101,8 +107,12 @@ class BrowserCacheStorage(namespace: String) : CacheStorage {
         .jsonArray.map { it.jsonPrimitive.content }
     override suspend fun remove(path: String) { operation("remove", path) }
     override suspend fun size(path: String): Long = operation("size", path)?.toLong() ?: error("Cache file is missing")
-    override suspend fun availableBytes(): Long = browserAvailableStorage().await().toString().toDouble().toLong()
+    override suspend fun availableBytes(): Long = space().availableBytes
+    override suspend fun space(): StorageSpace {
+        val estimate = browserStorageSpace().await()
+        return StorageSpace(estimate.available.toLong(), estimate.capacity.toLong(), estimate.usage.toLong())
+    }
     override suspend fun imageLocation(path: String): String = operation("url", path) ?: error("Cache image is missing")
 }
 
-actual fun platformCacheStorage(directory: String): CacheStorage = BrowserCacheStorage(directory)
+actual fun platformCacheStorage(directory: String, appDataDirectory: String): CacheStorage = BrowserCacheStorage(directory)

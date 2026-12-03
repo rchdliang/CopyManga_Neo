@@ -4,11 +4,14 @@ package com.rchdliang.copymanga_neo.data.storage
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import platform.posix.memcpy
 
 /** Foundation atomic replacement in the app sandbox; no image bytes leave the device. */
-class FileCacheStorage(directory: String) : CacheStorage {
+class FileCacheStorage(directory: String, appDataDirectory: String = directory) : CacheStorage {
     private val files = NSFileManager.defaultManager
+    private val appDataRoot = NSString.create(string = appDataDirectory).stringByResolvingSymlinksInPath.trimEnd('/')
     private val root = NSString.create(string = directory).stringByResolvingSymlinksInPath.trimEnd('/')
     init { require(root.isNotEmpty()) { "Cache must use a dedicated app directory" } }
     private fun path(relative: String, allowEmpty: Boolean = false): String {
@@ -61,12 +64,30 @@ class FileCacheStorage(directory: String) : CacheStorage {
     }
     override suspend fun size(path: String): Long =
         (attributes(path(path))[NSFileSize] as? NSNumber)?.longLongValue ?: error("Invalid cache file size")
-    override suspend fun availableBytes(): Long {
+    override suspend fun availableBytes(): Long = volumeSpace().availableBytes
+
+    private fun volumeSpace(): StorageSpace {
         check(files.createDirectoryAtPath(root, true, null, null)) { "Cannot create cache directory" }
-        return (files.attributesOfFileSystemForPath(root, null)?.get(NSFileSystemFreeSize) as? NSNumber)?.longLongValue
+        val volume = files.attributesOfFileSystemForPath(root, null) ?: error("Cannot inspect device storage")
+        val available = (volume[NSFileSystemFreeSize] as? NSNumber)?.longLongValue
             ?: error("Available device storage is unknown")
+        return StorageSpace(available, (volume[NSFileSystemSize] as? NSNumber)?.longLongValue)
+    }
+    override suspend fun space(): StorageSpace = withContext(Dispatchers.Default) {
+        val volume = volumeSpace()
+        val entries = files.enumeratorAtPath(appDataRoot) ?: return@withContext volume
+        var bytes = 0L
+        while (true) {
+            val entry = entries.nextObject() as? String ?: break
+            val attributes = files.attributesOfItemAtPath("$appDataRoot/$entry", null) ?: return@withContext volume
+            when (attributes[NSFileType]) {
+                NSFileTypeSymbolicLink -> entries.skipDescendants()
+                NSFileTypeRegular -> bytes += (attributes[NSFileSize] as? NSNumber)?.longLongValue ?: return@withContext volume
+            }
+        }
+        volume.copy(appUsedBytes = bytes)
     }
     override suspend fun imageLocation(path: String): String = requireNotNull(NSURL.fileURLWithPath(path(path)).absoluteString)
 }
 
-actual fun platformCacheStorage(directory: String): CacheStorage = FileCacheStorage(directory)
+actual fun platformCacheStorage(directory: String, appDataDirectory: String): CacheStorage = FileCacheStorage(directory, appDataDirectory)

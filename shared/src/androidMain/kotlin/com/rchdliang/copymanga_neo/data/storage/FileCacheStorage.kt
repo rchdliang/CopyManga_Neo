@@ -18,8 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Atomic, bounded cache storage for app-private local files. */
-class FileCacheStorage(directory: String) : CacheStorage {
+class FileCacheStorage(directory: String, appDataDirectory: String = directory) : CacheStorage {
     private val root = File(directory).canonicalFile
+    private val appDataRoot = File(appDataDirectory).canonicalFile
     init { require(root.parentFile != null) { "Cache must use a dedicated app directory" } }
     private fun file(path: String, allowEmpty: Boolean = false): File {
         validateCachePath(path, allowEmpty)
@@ -99,10 +100,13 @@ class FileCacheStorage(directory: String) : CacheStorage {
         if (!target.isFile) throw IOException("Cache file is missing: $path")
         target.length()
     }
-    override suspend fun availableBytes(): Long = withContext(Dispatchers.IO) {
-        generateSequence(root) { it.parentFile }.first { it.exists() }.usableSpace
+    private fun volume() = generateSequence(root) { it.parentFile }.first { it.exists() }
+    override suspend fun availableBytes(): Long = withContext(Dispatchers.IO) { volume().usableSpace }
+    override suspend fun space(): StorageSpace = withContext(Dispatchers.IO) {
+        val volume = volume()
+        StorageSpace(volume.usableSpace, volume.totalSpace.takeIf { it > 0 }, appDataRoot.appDataBytes())
     }
     override suspend fun imageLocation(path: String): String = file(path).toURI().toString()
 }
 
-actual fun platformCacheStorage(directory: String): CacheStorage = FileCacheStorage(directory)
+actual fun platformCacheStorage(directory: String, appDataDirectory: String): CacheStorage = FileCacheStorage(directory, appDataDirectory)

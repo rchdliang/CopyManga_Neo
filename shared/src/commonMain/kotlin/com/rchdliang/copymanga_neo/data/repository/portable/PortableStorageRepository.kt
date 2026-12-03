@@ -13,12 +13,15 @@ class PortableStorageRepository(
 ) : StorageRepository {
     override suspend fun getUsage(): Result<StorageUsage> = attempt {
         val usage = novels.usage()
+        val space = storage.space()
         StorageUsage(
             imageCacheBytes = storage.list("images").sumOf { storage.size(it) },
             downloadBytes = storage.list("downloads").sumOf { storage.size(it) },
-            availableBytes = storage.availableBytes(),
+            availableBytes = space.availableBytes,
             novelCacheBytes = usage.bytes,
-            novelCachedVolumes = usage.volumes
+            novelCachedVolumes = usage.volumes,
+            capacityBytes = space.capacityBytes,
+            appUsedBytes = space.appUsedBytes
         )
     }
     override suspend fun clearImageCache(): Result<Unit> = attempt { storage.remove("images") }

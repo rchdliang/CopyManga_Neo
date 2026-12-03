@@ -32,7 +32,7 @@ class DesktopGraph private constructor(
                 .maxSizeBytes(256L * 1024 * 1024).build()
             val services = PortableAppServices(
                 documents = platformDocumentStorage(directory.resolve("settings").toString()),
-                cache = platformCacheStorage(cacheDirectory.toString()),
+                cache = platformCacheStorage(cacheDirectory.toString(), directory.toString()),
                 secureCredentials = if (secure.persistent) secure else MemorySecureCredentialStorage(),
                 deviceName = System.getProperty("os.name"), deviceModel = "Desktop-${System.getProperty("os.arch")}",
                 createHttpClient = { settings, timeout -> createDesktopHttpClient(settings, timeout) },

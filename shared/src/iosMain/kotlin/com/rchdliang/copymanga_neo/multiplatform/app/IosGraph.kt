@@ -32,7 +32,7 @@ class IosGraph private constructor(val core: PortableAppGraph, val host: IosPlat
             val cacheDirectory = "$root/cache"
             val disk = DiskCache.Builder().directory("$cacheDirectory/images".toPath()).maxSizeBytes(256L * 1024 * 1024).build()
             val services = PortableAppServices(
-                documents = platformDocumentStorage("$root/settings"), cache = platformCacheStorage(cacheDirectory),
+                documents = platformDocumentStorage("$root/settings"), cache = platformCacheStorage(cacheDirectory, root),
                 secureCredentials = IosSecureCredentialStorage(), deviceName = UIDevice.currentDevice.systemName,
                 deviceModel = UIDevice.currentDevice.model, createHttpClient = ::createIosHttpClient, proxyPolicy = iosProxyPolicy,
                 downloadServices = { appScope, settings, client, probe, _ ->

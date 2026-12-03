@@ -138,30 +138,22 @@ internal fun DataSettingsPage(
         "数据管理", onNavigateBack, state.storageLoading,
         onRefresh = { if (!state.storageLoading && !state.clearingCache) onRefreshStorage() }
     ) {
+        StorageUsageCard(state.storageUsage, state.storageLoading)
         ProfileSectionTitle("缓存与下载")
         ProfileListItem(
             Icons.Outlined.DeleteSweep, "清理图片缓存",
-            if (state.clearingCache && !state.clearingNovelCache) "正在清理" else "$cache · 保留下载内容",
+            if (state.clearingCache && !state.clearingNovelCache) "正在清理" else cache,
             index = 0, count = 2,
             enabled = !state.clearingCache && !state.storageLoading && state.storageUsage != null,
             onClick = { confirmation = DataSettingsAction.CLEAR_CACHE })
         ProfileListItem(
             Icons.Outlined.DeleteSweep, "清理小说缓存",
-            if (state.clearingNovelCache) "正在清理" else "$novelCache · ${state.storageUsage?.novelCachedVolumes ?: 0} 卷正文及插图",
+            if (state.clearingNovelCache) "正在清理" else novelCache,
             index = 1, count = 2,
+            badge = state.storageUsage?.let { "${it.novelCachedVolumes} 卷" },
             enabled = !state.clearingCache && !state.storageLoading && state.storageUsage != null,
             onClick = { confirmation = DataSettingsAction.CLEAR_NOVEL_CACHE }
         )
-        state.storageUsage?.let { usage ->
-            Text(
-                "已下载漫画 ${
-                    formatStorageBytes(usage.downloadBytes)
-                } · 可用空间 ${formatStorageBytes(usage.availableBytes)}",
-                Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
         state.storageError?.let {
             Text(
                 it,
@@ -171,12 +163,12 @@ internal fun DataSettingsPage(
         }
         webDavSection()
         ProfileSectionTitle("用户数据备份")
-        Text(
-            "个人数据备份：标注、历史、书签、进度、偏好与屏蔽标签，不含登录凭据、下载文件和网络配置。",
-            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium
-        )
+//        Text(
+//            "个人数据备份：标注、历史、书签、进度、偏好与屏蔽标签，不含登录凭据、下载文件和网络配置。",
+//            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+//            color = MaterialTheme.colorScheme.onSurfaceVariant,
+//            style = MaterialTheme.typography.bodyMedium
+//        )
         ProfileListItem(Icons.Outlined.FileUpload, "导出用户数据", "保存游客及各账号的个人数据",
             index = 0, count = 2, enabled = enabled, onClick = onExportUserData)
         ProfileListItem(Icons.Outlined.FileDownload, "恢复用户数据", "校验后暂存，重启时覆盖恢复",
@@ -189,15 +181,15 @@ internal fun DataSettingsPage(
             }
         }
         ProfileSectionTitle("设置备份")
-        Text(
-            "备份软件偏好、漫画/小说本地历史和书签。保留游客及各账号记录；不含登录凭据、下载文件和小说缓存。",
-            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium
-        )
+//        Text(
+//            "备份软件偏好、漫画/小说本地历史和书签。保留游客及各账号记录；不含登录凭据、下载文件和小说缓存。",
+//            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+//            color = MaterialTheme.colorScheme.onSurfaceVariant,
+//            style = MaterialTheme.typography.bodyMedium
+//        )
         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         ProfileListItem(
-            Icons.Outlined.FileUpload, "导出设置与阅读数据", "保存为备份文件",
+            Icons.Outlined.FileUpload, "导出设置与阅读数据", "不包括登录状态和下载的内容",
             index = 0, count = 2, enabled = enabled, onClick = onExport
         )
         ProfileListItem(

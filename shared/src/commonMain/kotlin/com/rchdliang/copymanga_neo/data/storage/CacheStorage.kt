@@ -24,6 +24,7 @@ interface CacheStorage {
     suspend fun remove(path: String)
     suspend fun size(path: String): Long
     suspend fun availableBytes(): Long
+    suspend fun space(): StorageSpace = StorageSpace(availableBytes())
     /** A URI/path readable by the platform's image loader. */
     suspend fun imageLocation(path: String): String
 }
@@ -35,4 +36,4 @@ internal fun validateCachePath(path: String, allowEmpty: Boolean = false) {
 }
 
 /** Creates the native file or transactional browser cache for this app-private namespace. */
-expect fun platformCacheStorage(directory: String): CacheStorage
+expect fun platformCacheStorage(directory: String, appDataDirectory: String = directory): CacheStorage

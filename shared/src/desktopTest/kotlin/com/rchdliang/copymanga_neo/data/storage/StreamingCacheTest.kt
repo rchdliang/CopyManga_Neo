@@ -10,6 +10,21 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class StreamingCacheTest {
+    @Test fun reportsTheFilesystemCapacityForTheCacheDirectory() = runTest {
+        val root = Files.createTempDirectory("copymanga-space-")
+        try {
+            Files.write(root.resolve("settings.json"), ByteArray(17))
+            val cache = FileCacheStorage(root.resolve("uncreated-cache").toString(), root.toString())
+            val space = cache.space()
+            assertEquals(17L, space.appUsedBytes)
+            cache.write("pages/page", ByteArray(23))
+            assertEquals(40L, cache.space().appUsedBytes)
+            val capacity = assertNotNull(space.capacityBytes)
+            assertEquals(root.toFile().totalSpace, capacity)
+            assertTrue(space.availableBytes in 0..capacity)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun parallelPagesCanCreateTheSameNewChapterDirectory() = runTest {
         val root = Files.createTempDirectory("copymanga-parallel-directory-")
         try {
