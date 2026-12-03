@@ -59,7 +59,7 @@ class NetworkScreenUiTest {
         val diagnostics = onNodeWithText("连接测试").getUnclippedBoundsInRoot()
         assertTrue(connection.bottom <= diagnostics.top, "手机的连接测试应排在连接方式下方")
         saveRender("network-phone-desktop")
-        onNodeWithText("网页模式").performClick()
+        onNodeWithText("Web 模式").performClick()
         onNodeWithText("手动").performClick()
         onNode(hasSetTextAction()).performScrollTo().performTextReplacement("127.0.0.1:7890")
         onNodeWithText("测试草稿").performScrollTo().performClick()

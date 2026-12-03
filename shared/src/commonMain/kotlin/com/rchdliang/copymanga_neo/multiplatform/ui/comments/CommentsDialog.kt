@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommand
@@ -496,17 +498,7 @@ internal fun CommentsContent(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.titleLarge
                             )
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Text(
-                                    state.feed.total.toString(),
-                                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
+                            MetadataPill(state.feed.total.toString())
                         }
                         Text(
                             if (state.feed.localOnly) "$title · 离线评论" else title,
@@ -558,15 +550,9 @@ internal fun CommentsContent(
                                                 enabled = !state.posting && !state.deleting
                                             )
                                             CommentDivider()
-                                            Text(
-                                                if (state.feed.totalExact) "共 ${state.feed.total} 条回复" else "已加载 ${state.feed.items.size} 条回复",
-                                                Modifier.padding(
-                                                    start = 68.dp,
-                                                    top = 16.dp,
-                                                    bottom = 8.dp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelLarge
+                                            MetadataPill(
+                                                if (state.feed.totalExact) "${state.feed.total} 条回复" else "已加载 ${state.feed.items.size} 条回复",
+                                                Modifier.padding(start = 68.dp, top = 16.dp, bottom = 8.dp)
                                             )
                                         }
                                     }

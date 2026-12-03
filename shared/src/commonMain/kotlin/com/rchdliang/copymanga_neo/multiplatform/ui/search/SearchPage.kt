@@ -1,11 +1,14 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.search
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -146,7 +149,6 @@ internal fun SearchCategorySelector(
 internal fun SearchResultsHeader(
     searchMode: Boolean,
     total: Int?,
-    bookLabel: String,
     compactLayout: Boolean,
     onLayoutToggle: () -> Unit,
     ordering: String? = null,
@@ -154,30 +156,22 @@ internal fun SearchResultsHeader(
     allowAscending: Boolean = true,
     title: String? = null
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                metadataText(title ?: if (searchMode) "搜索结果" else "发现"),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.headlineSmall
-            )
-            total?.let {
-                Text(
-                    "共 $it 部$bookLabel", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        if (!searchMode && ordering != null) DiscoveryOrdering(ordering, onOrdering, allowAscending)
-        SearchToolButton(
-            if (compactLayout) "切换为列表布局" else "切换为紧凑布局",
-            if (compactLayout) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-            onLayoutToggle
+        LabelWithPill(
+            metadataText(title ?: if (searchMode) "搜索结果" else "发现"), total?.let { "$it 部" },
+            modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+            style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface
         )
+        FlowRow(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.End) {
+            if (!searchMode && ordering != null) DiscoveryOrdering(ordering, onOrdering, allowAscending)
+            SearchToolButton(
+                if (compactLayout) "切换为列表布局" else "切换为紧凑布局",
+                if (compactLayout) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                onLayoutToggle
+            )
+        }
     }
 }

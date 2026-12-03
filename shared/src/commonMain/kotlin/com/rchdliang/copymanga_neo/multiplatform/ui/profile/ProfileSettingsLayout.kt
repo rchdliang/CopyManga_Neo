@@ -99,4 +99,4 @@ internal fun ProfileNavigationGroup(title: String, content: @Composable ColumnSc
 }
 
 internal val RequestMode.profileLabel: String
-    get() = if (this == RequestMode.WEB) "网页模式" else "App 模式"
+    get() = if (this == RequestMode.WEB) "Web 模式" else "App 模式"

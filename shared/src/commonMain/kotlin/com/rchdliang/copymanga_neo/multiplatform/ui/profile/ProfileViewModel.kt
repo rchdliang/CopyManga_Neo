@@ -608,7 +608,7 @@ class ProfileViewModel constructor(
                     }
                     val info = result.memberInfo
                     fun label(mode: com.rchdliang.copymanga_neo.domain.model.RequestMode) =
-                        if (mode == com.rchdliang.copymanga_neo.domain.model.RequestMode.WEB) "网页模式" else "App 模式"
+                        mode.profileLabel
 
                     val message = "${label(result.currentMode)}凭据导入成功" +
                             if (result.ignoredModes.isEmpty()) "" else "；旧包中的其他模式凭据未导入"

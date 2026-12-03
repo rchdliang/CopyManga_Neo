@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal data class ComicExpansion(
     val id: String, val path: String, val name: String, val cover: String?,
     val subtitle: String?, val status: String?, val bounds: Rect, val onClick: () -> Unit,
-    val novel: NovelBook? = null, val rank: Int? = null
+    val novel: NovelBook? = null, val rank: Int? = null, val coverLabel: String? = null
 )
 
 internal data class ComicPresentationContext(
@@ -182,6 +182,7 @@ internal fun BookPresentationHost(
                         subtitle = selected.subtitle,
                         statusText = selected.status,
                         rank = selected.rank,
+                        coverLabel = selected.coverLabel,
                         comicPathWord = selected.path,
                         modifier = Modifier.width(coverWidth),
                         floating = true

@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.search
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
@@ -17,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.SearchOff
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.ComicFilterDefaults
@@ -53,7 +56,6 @@ fun AllTagsScreen(
     selectedPath: String?,
     onSelect: (ComicFilterOption?) -> Unit,
     onBack: () -> Unit,
-    bookLabel: String = "漫画",
     isLoading: Boolean = false,
     error: String? = null,
     onRefresh: (() -> Unit)? = null
@@ -71,7 +73,13 @@ fun AllTagsScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("全部题材", color = MaterialTheme.colorScheme.onSurface) },
+                title = {
+                    val count = "${visible.size} 个"
+                    LabelWithPill(
+                        "全部题材", count.takeIf { tags.isNotEmpty() || (!isLoading && error == null) },
+                        Modifier.fillMaxWidth().padding(end = 8.dp), style = MaterialTheme.typography.titleLarge, trailing = true
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -138,35 +146,31 @@ fun AllTagsScreen(
                         }
                     }
                 )
-                Text(
-                    if (keyword.isEmpty()) "共 ${tags.size} 个题材" else "匹配 ${visible.size} 个题材",
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                MouseDragLazyVerticalGrid(
+                if (visible.isEmpty() && !isLoading && error == null) {
+                    EmptyContent(
+                        Icons.Outlined.SearchOff,
+                        if (keyword.isBlank()) "暂无题材" else "没有匹配的题材",
+                        modifier = Modifier.weight(1f),
+                        description = if (keyword.isBlank()) null else "试试其他关键词。"
+                    )
+                } else MouseDragLazyVerticalGrid(
                     columns = GridCells.Adaptive(152.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (keyword.isEmpty()) item(key = "all") {
-                        TagChoice(ComicFilterOption("全部", ""), selectedPath == null, bookLabel) {
+                    if (keyword.isEmpty() && tags.isNotEmpty()) item(key = "all") {
+                        TagChoice(ComicFilterOption("全部", ""), selectedPath == null) {
                             onSelect(
                                 null
                             )
                         }
                     }
                     items(visible, key = { it.pathWord }) { tag ->
-                        TagChoice(tag, tag.pathWord == selectedPath, bookLabel) { onSelect(tag) }
+                        TagChoice(tag, tag.pathWord == selectedPath) { onSelect(tag) }
                     }
-                    if (visible.isEmpty()) item {
-                        Text(
-                            "没有匹配的题材", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+
                 }
             }
         }
@@ -177,7 +181,6 @@ fun AllTagsScreen(
 private fun TagChoice(
     tag: ComicFilterOption,
     selected: Boolean,
-    bookLabel: String,
     onClick: () -> Unit
 ) {
     val color = when {
@@ -192,19 +195,12 @@ private fun TagChoice(
             if (selected) Icon(Icons.Default.Check, null, tint = color)
         },
         label = {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                Text(
-                    metadataText(tag.name), color = color, style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                tag.count?.let {
-                    Text(
-                        "$it 部$bookLabel",
-                        color = color,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
+            LabelWithPill(
+                metadataText(tag.name), tag.count?.let { "$it 部" },
+                Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.titleSmall,
+                color = color, compact = true, enabled = tag.enabled, trailing = true,
+                badgeContainerColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer
+            )
         }
     )
 }

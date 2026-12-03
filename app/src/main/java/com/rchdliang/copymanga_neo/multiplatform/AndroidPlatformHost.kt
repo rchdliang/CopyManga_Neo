@@ -15,7 +15,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
-import android.text.format.Formatter
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
@@ -342,7 +341,6 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override fun formatDate(epochMilliseconds: Long): String =
         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMilliseconds))
-    override fun formatFileSize(bytes: Long): String = Formatter.formatFileSize(app, bytes)
     override fun edgeToEdgeDialogProperties(dismissOnBackPress: Boolean, dismissOnClickOutside: Boolean) = DialogProperties(
         dismissOnBackPress = dismissOnBackPress, dismissOnClickOutside = dismissOnClickOutside,
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false

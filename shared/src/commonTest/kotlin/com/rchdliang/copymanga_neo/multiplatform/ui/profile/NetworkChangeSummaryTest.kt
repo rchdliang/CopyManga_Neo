@@ -22,7 +22,7 @@ class NetworkChangeSummaryTest {
         val saved = NetworkSettings()
         val draft = saved.copy(requestMode = RequestMode.WEB, proxyMode = ProxyMode.MANUAL,
             proxyAddress = "http://127.0.0.1:8080", themeFetchConcurrency = 4, themeFetchIntervalMillis = 750)
-        assertEquals(listOf("请求模式" to "网页模式", "代理" to "手动 · 127.0.0.1:8080",
+        assertEquals(listOf("请求模式" to "Web 模式", "代理" to "手动 · 127.0.0.1:8080",
             "漫画详情预加载" to "同时 4 部 · 间隔 750 毫秒"), networkChangeSummary(saved, draft))
 
         val invalid = draft.copy(proxyAddress = "http://account:secret@127.0.0.1:8080",

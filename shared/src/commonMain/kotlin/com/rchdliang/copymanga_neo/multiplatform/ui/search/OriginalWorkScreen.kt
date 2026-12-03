@@ -44,7 +44,7 @@ internal fun OriginalWorkContent(
                             tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Box(Modifier.weight(1f)) {
-                        SearchResultsHeader(false, state.total, "漫画", state.compactLayout,
+                        SearchResultsHeader(false, state.total, state.compactLayout,
                             onLayout, ordering = state.ordering, onOrdering = onOrdering, title = title)
                     }
                 }

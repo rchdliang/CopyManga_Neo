@@ -75,7 +75,8 @@ fun ComicCard(
     floating: Boolean = false,
     allowPendingContent: Boolean = false,
     novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null,
-    rank: Int? = null
+    rank: Int? = null,
+    coverLabel: String? = null
 ) {
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
@@ -141,7 +142,7 @@ fun ComicCard(
                         presentation.expand(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
-                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank
+                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverLabel
                             )
                         )
                     }
@@ -196,6 +197,7 @@ fun ComicCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
                     statusText?.takeUnless { blocked }?.let { status ->
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -220,6 +222,11 @@ fun ComicCard(
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1
             )
+        }
+
+        if (coverLabel != null && rank == null) {
+            MetadataPill(coverLabel, Modifier.align(Alignment.TopEnd).padding(6.dp),
+                compact = true, shape = MaterialTheme.shapes.extraSmall)
         }
 
         if (isSelected) {

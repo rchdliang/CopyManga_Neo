@@ -364,18 +364,15 @@ fun BookDetailCatalogueHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            title,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleLarge
-        )
+        LabelWithPill(title, totalLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface)
         TextButton(
             onClick = onToggleSort,
             modifier = Modifier.semantics {
                 stateDescription = if (ascending) "正序" else "倒序"
             }) {
             Text(
-                "$totalLabel · ${if (ascending) "正序" else "倒序"}",
+                if (ascending) "正序" else "倒序",
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.width(4.dp))

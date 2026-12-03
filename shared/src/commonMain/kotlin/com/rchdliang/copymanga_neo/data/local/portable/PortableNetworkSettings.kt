@@ -167,7 +167,7 @@ class PortableNetworkSettings(
     override suspend fun discover() = attempt {
         mutex.withLock {
             val start = network.snapshot.settings
-            require(start.requestMode == RequestMode.WEB) { "App 模式请直接设置 API 和登录域名；网页线路发现仅用于网页模式" }
+            require(start.requestMode == RequestMode.WEB) { "App 模式请直接设置 API 和登录域名；网页线路发现仅用于Web 模式" }
             val generation = network.snapshot.generation
             val raw = diagnostics.discovery(start)
             network.requireCurrent(generation)

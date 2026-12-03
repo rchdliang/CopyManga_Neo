@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.export
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +11,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
@@ -45,12 +53,26 @@ internal fun ComicExportSelectionScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("选择导出章节") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val separateActions = maxWidth < 192.dp + 180.dp * LocalDensity.current.fontScale
+                val actions: @Composable () -> Unit = {
+                    val enabled = state.allKeys.isNotEmpty()
+                    IconButton(onClick = viewModel::selectAll, enabled = enabled) { Icon(Icons.Default.SelectAll, "全选") }
+                    IconButton(onClick = viewModel::invert, enabled = enabled) { Icon(Icons.Default.Deselect, "反选") }
+                    IconButton(onClick = viewModel::clear, enabled = state.selected.isNotEmpty()) { Icon(Icons.Default.ClearAll, "清空") }
                 }
-            )
+                Column {
+                    TopAppBar(
+                        title = { LabelWithPill("选择导出章节", state.plan?.let { "${it.comics.size} 部" },
+                            style = MaterialTheme.typography.titleLarge) },
+                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                        actions = { if (!separateActions && state.plan != null) actions() }
+                    )
+                    if (separateActions && state.plan != null) Row(
+                        Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End
+                    ) { actions() }
+                }
+            }
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
@@ -90,20 +112,7 @@ internal fun ComicExportSelectionScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    item(key = "selection_summary") {
-                        Column {
-                            Text(
-                                "${state.plan?.comics?.size ?: 0} 部漫画 · ${state.allKeys.size} 章可导出",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row {
-                                TextButton(onClick = viewModel::selectAll) { Text("全选") }
-                                TextButton(onClick = viewModel::invert) { Text("反选") }
-                                TextButton(onClick = viewModel::clear) { Text("清空") }
-                            }
-                        }
-                    }
+
                     if (state.plan?.skipped?.isNotEmpty() == true) {
                         item(key = "skipped") { SkippedExportChapters(state.plan!!.skipped) }
                     }
@@ -127,11 +136,8 @@ internal fun ComicExportSelectionScreen(
                                     Column(Modifier.weight(1f).clickable {
                                         collapsed = if (expanded) collapsed + group.id else collapsed - group.id
                                     }.padding(vertical = 8.dp)) {
-                                        Text(group.comicName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text((if (group.name == "default") "" else "${group.displayName()} · ") + "$count / ${group.chapters.size} 章",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        ExportCountRow(group.comicName, "$count / ${group.chapters.size}",
+                                            MaterialTheme.typography.titleSmall, group.displayName().takeUnless { group.name == "default" })
                                     }
                                     TextButton(onClick = { rangeGroupId = group.id }) { Text("区间") }
                                     IconButton(onClick = {
@@ -152,11 +158,8 @@ internal fun ComicExportSelectionScreen(
                             ) {
                                 Checkbox(selected, onCheckedChange = null)
                                 Spacer(Modifier.width(16.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("${index + 1}. ${chapter.name}", style = MaterialTheme.typography.bodyLarge)
-                                    Text("${chapter.pages.size} 张图片", style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                ExportCountRow("${index + 1}. ${chapter.name}", "${chapter.pages.size} 张",
+                                    MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -174,6 +177,19 @@ internal fun ComicExportSelectionScreen(
     }
 }
 
+@Composable
+private fun ExportCountRow(title: String, count: String, style: TextStyle, subtitle: String? = null, modifier: Modifier = Modifier) {
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+            Text(title, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        MetadataPill(count, Modifier.align(Alignment.CenterVertically), compact = true)
+    }
+}
+
 private fun ExportChapterGroup.displayName(): String = if (name == "default") "默认分组" else name
 
 @Composable
@@ -181,7 +197,7 @@ internal fun SkippedExportChapters(skipped: List<String>) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column {
         TextButton(onClick = { expanded = !expanded }) {
-            Text("${skipped.size} 项未纳入")
+            LabelWithPill("未纳入", "${skipped.size} 项", style = MaterialTheme.typography.labelLarge, compact = true)
             Spacer(Modifier.width(4.dp))
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "收起原因" else "查看原因")
         }
@@ -213,8 +229,8 @@ private fun ExportRangeDialog(group: ExportChapterGroup, onDismiss: () -> Unit, 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 if (valid) {
-                    Text("${group.chapters[start - 1].name} 至 ${group.chapters[end - 1].name} · 共 ${end - start + 1} 章",
-                        style = MaterialTheme.typography.bodySmall)
+                    LabelWithPill("${group.chapters[start - 1].name} 至 ${group.chapters[end - 1].name}", "${end - start + 1} 章",
+                        style = MaterialTheme.typography.bodySmall, compact = true)
                 } else Text("序号范围无效", color = MaterialTheme.colorScheme.error)
             }
         },

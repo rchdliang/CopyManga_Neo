@@ -45,11 +45,11 @@ class LoginDialogScrollTest {
             assertEquals(8.dp, passwordBounds.top - usernameBounds.bottom)
             onNode(hasSetTextAction() and hasText("账号")).performTextInput("sample")
             onNode(hasSetTextAction() and hasText("密码")).performTextInput("sample-password")
-            onNodeWithText("网页模式").performScrollTo().performClick()
+            onNodeWithText("Web 模式").performScrollTo().performClick()
             onNodeWithText("正在切换模式").assertIsNotEnabled()
             onNodeWithText("App 模式").assertIsNotEnabled()
             runOnIdle { mode = requireNotNull(pending); pending = null }
-            onNodeWithText("网页模式").assertIsOn()
+            onNodeWithText("Web 模式").assertIsOn()
             onNodeWithText("登录").performClick()
             runOnIdle { assertEquals(listOf(Triple(RequestMode.WEB, "sample", "sample-password")), attempts) }
         }
@@ -62,7 +62,7 @@ class LoginDialogScrollTest {
                     { user, password, _, _ -> attempts += user to password }, {})
             }
         }
-        onNodeWithText("当前请求模式 · 网页模式").assertExists()
+        onNodeWithText("当前请求模式 · Web 模式").assertExists()
         onNodeWithText("App 模式").assertDoesNotExist()
         onNode(hasSetTextAction() and hasText("账号")).performTextInput("dummy-account")
         val password = onNode(hasSetTextAction() and hasText("密码"))

@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -112,8 +113,8 @@ internal fun NetworkDiagnostics(state: NetworkSettingsUiState, viewModel: Networ
         if (state.probes.isNotEmpty()) {
             var expanded by rememberSaveable { mutableStateOf(false) }
             HorizontalDivider()
-            Text("已响应 ${state.probes.count { it.latencyMillis != null }} / ${state.probes.size}",
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LabelWithPill("已响应", "${state.probes.count { it.latencyMillis != null }} / ${state.probes.size}",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, compact = true)
             val results = if (expanded) state.probes else state.probes.take(4)
             results.forEach { probe ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),

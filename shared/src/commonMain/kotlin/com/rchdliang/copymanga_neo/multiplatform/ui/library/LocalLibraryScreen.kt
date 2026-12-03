@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.library
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -140,10 +142,10 @@ fun LocalLibraryContent(
                         Tab(
                             selected = marks == (index == 1), onClick = { marks = index == 1 },
                             text = {
-                                Text(
-                                    "${entry.first}  ${entry.second}",
-                                    color = if (marks == (index == 1)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                LabelWithPill(entry.first, entry.second.toString(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (marks == (index == 1)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    compact = true)
                             })
                     }
                 }

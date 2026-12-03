@@ -161,7 +161,6 @@ fun NovelScreen(
             )
             },
             onBack = { showTags = false },
-            bookLabel = "轻小说",
             isLoading = state.tagsLoading,
             error = state.tagsError,
             onRefresh = viewModel::refreshTags
@@ -323,7 +322,7 @@ private fun NovelDiscovery(
                             )
                         }
                         SearchResultsHeader(
-                            resultMode, state.total, "轻小说", compactLayout,
+                            resultMode, state.total, compactLayout,
                             onLayoutToggle = { compactLayout = !compactLayout },
                             ordering = state.ordering, onOrdering = onSort, allowAscending = false
                         )
@@ -639,7 +638,7 @@ private fun NovelDetailContent(
                     item(key = "volumes", span = { GridItemSpan(maxLineSpan) }) {
                         BookDetailCatalogueHeader(
                             "分卷列表",
-                            "共 ${state.volumes.size} 卷",
+                            "${state.volumes.size} 卷",
                             ascending
                         ) { ascending = !ascending }
                     }

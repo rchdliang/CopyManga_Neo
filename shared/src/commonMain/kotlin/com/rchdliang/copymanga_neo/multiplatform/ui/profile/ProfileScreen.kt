@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommand
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommandGroup
@@ -281,7 +283,6 @@ private fun ProfileScreenContent(
 
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ProfileMainPage(
     uiState: ProfileUiState,
@@ -499,11 +500,7 @@ private fun AccountCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        "${uiState.requestMode.profileLabel} · ${if (uiState.isLoggedIn) "已登录" else "未登录"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    MetadataPill(uiState.requestMode.profileLabel, shape = MaterialTheme.shapes.extraSmall)
                 }
                 Box {
                     IconButton(onClick = { menu = true }, enabled = enabled) {
@@ -561,7 +558,7 @@ private fun ProfileMenuGroup(
         ProfileMenuEntry(
             Icons.Filled.History,
             "阅读记录与书签",
-            "本地与云端记录 · 书签 · 轻小说",
+            "本地与云端记录",
             onClick = onNavigateToHistory
         ),
         ProfileMenuEntry(
@@ -569,10 +566,10 @@ private fun ProfileMenuGroup(
             when {
                 uiState.isBlacklistLoading -> "正在读取标签"
                 uiState.blacklistError != null -> "读取失败，点击查看"
-                !uiState.isBlacklistEnabled -> "已停用 · ${uiState.blockedThemes.size} 个标签"
-                else -> "封面模糊 · ${uiState.blockedThemes.size} 个标签"
+                else -> null
             },
             onClick = onNavigateToBlacklist,
+            badge = if (uiState.isBlacklistLoading || uiState.blacklistError != null) null else "${uiState.blockedThemes.size} 个",
             trailingContent = {
                 Switch(
                     checked = uiState.isBlacklistEnabled,
@@ -593,7 +590,7 @@ private fun ProfileMenuGroup(
             ProfileNavigationGroup(title) {
                 entries.forEachIndexed { index, entry ->
                     ProfileListItem(entry.icon, entry.label, entry.supportingText, index, entries.size,
-                        entry.onClick, enabled = entry.enabled, trailingContent = entry.trailingContent)
+                        entry.onClick, enabled = entry.enabled, badge = entry.badge, trailingContent = entry.trailingContent)
                 }
             }
         }
@@ -603,8 +600,9 @@ private fun ProfileMenuGroup(
 private data class ProfileMenuEntry(
     val icon: ImageVector,
     val label: String,
-    val supportingText: String,
+    val supportingText: String?,
     val enabled: Boolean = true,
+    val badge: String? = null,
     val onClick: () -> Unit,
     val trailingContent: (@Composable () -> Unit)? = null
 )
@@ -859,7 +857,6 @@ private fun LoginRequestModeGroup(current: RequestMode, onChange: ((RequestMode)
  * child text fields retain their platform policy for horizontal cursor scrolling.
  * No extra coroutine may start/cancel another scroll while the Android IME is animating.
  */
-@OptIn(ExperimentalFoundationApi::class)
 internal class LoginFormBringIntoViewSpec(
     private val cursorMaxHeight: Float,
     private val contextHeight: Float

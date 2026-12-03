@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.downloads
 
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
@@ -83,18 +83,9 @@ fun DownloadingCard(
         DownloadTaskStatus.ERROR -> "下载失败"
     }
 
-    val chapterText = when (progressInfo.status) {
-        DownloadTaskStatus.COMPLETED -> "下载完成 ${progressInfo.completedChapters}/${progressInfo.totalChapters} $unitLabel"
-
-        else -> {
-            val current = progressInfo.currentChapterIndex.takeIf { it > 0 }
-            if (current != null && progressInfo.totalChapters > 0) {
-                "第 $current/${progressInfo.totalChapters} $unitLabel · 已完成 ${progressInfo.completedChapters} $unitLabel"
-            } else {
-                "已完成 ${progressInfo.completedChapters}/${progressInfo.totalChapters} $unitLabel"
-            }
-        }
-    }
+    val currentUnit = if (progressInfo.currentChapterIndex > 0 && progressInfo.totalChapters > 0 &&
+        progressInfo.status != DownloadTaskStatus.COMPLETED
+    ) "第 ${progressInfo.currentChapterIndex}/${progressInfo.totalChapters} $unitLabel" else null
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -130,7 +121,7 @@ fun DownloadingCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-text = metadataText(name),
+                            text = metadataText(name),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -141,16 +132,10 @@ text = metadataText(name),
                         DownloadStatusChip(text = stateText, color = statusColor)
                     }
 
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        text = chapterText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
+                    if (currentUnit != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(currentUnit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Spacer(Modifier.height(4.dp))
 
                     Text(
@@ -282,7 +267,7 @@ private fun DownloadStatusChip(
 ) {
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {

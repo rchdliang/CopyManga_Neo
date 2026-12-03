@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.downloads
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -225,11 +227,7 @@ internal fun DownloadsContent(
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Text(
-                                "已选 ${uiState.selectedKeys.size} 部",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Text("已选 ${uiState.selectedKeys.size} 部", style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = onSelectAll) {
                                 Icon(
@@ -321,12 +319,11 @@ internal fun DownloadsContent(
                         is DownloadedBookItem.Novel -> {
                             val downloaded = item.info
                             val book = downloaded.book
-                            val complete = downloaded.volumes.count { it.offlineReady }
                             NovelSharedTransitionProvider {
                                 ComicCard(
                                     name = displayBookTitle(book.path, book.name),
                                     cover = book.cover,
-                                    subtitle = "轻小说 · 本地 ${downloaded.volumes.size} 卷 · 完整 $complete 卷",
+                                    subtitle = "${downloaded.volumes.size} 卷", coverLabel = "小说",
                                     isSelected = item.key in uiState.selectedKeys,
                                     sharedTransitionKey = if (uiState.isSelectionMode) null else "novel:downloads:${book.path}",
                                     comicPathWord = novelTransitionPath(book.path),
@@ -343,7 +340,7 @@ internal fun DownloadsContent(
                             val comic = item.info
                             ComicCard(
                                 name = comic.name, cover = comic.cover,
-                                subtitle = "漫画 · 本地 ${comic.downloadedChapters} 章",
+                                subtitle = "${comic.downloadedChapters} 章", coverLabel = "漫画",
                                 isSelected = item.key in uiState.selectedKeys,
                                 sharedTransitionKey = if (uiState.isSelectionMode) null else "downloads:${comic.pathWord}",
                                 comicPathWord = comic.pathWord,
@@ -418,30 +415,8 @@ private fun DownloadsSectionHeader(
     countText: String,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.width(10.dp))
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = CircleShape
-        ) {
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-            )
-        }
-    }
+    LabelWithPill(title, countText, modifier.fillMaxWidth().padding(vertical = 4.dp),
+        style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable

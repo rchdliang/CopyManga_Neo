@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.search
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.SearchOff
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -289,16 +294,9 @@ internal fun SearchOptionRow(
                         enabled = option.enabled,
                         onClick = { onSelected(option) },
                         label = {
-                            Text(
-                                metadataText(option.label), color = when {
-                                    !option.enabled -> MaterialTheme.colorScheme.onSurface.copy(
-                                        alpha = 0.38f
-                                    )
-
-                                    checked -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                            )
+                            LabelWithPill(metadataText(option.name), option.count?.toString(),
+                                style = MaterialTheme.typography.labelLarge, compact = true, enabled = option.enabled,
+                                color = if (option.enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
                         })
                 }
             }
@@ -412,7 +410,7 @@ private fun SearchResultsContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchCategorySelector(state.queryType, onType)
                     SearchResultsHeader(
-                        state.isKeywordSearch, state.total, "漫画", state.compactLayout,
+                        state.isKeywordSearch, state.total, state.compactLayout,
                         onLayoutToggle, ordering = state.ordering, onOrdering = onOrdering
                     )
                     if (!state.isKeywordSearch) {
@@ -532,20 +530,11 @@ internal fun ComicResultsGrid(
                             }
                         }
 
-                        state.searchResults.isEmpty() -> {
-                            Spacer(Modifier.height(32.dp))
-                            Icon(
-                                Icons.Default.Search,
-                                null,
-                                Modifier.size(40.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "没有找到相关漫画",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                        }
+                        state.searchResults.isEmpty() -> EmptyContent(
+                            icon = Icons.Outlined.SearchOff,
+                            title = if (state.isKeywordSearch) "没有找到相关漫画" else "暂无作品",
+                            description = if (state.isKeywordSearch) "试试其他关键词。" else "试试其他筛选条件。"
+                        )
 
                         state.hasMore -> TextButton(onClick = onMore) {
                             Text(

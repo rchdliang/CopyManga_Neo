@@ -74,12 +74,6 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
     override fun formatDate(epochMilliseconds: Long) = browserDate(epochMilliseconds.toDouble())
     override fun plainTextFromHtml(html: String) = browserPlainText(html)
     override fun formatLineHeight(value: Float) = browserDecimal(value.toDouble()) + " 倍"
-    override fun formatFileSize(bytes: Long): String {
-        val units = listOf("B", "KB", "MB", "GB", "TB")
-        var n = bytes.coerceAtLeast(0).toDouble(); var index = 0
-        while (n >= 1000 && index < units.lastIndex) { n /= 1000; index++ }
-        return if (index == 0) "${n.toLong()} B" else browserDecimal(n) + " " + units[index]
-    }
     override suspend fun shareText(title: String, text: String) = operation("shareText", "title" to title, "text" to text).asUserActionResult()
     override suspend fun readClipboardText() = operation("readClipboard")
     override suspend fun copySensitiveText(label: String, text: String): Result<Unit> {

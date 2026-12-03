@@ -1581,7 +1581,7 @@ class DownloadManager(
             else if (task.items.any { it.errorMessage != null })
                 "图片下载完成，部分评论未完整下载" else "章节和评论下载完成"
 
-            DownloadTaskStatus.ERROR -> "已完成 ${task.completedChapters}/${task.totalChapters} ${if (task.kind == DownloadKind.NOVEL) "卷" else "章"}，${task.errorCount} 项失败"
+            DownloadTaskStatus.ERROR -> "${task.errorCount} 项下载失败"
             DownloadTaskStatus.PAUSED_BY_RISK -> old?.statusText ?: "触发风控，已暂停下载"
             DownloadTaskStatus.PAUSED -> "已暂停"
             DownloadTaskStatus.WAITING_FOR_WIFI -> waitingForNetwork()

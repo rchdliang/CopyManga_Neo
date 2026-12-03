@@ -2,6 +2,8 @@
 
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ internal fun ProfileListItem(
     enabled: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
+    badge: String? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val outer = MaterialTheme.shapes.extraLarge
@@ -114,11 +117,8 @@ internal fun ProfileListItem(
             )
         }
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = LocalContentColor.current
-        )
+        if (badge == null) Text(label, style = MaterialTheme.typography.bodyLarge, color = LocalContentColor.current)
+        else LabelWithPill(label, badge, style = MaterialTheme.typography.bodyLarge, compact = true)
     }
 }
 

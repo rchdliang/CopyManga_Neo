@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
@@ -53,7 +55,10 @@ internal fun ThemeBlacklistPage(
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("标签黑名单", color = MaterialTheme.colorScheme.onSurface) },
+            title = {
+                val count = if (!uiState.isBlacklistLoading && uiState.blacklistError == null) "${uiState.blockedThemes.size} 个" else null
+                LabelWithPill("标签黑名单", count, style = MaterialTheme.typography.titleLarge)
+            },
             navigationIcon = {
                 IconButton(onClick = onNavigateBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -62,14 +67,6 @@ internal fun ThemeBlacklistPage(
             // 父级主页面已处理状态栏边距。
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
-        if (!uiState.isBlacklistLoading && uiState.blacklistError == null) {
-            Text(
-                "共 ${uiState.blockedThemes.size} 个标签",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
         when {
             uiState.isBlacklistLoading -> Box(
                 Modifier.fillMaxSize(),

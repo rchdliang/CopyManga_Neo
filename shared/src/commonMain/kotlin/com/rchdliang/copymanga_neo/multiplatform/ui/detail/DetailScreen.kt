@@ -655,7 +655,7 @@ fun DetailContent(
             contentType = "chapter_controls"
         ) {
             val total = groups.firstOrNull { it.pathWord == selectedGroup }?.total ?: chapters.size
-            BookDetailCatalogueHeader("章节列表", "共 $total 话", sortAscending, onToggleSortOrder)
+            BookDetailCatalogueHeader("章节列表", "$total 话", sortAscending, onToggleSortOrder)
         }
         items(
             count = displayedChapters.size,

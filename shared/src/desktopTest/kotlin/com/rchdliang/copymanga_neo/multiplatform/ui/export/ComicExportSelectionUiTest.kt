@@ -44,7 +44,6 @@ class ComicExportSelectionUiTest {
                 pickerCalls++
                 return Result.success(null)
             }
-            override fun formatFileSize(bytes: Long) = "$bytes B"
         }
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalDensity provides Density(1f),
@@ -52,6 +51,8 @@ class ComicExportSelectionUiTest {
                 MaterialTheme { ComicExportSelectionScreen(selection, export) { navigatedBack = true } }
             }
         }
+        assertEquals("30 KB", platform.formatFileSize(30_720))
+        assertEquals("1 MB", platform.formatFileSize(1_950_000))
         onNodeWithText("导出 3 章").assertIsEnabled()
         onNodeWithText("区间").performClick()
         onNodeWithText("起始序号").performTextReplacement("2")
@@ -61,7 +62,10 @@ class ComicExportSelectionUiTest {
         onRoot().saveScreenshot("selection-phone")
 
         onNodeWithText("导出 2 章").performClick()
-        onNodeWithText("1 部漫画 · 2 章 · 约 20 B").assertIsDisplayed()
+        val inOptions = hasAnyAncestor(hasTestTag("comic-export-options"))
+        onNode(hasText("1 部") and hasText("按漫画打包") and inOptions).assertIsDisplayed()
+        onNode(hasText("2 章") and hasText("按章节打包") and inOptions).assertIsDisplayed()
+        onNode(hasText("约 20 B") and inOptions).assertIsDisplayed()
         onNodeWithText("按漫画打包").assertIsSelected()
         onNodeWithText("每部一个 ZIP，章节分文件夹").assertIsDisplayed()
         onNodeWithTag("comic-export-options").saveScreenshot("options-comic-phone")
@@ -83,7 +87,7 @@ class ComicExportSelectionUiTest {
             export.dismiss()
         }
         onNodeWithText("导出 2 章").assertIsEnabled()
-        onNodeWithText("清空").performClick()
+        onNodeWithContentDescription("清空").performClick()
         onNodeWithText("导出 0 章").assertIsNotEnabled()
     }
 

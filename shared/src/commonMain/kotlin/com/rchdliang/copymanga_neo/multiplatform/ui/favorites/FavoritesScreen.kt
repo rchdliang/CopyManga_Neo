@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -646,11 +648,7 @@ private fun SelectionTopBar(
                 tint = MaterialTheme.colorScheme.onSurface
             )
         }
-        Text(
-            "已选 $selectedCount 部",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        MetadataPill("已选 $selectedCount 部")
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onSelectAll, enabled = enabled) {
             Icon(

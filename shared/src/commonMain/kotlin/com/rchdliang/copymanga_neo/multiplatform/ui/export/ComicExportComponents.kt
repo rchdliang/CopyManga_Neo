@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.export
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,13 +41,11 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                 .verticalScrollWithMouse(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (state.retry) "重试导出" else "导出", style = MaterialTheme.typography.headlineSmall)
-                state.plan?.let { plan ->
-                    Text("${plan.comics.size} 部漫画 · ${plan.chapterCount} 章 · 约 ${platform.formatFileSize(plan.bytes)}",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            LabelWithPill(
+                if (state.retry) "重试导出" else "导出",
+                state.plan?.let { "约 ${platform.formatFileSize(it.bytes)}" },
+                style = MaterialTheme.typography.headlineSmall
+            )
             if (state.preparing) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -77,6 +78,14 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                                     }, style = MaterialTheme.typography.bodySmall,
                                         color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                val count = when (option) {
+                                    ComicExportFormat.ZIP -> "${plan.comics.size} 部"
+                                    ComicExportFormat.CHAPTER_ZIP -> "${plan.chapterCount} 章"
+                                    else -> null
+                                }
+                                if (count != null) MetadataPill(count, compact = true,
+                                    containerColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer)
                             }
                         }
                     }

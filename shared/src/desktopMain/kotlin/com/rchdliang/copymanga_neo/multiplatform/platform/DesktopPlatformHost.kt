@@ -135,13 +135,6 @@ class DesktopPlatformHost(
     override suspend fun systemFonts() = com.rchdliang.copymanga_neo.multiplatform.ui.novel.DesktopNovelFonts.list()
     override fun systemFontFamily(id: String, weight: Int) =
         com.rchdliang.copymanga_neo.multiplatform.ui.novel.DesktopNovelFonts.family(id, weight)
-    override fun formatFileSize(bytes: Long): String {
-        val units = listOf("B", "KB", "MB", "GB", "TB")
-        var value = bytes.coerceAtLeast(0).toDouble()
-        var unit = 0
-        while (value >= 1000 && unit < units.lastIndex) { value /= 1000; unit++ }
-        return if (unit == 0) "${value.toLong()} B" else String.format(locale, "%.2f %s", value, units[unit])
-    }
 
     override fun plainTextFromHtml(html: String): String {
         val result = StringBuilder()

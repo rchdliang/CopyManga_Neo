@@ -352,8 +352,9 @@ internal fun SettingsPage(
                 ProfileSectionTitle("存储")
                 ProfileListItem(
                     Icons.Outlined.Download, "管理下载文件",
-                    "${size(state.storageUsage?.downloadBytes)} · 已下载漫画与任务",
-                    index = 0, count = 1, onClick = onManageDownloads
+                    "已下载漫画与任务",
+                    index = 0, count = 1, onClick = onManageDownloads,
+                    badge = state.storageUsage?.let { size(it.downloadBytes) }
                 )
                 Text(
                     "设备可用空间：${size(state.storageUsage?.availableBytes)}",

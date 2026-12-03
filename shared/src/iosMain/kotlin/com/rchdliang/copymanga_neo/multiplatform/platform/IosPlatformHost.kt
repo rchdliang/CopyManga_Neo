@@ -99,11 +99,6 @@ class IosPlatformHost(
         dateFormat = "yyyy-MM-dd"; locale = NSLocale.currentLocale; timeZone = NSTimeZone.localTimeZone
     }.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochMilliseconds / 1000.0))
     override fun formatLineHeight(value: Float) = decimal(value.toDouble()) + " 倍"
-    override fun formatFileSize(bytes: Long): String {
-        val units = listOf("B", "KB", "MB", "GB", "TB"); var n = bytes.coerceAtLeast(0).toDouble(); var index = 0
-        while (n >= 1000 && index < units.lastIndex) { n /= 1000; index++ }
-        return (if (index == 0) n.toLong().toString() else decimal(n)) + " " + units[index]
-    }
     private fun decimal(value: Double): String = NSNumberFormatter().apply {
         minimumFractionDigits = 2u; maximumFractionDigits = 2u; usesGroupingSeparator = false; locale = NSLocale.currentLocale
     }.stringFromNumber(NSNumber(value)) ?: value.toString()
