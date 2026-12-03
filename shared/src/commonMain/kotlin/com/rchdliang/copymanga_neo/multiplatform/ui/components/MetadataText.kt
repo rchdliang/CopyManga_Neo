@@ -13,12 +13,12 @@ import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
 import com.rchdliang.copymanga_neo.multiplatform.app.measure
 
-private val LocalMetadataConverter = compositionLocalOf<TraditionalChineseConverter?> { null }
+internal val LocalChineseConverter = compositionLocalOf<TraditionalChineseConverter?> { null }
 
 /** 仅用于元数据展示，禁止将结果写回模型或用于黑名单、请求参数和列表标识。 */
 @Composable
 fun metadataText(original: String): String {
-    val converter = LocalMetadataConverter.current
+    val converter = LocalChineseConverter.current
     return remember(original, converter) { converter.displayText(original) }
 }
 
@@ -39,7 +39,7 @@ fun MetadataTextHost(
         }
     }
     CompositionLocalProvider(
-        LocalMetadataConverter provides if (enabled) converter else null,
+        LocalChineseConverter provides if (enabled) converter else null,
         content = content
     )
 }

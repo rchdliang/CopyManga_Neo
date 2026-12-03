@@ -12,6 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 
 class NovelBookSearchTest {
     private fun volume(id: String, text: String): NovelReadingVolume {
@@ -65,6 +66,24 @@ class NovelBookSearchTest {
         assertEquals(1, result.completedVolumes)
         assertFalse(result.complete)
         assertTrue(result.error!!.contains("离线"))
+    }
+
+    @Test
+    fun convertedSearchAndCrossVolumeValidationUseWholeLines() = runTest {
+        val converter = TraditionalChineseConverter.fromDictionaries(
+            TraditionalChineseConverter.dictionaryFiles.associateWith {
+                if (it == "TSPhrases.txt") "甲乙\t𫫇风" else ""
+            }
+        )
+        val first = volume("1", "甲乙")
+        val second = volume("2", "甲乙甲乙")
+        val result = searchNovelVolumes("风", first, listOf(first.volume, second.volume),
+            load = { Result.success(second) }, onProgress = {}, currentDisplay = NovelDisplayDocument(first.document, converter))
+        assertEquals(3, result.totalHits)
+        assertEquals(listOf(1, 1, 3), result.matches.map { it.match.range.startCharacter })
+        val hit = result.matches.last().match
+        assertTrue(NovelDisplayDocument(second.document, converter).matches(hit, "风"))
+        assertFalse(NovelDisplayDocument(volume("2", "甲乙他乙").document, converter).matches(hit, "风"))
     }
 
     @Test

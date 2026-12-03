@@ -228,25 +228,24 @@ private fun NovelReaderSelectionMenu(
     val bounds = request.dataProvider.contentBounds(coordinates)
     DisposableEffect(request) { onDispose { onBounds(null) } }
 
-    val selected = novelSelectedSource(state.selection?.selectedTexts.orEmpty(), document)
-    val query =
-        selected?.text ?: state.selection?.selectedTexts?.joinToString("\n") { it.text }.orEmpty()
+    val display = LocalNovelDisplay.current
+    val selected = novelSelectedSource(selectedParts, document, display)
+    val selectedText = novelClipboardText(selectedParts)
 
     Layout(
         content = {
             NovelReaderTextMenuSurface(
                 canCopy = canCopy,
                 canAnnotate = selected != null,
-                canSearch = query.isNotBlank(),
+                canSearch = selectedText.text.isNotBlank(),
                 onCopy = {
-                    val text = novelClipboardText(selectedParts)
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        copyNovelSelection(clipboard, text, state::dismiss)
+                        copyNovelSelection(clipboard, selectedText, state::dismiss)
                             .onFailure { toast.showToast("复制失败，请检查剪贴板权限") }
                     }
                 },
                 onAnnotate = { selected?.let { state.dismiss(); onAnnotate(it) } },
-                onSearch = { state.dismiss(); onSearch(query) },
+                onSearch = { state.dismiss(); onSearch(selectedText.text) },
                 modifier = Modifier.onGloballyPositioned { onBounds(it.boundsInParent()) }
             )
         },
@@ -380,7 +379,10 @@ internal fun novelClipboardText(parts: List<AnnotatedString>): AnnotatedString {
     val text = AnnotatedString.Builder()
     parts.forEachIndexed { index, part ->
         if (index > 0) text.append('\n')
-        text.append(part)
+        // Empty paragraphs use an unannotated nonbreaking space for layout.
+        if (part.text != "\u00a0" || part.getStringAnnotations(NOVEL_SOURCE, 0, part.length).isNotEmpty()) {
+            text.append(part)
+        }
     }
     return text.toAnnotatedString()
 }

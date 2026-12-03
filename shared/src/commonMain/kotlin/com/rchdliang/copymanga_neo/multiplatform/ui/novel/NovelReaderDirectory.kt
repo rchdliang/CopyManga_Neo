@@ -440,7 +440,7 @@ internal fun NovelReaderDirectory(
                 )
             }
         } else if (tab == 1) NovelReaderBookmarks(bookmarks, reading, onBookmark, onDeleteBookmark)
-        else NovelReaderAnnotations(annotations, onAnnotation, onEditAnnotation, onDeleteAnnotation)
+        else NovelReaderAnnotations(annotations, onAnnotation, onEditAnnotation, onDeleteAnnotation, volume.id)
     }
 }
 

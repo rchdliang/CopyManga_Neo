@@ -56,11 +56,12 @@ import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 import com.rchdliang.copymanga_neo.domain.model.NovelTextSelection
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
 import com.rchdliang.copymanga_neo.domain.reading.textIn
 
-private const val NOVEL_SOURCE = "novel-source"
+internal const val NOVEL_SOURCE = "novel-source"
 
-/** 每个 UTF-16 字符携带原始坐标，选中字串后仍能区分同一段里的重复文字。 */
+/** 每个 UTF-16 单元携带行内显示坐标，跨页的重复文字也能定位。 */
 internal fun novelSourceText(text: String, line: Int, character: Int = 0): AnnotatedString {
     val builder = AnnotatedString.Builder(text.ifEmpty { "\u00a0" })
     text.indices.forEach { at ->
@@ -76,7 +77,8 @@ internal fun novelSourceText(text: String, line: Int, character: Int = 0): Annot
 
 internal fun novelSelectedSource(
     parts: List<AnnotatedString>,
-    document: NovelTextDocument
+    document: NovelTextDocument,
+    display: NovelDisplayDocument? = null
 ): NovelTextSelection? {
     val coordinates = parts.flatMap { it.getStringAnnotations(NOVEL_SOURCE, 0, it.length) }
     fun decode(item: String): Pair<Int, Int>? {
@@ -90,7 +92,9 @@ internal fun novelSelectedSource(
 
     val start = coordinates.firstOrNull()?.item?.let(::decode) ?: return null
     val end = coordinates.lastOrNull()?.item?.let(::decode) ?: return null
-    val range = NovelTextRange(start.first, start.second, end.first, end.second + 1)
+    val selected = NovelTextRange(start.first, start.second, end.first, end.second + 1)
+    if (display != null && display.displayed.textIn(selected) == null) return null
+    val range = display?.sourceRange(selected) ?: selected
     val text = document.textIn(range)?.takeIf { it.isNotBlank() } ?: return null
     return NovelTextSelection(text, range)
 }
@@ -163,7 +167,7 @@ internal fun NovelReaderText(
 internal fun NovelAnnotationEditor(
     selected: NovelTextSelection, existing: NovelAnnotation?,
     onSave: (String, String) -> Unit, onDismiss: () -> Unit,
-    saving: Boolean = false, saveFailed: Boolean = false
+    saving: Boolean = false, saveFailed: Boolean = false, displayQuote: String? = null
 ) {
     var style by rememberSaveable { mutableStateOf(existing?.style ?: "PRIMARY") }
     var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
@@ -192,7 +196,7 @@ internal fun NovelAnnotationEditor(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Text(
-                        metadataText(selected.text),
+                        displayQuote ?: metadataText(selected.text),
                         Modifier.padding(12.dp),
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -267,7 +271,8 @@ internal fun ColumnScope.NovelReaderAnnotations(
     annotations: List<NovelAnnotation>,
     onOpen: (NovelAnnotation) -> Unit,
     onEdit: (NovelAnnotation) -> Unit,
-    onDelete: (NovelAnnotation) -> Unit
+    onDelete: (NovelAnnotation) -> Unit,
+    currentVolume: String? = null
 ) {
     MouseDragLazyColumn(
         Modifier
@@ -288,8 +293,11 @@ internal fun ColumnScope.NovelReaderAnnotations(
             val (color, foreground) = annotationColors(annotation.style)
             ListItem(
                 headlineContent = {
+                    val quote = if (annotation.volume == currentVolume) {
+                        LocalNovelDisplay.current?.quote(annotation.range, annotation.text)
+                    } else null
                     Text(
-                        metadataText(annotation.text.replace('\n', ' ')),
+                        (quote ?: metadataText(annotation.text)).replace('\n', ' '),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface

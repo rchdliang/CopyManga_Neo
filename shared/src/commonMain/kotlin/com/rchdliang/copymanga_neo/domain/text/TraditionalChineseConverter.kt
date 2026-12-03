@@ -13,40 +13,59 @@ class TraditionalChineseConverter private constructor(
     private val taiwanCharacters: Dictionary,
     private val characters: Dictionary
 ) {
-    fun convert(original: String): String {
-        val text = replace(original, normalization, null)
-        return convertNormalized(text)
+    fun convert(original: String): String = convert(original, null, null, null)
+
+    fun convertWithOffsets(original: String): ConvertedText {
+        val normalizationOffsets = ConversionOffsets()
+        val variantOffsets = ConversionOffsets()
+        val simplifiedOffsets = ConversionOffsets()
+        val text = convert(original, normalizationOffsets, variantOffsets, simplifiedOffsets)
+        return ConvertedText(
+            original, if (text == original) original else text,
+            listOf(normalizationOffsets, variantOffsets, simplifiedOffsets).filter { it.changed })
     }
 
-    private fun convertNormalized(text: String): String = buildString(text.length) {
-        var start = 0
-        var cursor = 0
-        while (cursor < text.length) {
-            val match = phrases.match(text, cursor)
-            if (match == null) {
-                cursor++
-            } else {
-                if (start < cursor) append(convertSegment(text.substring(start, cursor)))
-                append(convertSegment(text.substring(cursor, match.end)))
-                cursor = match.end
-                start = cursor
+    private fun convert(
+        original: String, normalizationOffsets: ConversionOffsets?,
+        variantOffsets: ConversionOffsets?, simplifiedOffsets: ConversionOffsets?
+    ): String {
+        val text = replace(original, normalization, null, normalizationOffsets, 0)
+        return buildString(text.length) {
+            var variantStart = 0
+            fun appendSegment(start: Int, end: Int) {
+                val variant =
+                    replace(text.substring(start, end), taiwanPhrases, taiwanCharacters, variantOffsets, start)
+                append(replace(variant, phrases, characters, simplifiedOffsets, variantStart))
+                variantStart += variant.length
             }
+
+            var start = 0
+            var cursor = 0
+            while (cursor < text.length) {
+                val match = phrases.match(text, cursor)
+                if (match == null) {
+                    cursor++
+                } else {
+                    if (start < cursor) appendSegment(start, cursor)
+                    appendSegment(cursor, match.end)
+                    cursor = match.end
+                    start = cursor
+                }
+            }
+            if (start < text.length) appendSegment(start, text.length)
         }
-        if (start < text.length) append(convertSegment(text.substring(start)))
     }
 
-    private fun convertSegment(text: String): String {
-        val normalized = replace(text, taiwanPhrases, taiwanCharacters)
-        return replace(normalized, phrases, characters)
-    }
-
-    private fun replace(text: String, preferred: Dictionary, fallback: Dictionary?): String =
+    private fun replace(
+        text: String, preferred: Dictionary, fallback: Dictionary?, offsets: ConversionOffsets?, base: Int
+    ): String =
         buildString(text.length) {
             var cursor = 0
             while (cursor < text.length) {
                 val match = preferred.match(text, cursor) ?: fallback?.match(text, cursor)
                 if (match == null) append(text[cursor++])
                 else {
+                    offsets?.record(text, cursor, match.end, match.value, base)
                     append(match.value)
                     cursor = match.end
                 }

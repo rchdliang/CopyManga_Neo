@@ -57,6 +57,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +94,8 @@ import com.rchdliang.copymanga_neo.domain.model.NovelTextSelection
 import com.rchdliang.copymanga_neo.domain.model.NovelVolume
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookMatch
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalChineseConverter
 import com.rchdliang.copymanga_neo.domain.reading.NovelReaderDocument
 import com.rchdliang.copymanga_neo.domain.reading.NovelReaderEntry
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
@@ -98,6 +103,8 @@ import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.reading.textIn
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal val LocalNovelDisplay = staticCompositionLocalOf<NovelDisplayDocument?> { null }
 
 private val NovelSelectionSaver = Saver<NovelTextSelection?, List<Any>>(
     save = { selected ->
@@ -167,6 +174,7 @@ internal fun NovelReader(
     val local by viewModel.localData.collectAsStateWithLifecycle()
     val savedAnnotations by viewModel.annotations.collectAsStateWithLifecycle()
     val readerSearch by viewModel.readerSearch.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) { onDispose { viewModel.setReaderDisplay(null, null) } }
     val path = state.reader?.book?.path ?: state.detailPath
     val illustrationBlur by key(path) {
         remember(path, illustrations) { illustrations.blurForBook(path) }
@@ -224,7 +232,7 @@ internal fun NovelReader(
             endSearch = viewModel::endReaderSearch,
             searchMatch = viewModel::openReaderSearchMatch,
             moveSearchMatch = viewModel::moveReaderSearchMatch
-        ), annotations = annotations, search = readerSearch
+        ), annotations = annotations, search = readerSearch, onDisplayChange = viewModel::setReaderDisplay
     )
 }
 
@@ -256,7 +264,7 @@ private fun NovelReaderWindow(keepScreenOn: Boolean, controlsVisible: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NovelReaderContent(
+internal fun NovelReaderContent(
     state: NovelUiState,
     preferences: NovelReaderPreferences = NovelReaderPreferences(),
     bookmarks: List<LocalReadingRecord> = emptyList(),
@@ -265,7 +273,8 @@ private fun NovelReaderContent(
     actions: NovelReaderActions = NovelReaderActions(),
     initiallyShowControls: Boolean = false,
     annotations: List<NovelAnnotation> = emptyList(),
-    search: NovelReaderSearchUiState = NovelReaderSearchUiState()
+    search: NovelReaderSearchUiState = NovelReaderSearchUiState(),
+    onDisplayChange: (String?, NovelDisplayDocument?) -> Unit = { _, _ -> }
 ) {
     NovelReaderTheme(preferences) {
         Surface(
@@ -274,6 +283,7 @@ private fun NovelReaderContent(
         ) {
             val volume = state.reader
             if (volume == null) {
+                SideEffect { onDisplayChange(null, null) }
                 NovelReaderWindow(preferences.keepScreenOn, true)
                 Column(Modifier.fillMaxSize()) {
                     NovelReaderHeader(state.book?.let { displayBookTitle(it.path, it.name) }
@@ -303,18 +313,15 @@ private fun NovelReaderContent(
                     }
                 }
             } else key(volume.book.path, volume.volume.id) {
-                NovelReaderBody(
-                    state,
-                    volume,
-                    preferences,
-                    bookmarks,
-                    initialPosition,
-                    onBack,
-                    actions,
-                    initiallyShowControls,
-                    annotations,
-                    search
-                )
+                val converter = LocalChineseConverter.current
+                val readerDisplay = remember(volume.document, converter) { NovelDisplayDocument(volume.document, converter) }
+                SideEffect { onDisplayChange(volume.volume.id, readerDisplay) }
+                CompositionLocalProvider(LocalNovelDisplay provides readerDisplay) {
+                    NovelReaderBody(
+                        state, volume, preferences, bookmarks, initialPosition, onBack,
+                        actions, initiallyShowControls, annotations, search
+                    )
+                }
             }
         }
     }
@@ -329,11 +336,9 @@ private fun NovelReaderBody(
     annotations: List<NovelAnnotation>,
     search: NovelReaderSearchUiState
 ) {
-    val document = remember(volume.document, volume.sections) {
-        NovelReaderDocument(
-            volume.document,
-            volume.sections
-        )
+    val display = requireNotNull(LocalNovelDisplay.current)
+    val document = remember(display, volume.sections) {
+        NovelReaderDocument(volume.document, volume.sections, display)
     }
 
     fun fromRecord(record: LocalReadingRecord?): NovelReaderLocation {
@@ -357,13 +362,15 @@ private fun NovelReaderBody(
     var annotationSaving by remember { mutableStateOf(false) }
     var annotationSaveFailed by remember { mutableStateOf(false) }
     var editingAnnotationId by rememberSaveable { mutableStateOf<String?>(null) }
-    val searchRange = search.selected?.takeIf { hit ->
-        hit.volumeId == volume.volume.id && search.bookPath == volume.book.path &&
-                volume.document.textIn(hit.match.range)
-                    ?.equals(search.query, ignoreCase = true) == true
-    }?.match?.range
-    val volumeAnnotations = remember(annotations, volume) {
+    val searchRange = remember(search.selected, search.query, display, volume.volume.id, search.bookPath) {
+        search.selected?.takeIf { hit ->
+            hit.volumeId == volume.volume.id && search.bookPath == volume.book.path &&
+                    display.matches(hit.match, search.query)
+        }?.match?.displayRange
+    }
+    val volumeAnnotations = remember(annotations, volume, display) {
         annotations.filter { it.volume == volume.volume.id && volume.document.textIn(it.range) == it.text }
+            .map { it.copy(range = display.displayRange(it.range)) }
     }
     var pageLabel by remember { mutableStateOf<String?>(null) }
     val textMenu = remember { NovelReaderTextMenuState() }
@@ -434,24 +441,26 @@ private fun NovelReaderBody(
                 .fillMaxSize()
                 .windowInsetsPadding(stableInsets)
         ) {
-            NovelReaderViewport(
-                volume,
-                document,
-                preferences,
-                location,
-                navigation,
-                onLocation = { location = it; actions.position(it) },
-                onPageLabel = { pageLabel = it },
-                onImage = { controlsVisible = false; galleryKey = it },
-                onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
-                onDismissControls = { controlsVisible = false },
-                controlsVisible = controlsVisible,
-                keyboardEnabled = LocalNovelReaderPlatform.current is com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard,
-                keyboardBlocked = sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible || textMenu.active,
-                annotations = volumeAnnotations,
-                searchRange = searchRange,
-                modifier = Modifier.fillMaxSize()
-            )
+            key(document) {
+                NovelReaderViewport(
+                    volume,
+                    document,
+                    preferences,
+                    location,
+                    navigation,
+                    onLocation = { location = it; actions.position(it) },
+                    onPageLabel = { pageLabel = it },
+                    onImage = { controlsVisible = false; galleryKey = it },
+                    onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
+                    onDismissControls = { controlsVisible = false },
+                    controlsVisible = controlsVisible,
+                    keyboardEnabled = LocalNovelReaderPlatform.current is com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard,
+                    keyboardBlocked = sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible || textMenu.active,
+                    annotations = volumeAnnotations,
+                    searchRange = searchRange,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
         if (!search.visible && !controlsVisible && searchRange != null &&
             sheet == null && annotationDraft == null && galleryKey == null
@@ -697,7 +706,9 @@ private fun NovelReaderBody(
                 if (existing == null) actions.addAnnotation(selected, style, note, finished)
                 else actions.updateAnnotation(existing.copy(style = style, note = note), finished)
             }, onDismiss = { annotationDraft = null; editingAnnotationId = null },
-            saving = annotationSaving, saveFailed = annotationSaveFailed
+            saving = annotationSaving, saveFailed = annotationSaveFailed,
+            displayQuote = if (existing == null || existing.volume == volume.volume.id)
+                display.quote(selected.range, selected.text) else null
         )
     }
     galleryKey?.let { selected ->
@@ -755,7 +766,7 @@ internal fun NovelReaderDocument.locationAtProgress(progress: Float): NovelReade
     if (position >= source.lines.size) {
         return when (val end = entries.last()) {
             is NovelReaderEntry.Image -> NovelReaderLocation(line, fraction = 1.0, section = end.section.key)
-            is NovelReaderEntry.Text -> NovelReaderLocation(line, end.text.length)
+            is NovelReaderEntry.Text -> NovelReaderLocation(line, source.lines[line].length)
         }
     }
     val character = source.clampCharacter(line, ((position - line) * source.lines[line].length).toInt())

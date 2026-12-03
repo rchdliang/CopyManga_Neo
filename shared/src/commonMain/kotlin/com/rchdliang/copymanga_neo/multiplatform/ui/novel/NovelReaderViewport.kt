@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -181,6 +182,8 @@ private fun NovelScrollViewport(
     // 字号变化不一定改变插图高度，保留测量结果，避免等待不会再次触发的回调。
     val heights = remember(document) { mutableStateMapOf<Int, Int>() }
     var applied by remember(layouts) { mutableIntStateOf(-1) }
+    var restoredPosition by remember(layouts, navigation) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val restoreAnchor = remember(layouts, navigation) { location }
     val latestOnLocation by rememberUpdatedState(onLocation)
     LaunchedEffect(document, layouts, navigation) {
         val imageItem = document.imageItem(location.section)
@@ -193,7 +196,7 @@ private fun NovelScrollViewport(
             val line = document.source.clampLine(location.line)
             val layout =
                 snapshotFlow { layouts[line] }.first { it != null } ?: return@LaunchedEffect
-            val character = document.source.clampCharacter(line, location.character)
+            val character = document.display.displayOffset(line, location.character)
             val wrapped =
                 layout.getLineForOffset(character.coerceAtMost(layout.layoutInput.text.length))
             val offset = layout.getLineTop(wrapped).toInt() + ReadingPositionPolicy.offset(
@@ -202,6 +205,7 @@ private fun NovelScrollViewport(
             )
             list.scrollToItem(target, offset)
         }
+        restoredPosition = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
         applied = navigation
     }
     ActiveRouteReportingEffect(document, layouts, navigation) {
@@ -212,7 +216,7 @@ private fun NovelScrollViewport(
             val offset = list.firstVisibleItemScrollOffset
             val completed = !list.canScrollForward && !list.isScrollInProgress &&
                     list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == document.entries.lastIndex
-            when (entry) {
+            val visible = when (entry) {
                 is NovelReaderEntry.Image -> {
                     val height = heights[index] ?: return@snapshotFlow null
                     NovelReaderLocation(
@@ -227,7 +231,7 @@ private fun NovelScrollViewport(
                     val wrapped = layout.getLineForVerticalPosition(safeOffset.toFloat())
                     NovelReaderLocation(
                         entry.line,
-                        document.source.clampCharacter(entry.line, layout.getLineStart(wrapped)),
+                        document.display.sourceOffset(entry.line, layout.getLineStart(wrapped)),
                         ReadingPositionPolicy.fraction(
                             (safeOffset - layout.getLineTop(wrapped)).toInt(),
                             (layout.getLineBottom(wrapped) - layout.getLineTop(wrapped)).toInt()
@@ -236,7 +240,17 @@ private fun NovelScrollViewport(
                     )
                 }
             }
-        }.distinctUntilChanged().collect { it?.let(latestOnLocation) }
+            Triple(index, offset, visible)
+        }.distinctUntilChanged().collect { sample ->
+            if (sample == null) return@collect
+            val (index, offset, visible) = sample
+            if (restoredPosition == (index to offset)) {
+                latestOnLocation(restoreAnchor.copy(completed = visible.completed))
+            } else {
+                restoredPosition = null
+                latestOnLocation(visible)
+            }
+        }
     }
     val selection = rememberSelectionState()
     val keyboardFocus = remember { FocusRequester() }
@@ -336,8 +350,8 @@ private fun NovelPagedViewport(
         page.blocks.any { block ->
             when (val entry = block.entry) {
                 is NovelReaderEntry.Image -> entry.section.key == location.section
-                is NovelReaderEntry.Text -> entry.line == location.line && location.character >= block.character &&
-                        location.character < block.character + block.text.length.coerceAtLeast(1)
+                is NovelReaderEntry.Text -> document.imageItem(location.section) == null &&
+                        block.containsSource(location.line, location.character)
             }
         }
     }
@@ -352,16 +366,19 @@ private fun NovelPagedViewport(
         columns
     ) { mutableIntStateOf(-1) }
     val latestPages by rememberUpdatedState(pages)
+    val restoreAnchor = remember(document, preferences, widthDp, heightDp, density, columns, navigation) { location }
+    var restoredPage by remember(restoreAnchor, navigation) { mutableIntStateOf(-1) }
     val latestComplete by rememberUpdatedState(pagination.complete)
     val latestOnLocation by rememberUpdatedState(onLocation)
-    LaunchedEffect(navigation, ready, preferences, widthDp, heightDp, columns) {
+    LaunchedEffect(document, navigation, ready, preferences, widthDp, heightDp, columns) {
         if (!ready || applied == navigation) return@LaunchedEffect
         val target =
             novelPageFor(pages, location.line, location.character, location.section) / columns
         pager.scrollToPage(target.coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0)))
+        restoredPage = pager.currentPage
         applied = navigation
     }
-    ActiveRouteReportingEffect(pager, navigation, preferences, columns) {
+    ActiveRouteReportingEffect(document, pager, navigation, preferences, widthDp, heightDp, density, columns) {
         var emitted: NovelReaderLocation? = null
         snapshotFlow {
             Triple(
@@ -376,9 +393,9 @@ private fun NovelPagedViewport(
             val leaf = spread * columns
             val block = currentPages.getOrNull(leaf)?.blocks?.firstOrNull() ?: return@collect
             val completed = latestComplete && leaf + columns >= currentPages.size
-            val anchor = when (val entry = block.entry) {
+            val anchor = if (spread == restoredPage) restoreAnchor.copy(completed = completed) else when (val entry = block.entry) {
                 is NovelReaderEntry.Text -> NovelReaderLocation(
-                    entry.line, block.character, 0.0,
+                    entry.line, block.sourceStart, 0.0,
                     document.sectionAt(entry.line, volume.sections), completed
                 )
 
@@ -387,6 +404,7 @@ private fun NovelPagedViewport(
                     0.0, entry.section.key, completed
                 )
             }
+            if (spread != restoredPage) restoredPage = -1
             if (emitted != anchor) {
                 emitted = anchor
                 latestOnLocation(anchor)
@@ -454,7 +472,7 @@ private fun NovelPagedViewport(
                             page?.blocks?.forEach { block ->
                                 when (val entry = block.entry) {
                                     is NovelReaderEntry.Text -> NovelReaderText(
-                                        block.text, entry.line, block.character, preferences,
+                                        block.text, entry.line, block.displayStart, preferences,
                                         annotations, searchRange
                                     )
 

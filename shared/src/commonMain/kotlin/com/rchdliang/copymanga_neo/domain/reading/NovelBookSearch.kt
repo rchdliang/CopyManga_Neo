@@ -14,7 +14,7 @@ data class NovelBookMatch(
     val volumeId: String, val volumeName: String, val chapterName: String,
     val match: NovelTextMatch
 ) {
-    val key get() = volumeId + ":" + match.range.startLine + ":" + match.range.startCharacter
+    val key get() = volumeId + ":" + match.displayRange.startLine + ":" + match.displayRange.startCharacter
     val paragraphKey get() = volumeId + ":" + match.range.startLine
 }
 
@@ -33,7 +33,8 @@ suspend fun searchNovelVolumes(
     catalogue: List<NovelVolume>,
     load: suspend (NovelVolume) -> Result<NovelReadingVolume>,
     onProgress: (NovelBookSearchProgress) -> Unit,
-    limit: Int = 500
+    limit: Int = 500,
+    currentDisplay: NovelDisplayDocument = NovelDisplayDocument(current.document)
 ): NovelBookSearchProgress {
     require(limit > 0)
     if (query.isBlank()) return NovelBookSearchProgress(complete = true)
@@ -67,7 +68,9 @@ suspend fun searchNovelVolumes(
         }
         val result = withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()
-            document.document.findMatches(
+            val display = if (volume.id == current.volume.id) currentDisplay
+                else NovelDisplayDocument(document.document, currentDisplay.converter)
+            display.findMatches(
                 query,
                 (limit - retained.size).coerceAtLeast(1)
             ) { context.ensureActive() }

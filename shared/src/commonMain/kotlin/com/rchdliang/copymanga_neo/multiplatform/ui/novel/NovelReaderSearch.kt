@@ -274,12 +274,10 @@ internal fun NovelReaderSearchPanel(
                     group.any { it.key == state.selected?.key } || state.selected == null && index == 0
                 val colors = MaterialTheme.colorScheme
                 val match = hit.match
-                val displayExcerpt = metadataText(match.excerpt)
-                val excerpt = remember(match, displayExcerpt, colors) {
-                    val start = excerptDisplayOffset(match.excerpt, displayExcerpt, match.matchStart)
-                    val end = excerptDisplayOffset(match.excerpt, displayExcerpt, match.matchEnd)
-                    AnnotatedString.Builder(displayExcerpt).apply {
-                        if (start < end) addStyle(SpanStyle(color = colors.primary), start, end)
+                val excerpt = remember(match, colors) {
+                    AnnotatedString.Builder(match.excerpt).apply {
+                        if (match.matchStart < match.matchEnd)
+                            addStyle(SpanStyle(color = colors.primary), match.matchStart, match.matchEnd)
                     }.toAnnotatedString()
                 }
                 Surface(
@@ -409,18 +407,3 @@ private fun NovelSearchPreview() {
         }
     }
 }
-
-// tw2s 对应的汉字可能占用不同数量的 UTF-16 单元（例如“二噁英”）。
-private fun excerptDisplayOffset(original: String, display: String, offset: Int): Int {
-    if (original == display) return offset.coerceIn(0, display.length)
-    var sourceIndex = 0
-    var displayIndex = 0
-    while (sourceIndex < offset && sourceIndex < original.length && displayIndex < display.length) {
-        sourceIndex += original.codePointWidthAt(sourceIndex)
-        displayIndex += display.codePointWidthAt(displayIndex)
-    }
-    return displayIndex
-}
-
-private fun String.codePointWidthAt(index: Int): Int =
-    if (this[index].isHighSurrogate() && getOrNull(index + 1)?.isLowSurrogate() == true) 2 else 1

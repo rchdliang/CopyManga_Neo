@@ -181,7 +181,7 @@ internal suspend fun paginateNovel(
             ) else 0
             blocks += NovelPageBlock(
                 entry, if (entry.text.isEmpty()) 0 else offset,
-                text.substring(offset, next), measuredHeight, gap
+                if (entry.text.isEmpty()) "" else text.substring(offset, next), measuredHeight, gap
             )
             used += measuredHeight + gap
             offset = next

@@ -88,10 +88,11 @@ internal fun ColumnScope.NovelReaderBookmarks(
                     it.type == 2 && it.key == bookmark.section
                 } else null
                 val lineLabel = "第 ${bookmark.line.toLong() + 1} 行"
+                val displayed = LocalNovelDisplay.current?.displayed ?: volume.document
                 val detail = when {
                     illustration != null -> lineLabel
-                    currentVolume -> volume.document.lines.getOrNull(bookmark.line)?.let { line ->
-                        line.substring(0, volume.document.clampCharacter(bookmark.line, 80)).takeIf { it.isNotBlank() }
+                    currentVolume -> displayed.lines.getOrNull(bookmark.line)?.let { line ->
+                        line.substring(0, displayed.clampCharacter(bookmark.line, 80)).takeIf { it.isNotBlank() }
                     }
                     else -> null
                 }
@@ -105,7 +106,7 @@ internal fun ColumnScope.NovelReaderBookmarks(
                     colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     verticalAlignment = Alignment.CenterVertically,
                     leadingContent = { Icon(if (illustration == null) Icons.Outlined.BookmarkBorder else Icons.Outlined.Image, null) },
-                    supportingContent = detail?.let { { Text(metadataText(it), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                    supportingContent = detail?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
                     trailingContent = {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "删除这条书签") }
                     }

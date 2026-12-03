@@ -2,6 +2,8 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.Test
@@ -70,12 +72,33 @@ class NovelSourceSelectionTest {
             novelSourceText("😀乙", 2)
         )
         val copied = novelClipboardText(parts)
-        assertEquals("甲\n\u00a0\n😀乙", copied.text)
-        assertEquals(3, copied.getStringAnnotations("novel-source", 4, copied.length).size)
+        assertEquals("甲\n\n😀乙", copied.text)
+        assertEquals(3, copied.getStringAnnotations("novel-source", 3, copied.length).size)
+        assertEquals("\u00a0", novelClipboardText(listOf(novelSourceText("\u00a0", 0))).text)
     }
 
     @Test
     fun emptyClipboardSelectionStaysEmpty() {
         assertEquals("", novelClipboardText(emptyList()).text)
+    }
+
+    @Test
+    fun selectedDisplayFragmentCopiesGlyphAndSavesOriginalQuote() {
+        val source = document("甲二噁英乙\n\n乙")
+        val dictionary = TraditionalChineseConverter.fromDictionaries(
+            TraditionalChineseConverter.dictionaryFiles.associateWith { if (it == "TSPhrases.txt") "二噁英\t二𫫇英" else "" }
+        )
+        val display = NovelDisplayDocument(source, dictionary)
+        val page = novelSourceText(display.displayed.lines.first().substring(2), 0, 2)
+        val glyph = page.subSequence(0, 2)
+        val annotation = novelSelectedSource(listOf(glyph), source, display)!!
+        assertEquals("𫫇", novelClipboardText(listOf(glyph)).text)
+        assertEquals("噁", annotation.text)
+        assertEquals(NovelTextRange(0, 2, 0, 3), annotation.range)
+        assertEquals(NovelTextRange(0, 2, 0, 4), display.displayRange(annotation.range))
+        val parts = listOf(page.subSequence(3, 4), novelSourceText("", 1), novelSourceText("乙", 2))
+        val across = novelSelectedSource(parts, source, display)!!
+        assertEquals("乙\n\n乙", across.text)
+        assertEquals(NovelTextRange(0, 4, 2, 1), across.range)
     }
 }

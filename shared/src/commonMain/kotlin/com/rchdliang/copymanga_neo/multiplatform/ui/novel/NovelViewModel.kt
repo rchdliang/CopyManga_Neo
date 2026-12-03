@@ -25,6 +25,8 @@ import com.rchdliang.copymanga_neo.domain.model.safeBookTitle
 import com.rchdliang.copymanga_neo.domain.model.withFallback
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookMatch
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.domain.reading.searchNovelVolumes
 import com.rchdliang.copymanga_neo.domain.reading.textIn
 import com.rchdliang.copymanga_neo.domain.repository.DownloadRepository
@@ -166,6 +168,21 @@ class NovelViewModel(
     val readerSearch = mutableReaderSearch.asStateFlow()
     private var readerSearchJob: Job? = null
     private var readerSearchGeneration = 0
+    private var readerDisplay: NovelDisplayDocument? = null
+    private var displayVolumeId: String? = null
+    private var searchConverter: TraditionalChineseConverter? = null
+
+    internal fun setReaderDisplay(volumeId: String?, display: NovelDisplayDocument?) {
+        if (display === readerDisplay) return
+        val refreshed = displayVolumeId == volumeId && readerDisplay != null
+        readerDisplay = display
+        displayVolumeId = volumeId
+        val search = mutableReaderSearch.value
+        if (display != null && search.query.isNotBlank() && (refreshed || searchConverter !== display.converter)) {
+            if (search.visible) searchReader(search.query, search.scope, restart = true)
+            else endReaderSearch()
+        }
+    }
 
     private data class ReaderSearchKey(val path: String)
 
@@ -660,7 +677,10 @@ class NovelViewModel(
             ready.error?.let { message -> mutable.update { it.copy(notice = message) } }
             repository.readVolume(mode, owner, path, id).fold(
                 onSuccess = { volume ->
-                    val saved = target ?: reading.position(owner, "novel", path, id)
+                    val staleHit = searchHit != null && !NovelDisplayDocument(volume.document, searchConverter)
+                        .matches(searchHit.match, mutableReaderSearch.value.query)
+                    if (staleHit) endReaderSearch()
+                    val saved = target?.takeUnless { staleHit } ?: reading.position(owner, "novel", path, id)
                     val savedBook = saved?.let {
                         NovelBook(
                             path, safeBookTitle(path, it.title), it.cover,
@@ -680,7 +700,8 @@ class NovelViewModel(
                     mutable.update {
                         it.copy(
                             reader = volume.copy(book = book), busy = false,
-                            restore = saved, anchorRevision = it.anchorRevision + 1
+                            restore = saved, anchorRevision = it.anchorRevision + 1,
+                            notice = if (staleHit) "正文已变化，请重新搜索" else it.notice
                         )
                     }
                     if (book.cover.isBlank() || book.authors.isEmpty()) {
@@ -829,6 +850,7 @@ class NovelViewModel(
         readerSearchJob = null
         if (clear) {
             mutableReaderSearch.value = NovelReaderSearchUiState()
+            searchConverter = null
             readerSearchKey = null
         } else mutableReaderSearch.update { it.copy(running = false) }
     }
@@ -848,14 +870,16 @@ class NovelViewModel(
         cancelReaderSearch(clear = true)
     }
 
-    fun searchReader(query: String, scope: NovelSearchScope) {
+    fun searchReader(query: String, scope: NovelSearchScope) = searchReader(query, scope, restart = false)
+
+    private fun searchReader(query: String, scope: NovelSearchScope, restart: Boolean) {
         val selected = mutable.value
         val reader = selected.reader ?: return
         val owner = sessionOwner ?: return
         val session = auth.getReadingSessionSync() ?: return
         if (!current(owner, selected.mode)) return
         val activeSearch = mutableReaderSearch.value
-        if (activeSearch.running && activeSearch.bookPath == reader.book.path &&
+        if (!restart && activeSearch.running && activeSearch.bookPath == reader.book.path &&
             activeSearch.query == query.trim() && activeSearch.scope == scope
         ) {
             mutableReaderSearch.update { it.copy(visible = true) }
@@ -866,6 +890,8 @@ class NovelViewModel(
         val key = ReaderSearchKey(reader.book.path)
         readerSearchKey = key
         val normalized = query.trim()
+        val display = readerDisplay?.takeIf { it.source === reader.document } ?: NovelDisplayDocument(reader.document)
+        searchConverter = display.converter
         mutableReaderSearch.value = NovelReaderSearchUiState(
             bookPath = reader.book.path, query = normalized, scope = scope, visible = true,
             running = normalized.isNotBlank()
@@ -917,6 +943,7 @@ class NovelViewModel(
                 if (!valid()) return@launch
                 val result = searchNovelVolumes(
                     normalized, reader, volumes,
+                    currentDisplay = display,
                     load = { volume ->
                         ensureActive()
                         repository.readVolume(
@@ -958,9 +985,9 @@ class NovelViewModel(
         if (key.path != reader.book.path || !current(owner, selected.mode) ||
             reader.book.path != search.bookPath || search.progress.matches.none { it.key == hit.key }
         ) return
-        if (hit.volumeId == reader.volume.id &&
-            reader.document.textIn(hit.match.range)?.equals(search.query, ignoreCase = true) != true
-        ) {
+        val display = readerDisplay?.takeIf { it.source === reader.document }
+            ?: NovelDisplayDocument(reader.document, searchConverter)
+        if (hit.volumeId == reader.volume.id && !display.matches(hit.match, search.query)) {
             mutable.update { it.copy(notice = "正文已变化，请重新搜索") }
             return
         }

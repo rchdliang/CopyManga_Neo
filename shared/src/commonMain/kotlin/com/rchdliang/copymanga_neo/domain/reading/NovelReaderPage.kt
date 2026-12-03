@@ -1,13 +1,25 @@
 package com.rchdliang.copymanga_neo.domain.reading
 
-/** 页面片段保留原始文字坐标，分页序号永远不作为持久阅读位置。 */
+/** A fragment is measured in display coordinates. Reading records always use sourceStart. */
 data class NovelPageBlock(
     val entry: NovelReaderEntry,
-    val character: Int = 0,
+    val displayStart: Int = 0,
     val text: String = "",
     val heightPx: Int,
     val spacingPx: Int = 0
-)
+) {
+    val sourceStart: Int get() = (entry as? NovelReaderEntry.Text)?.let {
+        it.display?.sourceOffset(it.line, displayStart)
+    } ?: displayStart
+
+    fun containsSource(line: Int, character: Int): Boolean {
+        val paragraph = entry as? NovelReaderEntry.Text ?: return false
+        if (paragraph.line != line) return false
+        val offset = paragraph.display?.displayOffset(line, character) ?: character
+        val end = displayStart + text.length
+        return offset in displayStart until end || offset == end && end == paragraph.text.length
+    }
+}
 
 data class NovelReaderPage(val blocks: List<NovelPageBlock>)
 
@@ -19,17 +31,13 @@ fun novelPageFor(pages: List<NovelReaderPage>, line: Int, character: Int, sectio
         if (imagePage >= 0) return imagePage
     }
     val exact = pages.indexOfFirst { page ->
-        page.blocks.any {
-            val text = it.entry as? NovelReaderEntry.Text
-            text?.line == line && character >= it.character &&
-                    character < it.character + it.text.length.coerceAtLeast(1)
-        }
+        page.blocks.any { it.containsSource(line, character) }
     }
     if (exact >= 0) return exact
     val following = pages.indexOfFirst { page ->
         page.blocks.any {
             val text = it.entry as? NovelReaderEntry.Text
-            text != null && (text.line > line || text.line == line && it.character >= character)
+            text != null && (text.line > line || text.line == line && it.sourceStart >= character)
         }
     }
     return if (following >= 0) following else pages.lastIndex.coerceAtLeast(0)

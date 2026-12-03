@@ -4,7 +4,8 @@ import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 
 data class NovelTextMatch(
     val range: NovelTextRange, val excerpt: String,
-    val matchStart: Int = 0, val matchEnd: Int = 0
+    val matchStart: Int = 0, val matchEnd: Int = 0,
+    val displayRange: NovelTextRange = range
 )
 
 data class NovelTextSearchResult(
@@ -41,7 +42,11 @@ fun NovelTextDocument.findMatches(
     if (query.isBlank()) return NovelTextSearchResult(emptyList(), 0)
     val starts = IntArray(lines.size)
     var offset = 0
-    lines.forEachIndexed { index, line -> starts[index] = offset; offset += line.length + 1 }
+    lines.forEachIndexed { index, line ->
+        checkCancellation()
+        starts[index] = offset
+        offset += line.length + 1
+    }
     val text = lines.joinToString("\n")
     val matches = ArrayList<NovelTextMatch>()
     var total = 0

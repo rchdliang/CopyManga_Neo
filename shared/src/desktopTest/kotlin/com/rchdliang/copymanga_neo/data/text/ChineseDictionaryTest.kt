@@ -2,6 +2,8 @@ package com.rchdliang.copymanga_neo.data.text
 
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
+import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
@@ -49,6 +51,61 @@ class ChineseDictionaryTest {
         assertTrue(theme.matches(Theme("恋爱", "love")))
         assertTrue(fallback.matches(Theme("戀愛", null)))
         assertFalse(fallback.matches(Theme("恋爱", null)))
+    }
+
+    @Test fun fullLineConversionKeepsPhraseContextAndRawBoundaries() {
+        val converter = TraditionalChineseConverter.fromDictionaries(files)
+        val raw = "甲二噁英乙冒險\n乾隆與冒險\n"
+        val source = NovelTextDocument.decode(raw.encodeToByteArray(), "UTF-8")
+        val display = NovelDisplayDocument(source, converter)
+        assertEquals(source.lines.map(converter::convert), display.displayed.lines)
+        assertEquals("甲二𫫇英乙冒险", display.displayed.lines.first())
+        val glyph = NovelTextRange(0, 2, 0, 3)
+        assertEquals(NovelTextRange(0, 2, 0, 4), display.displayRange(glyph))
+        assertEquals(glyph, display.sourceRange(display.displayRange(glyph)))
+        assertEquals("𫫇", display.quote(glyph, "噁"))
+        assertNull(display.quote(glyph, "恶"))
+        assertEquals(2, display.sourceOffset(0, 3))
+        assertEquals(3, display.sourceOffset(0, 3, end = true))
+        val following = display.findMatches("乙").matches.single()
+        assertEquals(NovelTextRange(0, 4, 0, 5), following.range)
+        assertEquals("乙", following.excerpt.substring(following.matchStart, following.matchEnd))
+        assertTrue(display.matches(following, "乙"))
+        assertEquals(display.findMatches("冒險"), display.findMatches("冒险"))
+        val across = display.findMatches("冒险\n乾隆").matches.single()
+        assertTrue(display.matches(across, "冒險\n乾隆"))
+        assertEquals(raw, source.lines.joinToString("\n"))
+        assertSame(source, NovelDisplayDocument(source).displayed)
+    }
+
+    @Test fun offsetsComposeAcrossNormalizationVariantsAndFinalPhraseSegmentation() {
+        val converter = TraditionalChineseConverter.fromDictionaries(mapOf(
+            "CJK_Compatibility_Ideographs.txt" to "甲\t𠀀",
+            "TWVariantsRevPhrases.txt" to "𠀀\t天地",
+            "TWVariants.txt" to "",
+            "TSPhrases.txt" to "天地\t玄黃宇\n乙丙\t乙𫫇",
+            "TSCharacters.txt" to ""
+        ))
+        val line = converter.convertWithOffsets("始甲乙丙終")
+        assertEquals("始玄黃宇乙𫫇終", line.text)
+        assertEquals(listOf(0, 1, 4, 5, 7, 8), (0..5).map { line.displayOffset(it) })
+        assertEquals(1, line.sourceOffset(2))
+        assertEquals(2, line.sourceOffset(2, end = true))
+        assertEquals(4, line.sourceOffset(7))
+    }
+
+    @Test fun ambiguousReplacementKeepsIdenticalPrefixAndSuffixSelectable() {
+        val converter = TraditionalChineseConverter.fromDictionaries(
+            TraditionalChineseConverter.dictionaryFiles.associateWith {
+                if (it == "TSPhrases.txt") "𠀀甲乙\t𠀀天天乙" else ""
+            }
+        )
+        val display = NovelDisplayDocument(NovelTextDocument.decode("𠀀甲乙".encodeToByteArray(), "UTF-8"), converter)
+        val hits = display.findMatches("天").matches
+        assertEquals(listOf(2, 3), hits.map { it.displayRange.startCharacter })
+        assertTrue(hits.all { it.range == NovelTextRange(0, 2, 0, 3) && display.matches(it, "天") })
+        assertEquals("𠀀", display.quote(NovelTextRange(0, 0, 0, 2), "𠀀"))
+        assertEquals("乙", display.quote(NovelTextRange(0, 3, 0, 4), "乙"))
     }
     @Test fun localLoadNeverConnectsToNetwork() = runBlocking {
         var calls = 0

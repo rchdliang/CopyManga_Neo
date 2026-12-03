@@ -34,6 +34,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
+import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
 import kotlin.math.roundToInt
 
 private val modes = listOf("SCROLL" to "上下滚动", "PAGED" to "左右翻页")
@@ -71,15 +72,16 @@ private fun firstSentence(text: String): String {
     return if (ending >= 0) text.substring(0, ending + 1) else text
 }
 
-private fun excerpt(volume: NovelReadingVolume?, line: Int): NovelSettingExcerpt {
+private fun excerpt(volume: NovelReadingVolume?, line: Int, display: NovelDisplayDocument?): NovelSettingExcerpt {
     if (volume == null) return NovelSettingExcerpt("正文预览", "", "")
-    val lines = volume.document.lines
+    val lines = (display?.displayed ?: volume.document).lines
     val position = volume.document.clampLine(line)
     val chapter = volume.sections.filter { it.type == 1 && it.start <= position }.maxByOrNull { it.start }
     val end = (chapter?.end ?: lines.size).coerceIn(position, lines.size)
     // 部分目录把章名本身算作起始行，另一些直接指向第一段正文。
     fun headingKey(text: String) = text.filterNot { it.isWhitespace() || it == '·' }
-    val skipHeading = chapter != null && position == chapter.start && headingKey(lines[position]) == headingKey(chapter.name)
+    val skipHeading = chapter != null && position == chapter.start &&
+            headingKey(volume.document.lines[position]) == headingKey(chapter.name)
     val start = if (skipHeading) (position + 1).coerceAtMost(end) else position
     val paragraphs = lines.subList(start, end).asSequence()
         .map(String::trim).filter(String::isNotEmpty).take(2).toList()
@@ -104,13 +106,13 @@ private fun NovelReadingSample(preferences: NovelReaderPreferences, content: Nov
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (content.first.isEmpty()) "汉字　かな　Aa　0O 1Il" else metadataText(firstSentence(content.first)),
+                if (content.first.isEmpty()) "汉字　かな　Aa　0O 1Il" else firstSentence(content.first),
                 Modifier.testTag("sample-text"), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (content.second.isNotEmpty()) {
                 Spacer(Modifier.height(preferences.paragraphSpacing.dp))
                 Text(
-                    metadataText(firstSentence(content.second)),
+                    firstSentence(content.second),
                     Modifier.testTag("sample-next"),
                     style = style,
                     maxLines = 2,
@@ -387,7 +389,8 @@ internal fun ColumnScope.NovelReaderSettings(
     currentLine: Int = 0,
     onPreferences: (NovelReaderPreferences) -> Unit
 ) {
-    val sample = remember(volume, currentLine) { excerpt(volume, currentLine) }
+    val display = LocalNovelDisplay.current
+    val sample = remember(volume, currentLine, display) { excerpt(volume, currentLine, display) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val typeScroll = rememberLazyListState();
     val readScroll = rememberLazyListState()

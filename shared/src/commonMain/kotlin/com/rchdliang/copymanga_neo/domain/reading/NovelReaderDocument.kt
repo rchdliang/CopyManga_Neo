@@ -6,7 +6,8 @@ import com.rchdliang.copymanga_neo.domain.model.NovelSection
 sealed interface NovelReaderEntry {
     val key: String
 
-    data class Text(val line: Int, val text: String) : NovelReaderEntry {
+    data class Text(val line: Int, val original: String, val display: NovelDisplayDocument? = null) : NovelReaderEntry {
+        val text get() = display?.displayed?.lines?.get(line) ?: original
         override val key = "text:$line"
     }
 
@@ -15,7 +16,10 @@ sealed interface NovelReaderEntry {
     }
 }
 
-class NovelReaderDocument(val source: NovelTextDocument, sections: List<NovelSection>) {
+class NovelReaderDocument(
+    val source: NovelTextDocument, sections: List<NovelSection>,
+    val display: NovelDisplayDocument = NovelDisplayDocument(source)
+) {
     val images = sections.filter { it.type == 2 && !it.image.isNullOrBlank() }.distinctBy { it.key }
     val entries: List<NovelReaderEntry>
     private val textItems = IntArray(source.lines.size)
@@ -33,7 +37,7 @@ class NovelReaderDocument(val source: NovelTextDocument, sections: List<NovelSec
                 }
                 if (line < source.lines.size) {
                     textItems[line] = size
-                    add(NovelReaderEntry.Text(line, source.lines[line]))
+                    add(NovelReaderEntry.Text(line, source.lines[line], display))
                 }
             }
         }

@@ -2,7 +2,7 @@ package com.rchdliang.copymanga_neo.domain.reading
 
 
 /** 保留官方原始行和 UTF-16 字符坐标，不改变正文身份相等性。 */
-class NovelTextDocument private constructor(val lines: List<String>) {
+class NovelTextDocument internal constructor(val lines: List<String>) {
     fun validateRange(start: Int, end: Int) {
         require(start in 0..end && end <= lines.size) {
             "Official contents line range is outside the downloaded volume"
