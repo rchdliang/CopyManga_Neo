@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.repository.*
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 
 internal val BackupScope.title get() = when (this) {
@@ -167,12 +168,15 @@ internal fun ScopedBackupPage(
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
-    if (confirming && LocalRouteActive.current) AlertDialog(
-        onDismissRequest = { confirming = false }, title = { Text("替换所选数据？") },
-        text = { Text(state.choices.filterValues { it == RestoreMode.REPLACE }.keys.joinToString("、") { it.displayTitle(state.preview?.format) } +
-            "将以备份为准，本地独有的条目会移除。") },
-        confirmButton = { TextButton({ confirming = false; onRestore(password) }, enabled = !state.busy && (!accounts || password.isNotBlank())) { Text("恢复") } },
-        dismissButton = { TextButton({ confirming = false }) { Text("取消") } }
+    if (confirming) ConfirmationDialog(
+        title = "替换所选数据？",
+        description = state.choices.filterValues { it == RestoreMode.REPLACE }.keys.joinToString("、") { it.displayTitle(state.preview?.format) } +
+            "将以备份为准，本地独有的条目会移除。",
+        confirmLabel = "恢复",
+        onConfirm = { confirming = false; onRestore(password) },
+        onDismiss = { confirming = false },
+        confirmEnabled = !state.busy && (!accounts || password.isNotBlank()),
+        destructive = true
     )
 }
 

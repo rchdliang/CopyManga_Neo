@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -9,11 +8,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import com.rchdliang.copymanga_neo.domain.repository.BackupPending
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.runtime.Composable
@@ -28,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 
@@ -152,42 +150,23 @@ internal fun DataSettingsPage(
     confirmation?.let { action ->
         val clear = action != DataSettingsAction.RESET_DEFAULTS
         val clearNovel = action == DataSettingsAction.CLEAR_NOVEL_CACHE
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = { confirmation = null },
-            title = {
-                Text(
-                    if (clearNovel) "清理全部小说缓存？" else if (clear) "清理图片缓存？" else "恢复默认偏好？",
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Text(
-                    if (clearNovel) "将停止小说下载，并清除所有账号的小说离线内容与缓存。阅读记录、书签和漫画下载保留。再次离线阅读需重新下载。"
-                    else if (clear) "已下载漫画和小说不受影响。"
-                    else "账号、下载和漫画独立设置不变。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmation = null
-                    when (action) {
-                        DataSettingsAction.CLEAR_CACHE -> onClearCache()
-                        DataSettingsAction.CLEAR_NOVEL_CACHE -> onClearNovelCache()
-                        DataSettingsAction.RESET_DEFAULTS -> onResetDefaults()
-                    }
-                }, enabled = enabled && !state.clearingCache) {
-                    Text(if (clear) "清理" else "恢复", color = MaterialTheme.colorScheme.primary)
+        ConfirmationDialog(
+            title = if (clearNovel) "清理全部小说缓存？" else if (clear) "清理图片缓存？" else "恢复默认偏好？",
+            description = if (clearNovel) "将停止小说下载，并清除所有账号的小说离线内容与缓存。阅读记录、书签和漫画下载保留。再次离线阅读需重新下载。"
+                else if (clear) "已下载漫画和小说不受影响。"
+                else "账号、下载和漫画独立设置不变。",
+            confirmLabel = if (clear) "清理" else "恢复",
+            onConfirm = {
+                confirmation = null
+                when (action) {
+                    DataSettingsAction.CLEAR_CACHE -> onClearCache()
+                    DataSettingsAction.CLEAR_NOVEL_CACHE -> onClearNovelCache()
+                    DataSettingsAction.RESET_DEFAULTS -> onResetDefaults()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmation = null }) {
-                    Text(
-                        "取消",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            onDismiss = { confirmation = null },
+            confirmEnabled = enabled && !state.clearingCache,
+            destructive = action != DataSettingsAction.CLEAR_CACHE
         )
     }
 }

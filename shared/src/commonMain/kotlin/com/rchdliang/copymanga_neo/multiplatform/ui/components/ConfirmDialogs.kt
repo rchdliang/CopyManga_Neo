@@ -13,6 +13,52 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+internal enum class DialogActionRole { Confirm, Dismiss, Destructive }
+
+@Composable
+internal fun DialogActionButton(
+    label: String,
+    onClick: () -> Unit,
+    role: DialogActionRole = DialogActionRole.Confirm,
+    enabled: Boolean = true
+) {
+    val colors = MaterialTheme.colorScheme
+    val textColor = when (role) {
+        DialogActionRole.Confirm -> colors.primary
+        DialogActionRole.Dismiss -> colors.onSurfaceVariant
+        DialogActionRole.Destructive -> colors.error
+    }
+    TextButton(onClick = onClick, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = textColor)) {
+        Text(label)
+    }
+}
+
+@Composable
+internal fun ConfirmationDialog(
+    title: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    description: String? = null,
+    dismissLabel: String = "取消",
+    destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    dismissEnabled: Boolean = true,
+    onDismissRequest: () -> Unit = onDismiss
+) {
+    if (!LocalRouteActive.current) return
+    AlertDialog(
+        onDismissRequest = { if (dismissEnabled) onDismissRequest() },
+        title = { Text(title) },
+        text = description?.let { { Text(it) } },
+        confirmButton = {
+            val role = if (destructive) DialogActionRole.Destructive else DialogActionRole.Confirm
+            DialogActionButton(confirmLabel, onConfirm, role, confirmEnabled)
+        },
+        dismissButton = { DialogActionButton(dismissLabel, onDismiss, DialogActionRole.Dismiss, dismissEnabled) }
+    )
+}
+
 @Composable
 internal fun UnsavedChangesDialog(
     busy: Boolean = false,
@@ -26,14 +72,15 @@ internal fun UnsavedChangesDialog(
         SaveChangesPrompt(busy, onContinue, onDiscard, onSave, changes)
         return
     }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onContinue() },
-        title = { Text("放弃未保存的更改？") },
-        text = { Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("更改尚未保存。")
-            OutlinedButton(onClick = onDiscard, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("不保存") }
-        } },
-        confirmButton = { TextButton(onClick = onContinue, enabled = !busy) { Text("继续编辑") } }
+    ConfirmationDialog(
+        title = "放弃未保存的更改？",
+        confirmLabel = "不保存",
+        dismissLabel = "继续编辑",
+        onConfirm = onDiscard,
+        onDismiss = onContinue,
+        destructive = true,
+        confirmEnabled = !busy,
+        dismissEnabled = !busy
     )
 }
 
@@ -62,13 +109,10 @@ private fun SaveChangesPrompt(
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val discard: @Composable () -> Unit = {
-                        TextButton(onClick = onDiscard, enabled = !busy,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                            Text("不保存")
-                        }
+                        DialogActionButton("不保存", onDiscard, DialogActionRole.Destructive, enabled = !busy)
                     }
                     val keepEditing: @Composable () -> Unit = {
-                        TextButton(onClick = onContinue, enabled = !busy) { Text("继续编辑") }
+                        DialogActionButton("继续编辑", onContinue, DialogActionRole.Dismiss, enabled = !busy)
                     }
                     if (maxWidth >= 300.dp * LocalDensity.current.fontScale) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -95,8 +139,5 @@ private fun SaveChangesPrompt(
 
 @Composable
 internal fun ConfirmRemovalDialog(title: String, description: String, onConfirm: () -> Unit, onDismiss: () -> Unit, confirmLabel: String = "删除") {
-    if (!LocalRouteActive.current) return
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    ConfirmationDialog(title, confirmLabel, onConfirm, onDismiss, description, destructive = true)
 }

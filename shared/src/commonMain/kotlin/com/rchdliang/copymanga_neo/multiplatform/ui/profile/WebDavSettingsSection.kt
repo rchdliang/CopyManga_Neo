@@ -18,6 +18,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSettings
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import kotlinx.coroutines.launch
@@ -103,13 +105,14 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
                         username == settings.username && directory.trimEnd('/') == settings.directory.trimEnd('/')) Text("留空沿用已保存的密码") })
                 if (!repository.persistentPassword) Text("此平台的 WebDAV 密码仅保留到应用关闭。", style = MaterialTheme.typography.bodySmall)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                if (!first) TextButton(onClick = { submit(repository::disconnect) }, enabled = !busy) { Text("移除本机连接") }
+                if (!first) DialogActionButton("移除本机连接", { submit(repository::disconnect) }, DialogActionRole.Destructive, enabled = !busy)
             }
         },
         confirmButton = {
-            TextButton(onClick = { submit { repository.configure(directory, username, password.ifEmpty { null }, first || settings.automatic) } },
-                enabled = !busy && directory.isNotBlank()) { Text(if (first) "保存并开启同步" else "保存") }
+            DialogActionButton(if (first) "保存并开启同步" else "保存", {
+                submit { repository.configure(directory, username, password.ifEmpty { null }, first || settings.automatic) }
+            }, enabled = !busy && directory.isNotBlank())
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } }
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss, enabled = !busy) }
     )
 }

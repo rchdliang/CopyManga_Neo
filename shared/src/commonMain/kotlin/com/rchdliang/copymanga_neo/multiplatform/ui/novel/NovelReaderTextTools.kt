@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalNovelTextConverter
@@ -38,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -250,21 +251,9 @@ internal fun NovelAnnotationEditor(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(style, note) }, enabled = !saving) {
-                Text(
-                    if (saving) "保存中…" else "保存",
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            DialogActionButton(if (saving) "保存中…" else "保存", { onSave(style, note) }, enabled = !saving)
         },
-        dismissButton = {
-            TextButton(onClick = requestDismiss, enabled = !saving) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+        dismissButton = { DialogActionButton("取消", requestDismiss, DialogActionRole.Dismiss, enabled = !saving) }
     )
 }
 

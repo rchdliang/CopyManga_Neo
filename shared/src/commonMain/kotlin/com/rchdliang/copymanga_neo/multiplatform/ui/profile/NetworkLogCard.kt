@@ -1,14 +1,10 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.time.Clock
@@ -116,18 +112,11 @@ internal fun NetworkLogCard(viewModel: NetworkLogViewModel) {
         Switch(state.enabled, viewModel::setEnabled, enabled = !busy,
             modifier = Modifier.semantics { contentDescription = "记录网络请求" })
     }
-    if (confirmClear) if (LocalRouteActive.current) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("清空本地网络日志？", color = MaterialTheme.colorScheme.onSurface) },
-        confirmButton = {
-            TextButton(onClick = { confirmClear = false; viewModel.clear() }) {
-                Text("清空", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { confirmClear = false }) {
-                Text("取消", color = MaterialTheme.colorScheme.primary)
-            }
-        }
+    if (confirmClear) ConfirmationDialog(
+        title = "清空本地网络日志？",
+        confirmLabel = "清空",
+        onConfirm = { confirmClear = false; viewModel.clear() },
+        onDismiss = { confirmClear = false },
+        destructive = true
     )
 }

@@ -1,9 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.detail
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -36,7 +35,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -183,37 +181,16 @@ fun DetailScreen(
 
     pendingTheme?.let { theme ->
         val isBlocked = uiState.blockedThemes.blocks(theme)
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = { pendingTheme = null },
-            title = {
-                Text(
-                    text = if (isBlocked) "移出标签黑名单" else "加入标签黑名单",
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        ConfirmationDialog(
+            title = if (isBlocked) "移出标签黑名单" else "加入标签黑名单",
+            description = if (isBlocked) "各漫画列表将恢复显示含「${metadataText(theme.name)}」的封面。"
+                else "各漫画列表将模糊含「${metadataText(theme.name)}」的封面，标题和条目保留。",
+            confirmLabel = if (isBlocked) "取消屏蔽" else "加入黑名单",
+            onConfirm = {
+                viewModel.setThemeBlocked(theme, !isBlocked)
+                pendingTheme = null
             },
-            text = {
-                Text(
-                    text = if (isBlocked) "各漫画列表将恢复显示含「${metadataText(theme.name)}」的封面。"
-                    else "各漫画列表将模糊含「${metadataText(theme.name)}」的封面，标题和条目保留。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setThemeBlocked(theme, !isBlocked)
-                    pendingTheme = null
-                }) {
-                    Text(
-                        text = if (isBlocked) "取消屏蔽" else "加入黑名单",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingTheme = null }) {
-                    Text("取消", color = MaterialTheme.colorScheme.primary)
-                }
-            }
+            onDismiss = { pendingTheme = null }
         )
     }
 

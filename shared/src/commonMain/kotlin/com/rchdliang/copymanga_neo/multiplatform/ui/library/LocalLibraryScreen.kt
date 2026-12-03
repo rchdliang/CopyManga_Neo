@@ -1,10 +1,10 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.library
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -240,32 +239,14 @@ fun LocalLibraryContent(
             }
         }
     }
-    if (clear) if (LocalRouteActive.current) AlertDialog(
-        onDismissRequest = { clear = false },
-        icon = { Icon(Icons.Outlined.DeleteSweep, null) },
-        title = { Text("清空本地历史？", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-            Text(
-                "清空当前账号的本地阅读历史与续读位置。书签、云端历史和下载内容保留；再次阅读后会重新记录。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { clear = false; onClear() }) {
-                Text(
-                    "清空",
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { clear = false }) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        })
+    if (clear) ConfirmationDialog(
+        title = "清空本地历史？",
+        description = "清空当前账号的本地阅读历史与续读位置。书签、云端历史和下载内容保留；再次阅读后会重新记录。",
+        confirmLabel = "清空",
+        onConfirm = { clear = false; onClear() },
+        onDismiss = { clear = false },
+        destructive = true
+    )
 }
 
 @Composable

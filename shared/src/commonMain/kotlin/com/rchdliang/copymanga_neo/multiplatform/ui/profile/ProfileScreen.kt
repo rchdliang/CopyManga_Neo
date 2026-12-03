@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
@@ -62,7 +65,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
@@ -800,30 +802,24 @@ internal fun LoginDialog(
             }
         },
         confirmButton = {
-            Button(onClick = ::submit, enabled = !busy) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (busy) LoadingIndicator(Modifier.size(24.dp))
-                    Text(
-                        when {
-                            isSwitchingMode -> "正在切换模式"
-                            isLoading -> "正在登录"
-                            else -> "登录"
-                        }
-                    )
+            DialogActionRow(Modifier.fillMaxWidth()) {
+                Button(onClick = ::submit, enabled = !busy) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (busy) LoadingIndicator(Modifier.size(24.dp))
+                        Text(
+                            when {
+                                isSwitchingMode -> "正在切换模式"
+                                isLoading -> "正在登录"
+                                else -> "登录"
+                            }
+                        )
+                    }
                 }
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onRegister, enabled = !busy) {
-                    Text("注册账号", color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onDismiss, enabled = !busy) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss, enabled = !busy)
+                DialogActionButton("注册账号", onRegister, enabled = !busy)
             }
         }
     )

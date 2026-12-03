@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.export
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
@@ -235,7 +237,7 @@ private fun ExportRangeDialog(group: ExportChapterGroup, onDismiss: () -> Unit, 
                 } else Text("序号范围无效", color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(onClick = { onSelect(start!!, end!!) }, enabled = valid) { Text("选择") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        confirmButton = { DialogActionButton("选择", { onSelect(start!!, end!!) }, enabled = valid) },
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
     )
 }

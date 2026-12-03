@@ -1,11 +1,11 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,7 +26,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -151,29 +149,16 @@ internal fun ThemeBlacklistPage(
     }
 
     pendingRemoval?.let { theme ->
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = { pendingRemoval = null },
-            title = { Text("取消屏蔽标签", color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Text(
-                    "是否将「${metadataText(theme.name)}」移出黑名单？",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        ConfirmationDialog(
+            title = "取消屏蔽标签",
+            description = "是否将「${metadataText(theme.name)}」移出黑名单？",
+            confirmLabel = "移除",
+            onConfirm = {
+                onRemove(theme)
+                pendingRemoval = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !uiState.isBlacklistSaving,
-                    onClick = {
-                        onRemove(theme)
-                        pendingRemoval = null
-                    }
-                ) { Text("移除", color = MaterialTheme.colorScheme.primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRemoval = null }) {
-                    Text("取消", color = MaterialTheme.colorScheme.primary)
-                }
-            }
+            onDismiss = { pendingRemoval = null },
+            confirmEnabled = !uiState.isBlacklistSaving
         )
     }
 }

@@ -22,6 +22,7 @@ import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
@@ -130,11 +131,13 @@ internal fun NetworkSettingsScreen(
             }
         }
     }
-    if (rollback && active) AlertDialog(
-        onDismissRequest = { rollback = false }, title = { Text("载入上次配置？") },
-        text = { Text("替换当前草稿，保存后生效。") },
-        confirmButton = { TextButton(onClick = { rollback = false; viewModel.rollback() }, enabled = enabled) { Text("载入") } },
-        dismissButton = { TextButton(onClick = { rollback = false }) { Text("取消") } }
+    if (rollback && active) ConfirmationDialog(
+        title = "载入上次配置？",
+        description = "替换当前草稿，保存后生效。",
+        confirmLabel = "载入",
+        onConfirm = { rollback = false; viewModel.rollback() },
+        onDismiss = { rollback = false },
+        confirmEnabled = enabled
     )
     if (showPreload && active) AlertDialog(
         onDismissRequest = { showPreload = false },
@@ -149,28 +152,13 @@ internal fun NetworkSettingsScreen(
         },
         confirmButton = { TextButton(onClick = { showPreload = false }) { Text("完成") } }
     )
-    if (reset && active) AlertDialog(
-        onDismissRequest = { reset = false },
-        title = { Text("恢复默认网络设置？", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-            Text(
-                if (state.saved.officialApp != viewModel.officialAppDefaults) "保存后生效，可能需要重新登录 App 模式。" else "保存后生效。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                reset = false; viewModel.reset()
-            }) { Text("载入默认配置") }
-        },
-        dismissButton = {
-            TextButton(onClick = { reset = false }) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        })
+    if (reset && active) ConfirmationDialog(
+        title = "恢复默认网络设置？",
+        description = if (state.saved.officialApp != viewModel.officialAppDefaults) "保存后生效，可能需要重新登录 App 模式。" else "保存后生效。",
+        confirmLabel = "载入默认配置",
+        onConfirm = { reset = false; viewModel.reset() },
+        onDismiss = { reset = false }
+    )
 }
 
 @Composable

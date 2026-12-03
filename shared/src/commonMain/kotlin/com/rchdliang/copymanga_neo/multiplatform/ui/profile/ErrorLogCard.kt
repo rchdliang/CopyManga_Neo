@@ -12,7 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.ErrorLogRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,19 +93,12 @@ internal fun ErrorLogCard(viewModel: ErrorLogViewModel) {
     }
     DiagnosticLogCard("错误与崩溃日志", "错误日志", state.bytes, busy, state.error,
         onExport = viewModel::chooseExport, onClear = { confirmClear = true }, automatic = true)
-    if (confirmClear && LocalRouteActive.current) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("清空错误与崩溃日志？", color = MaterialTheme.colorScheme.onSurface) },
-        text = { Text("历史记录将被删除，之后发生的错误仍会自动记录。", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        confirmButton = {
-            TextButton(onClick = { confirmClear = false; viewModel.clear() }) {
-                Text("清空", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { confirmClear = false }) {
-                Text("取消", color = MaterialTheme.colorScheme.primary)
-            }
-        }
+    if (confirmClear) ConfirmationDialog(
+        title = "清空错误与崩溃日志？",
+        description = "历史记录将被删除，之后发生的错误仍会自动记录。",
+        confirmLabel = "清空",
+        onConfirm = { confirmClear = false; viewModel.clear() },
+        onDismiss = { confirmClear = false },
+        destructive = true
     )
 }

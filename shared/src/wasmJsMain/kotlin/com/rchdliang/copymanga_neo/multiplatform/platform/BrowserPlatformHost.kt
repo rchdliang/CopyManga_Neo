@@ -43,7 +43,7 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
     override val supportedProxyModes = listOf(ProxyMode.SYSTEM)
     override fun batteryStatuses() = browserReaderBatteryStatuses()
     @Composable override fun ExternalUiThemeEffect(colors: ColorScheme) {
-        val palette = listOf(colors.surfaceContainerHigh, colors.onSurface, colors.primary, colors.onPrimary, colors.outlineVariant)
+        val palette = listOf(colors.surfaceContainerHigh, colors.onSurface, colors.primary, colors.onSurfaceVariant)
             .joinToString(",") { "#" + it.toArgb().toUInt().toString(16).padStart(8, '0').takeLast(6) }
         SideEffect { setBrowserActionPalette(palette) }
     }
@@ -177,19 +177,25 @@ private external fun browserPlainText(html: String): String
  // Invoke action synchronously in the real DOM click, before any Promise/await.
  const activate=(label,action)=>new Promise((resolve,reject)=>{
    check();state.activationGate?.();const previous=document.activeElement;
-   const palette=globalThis.__copyMangaActionPalette||['#f3edf7','#1d1b20','#6650a4','#ffffff','#cac4d0'];
+   const palette=globalThis.__copyMangaActionPalette||['#ece6f0','#1d1b20','#6650a4','#49454f'];
    const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#0008;display:grid;place-items:center;padding:24px';
    const panel=document.createElement('section');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',label);
    panel.style.cssText='width:min(100%,420px);box-sizing:border-box;padding:24px;border-radius:28px;background:'+palette[0]+';color:'+palette[1]+';font:16px/1.5 system-ui;box-shadow:0 8px 40px #0006';
    const title=document.createElement('h2');title.textContent=label;title.style.cssText='font-size:24px;font-weight:400;margin:0 0 12px';
    const message=document.createElement('p');message.textContent='已准备好。请点击继续打开浏览器系统界面。';message.setAttribute('role','status');
+   message.style.cssText='font-size:14px;color:'+palette[3];
    const proceed=document.createElement('button');proceed.textContent='继续';
    const cancel=document.createElement('button');cancel.textContent='取消';
-   for(const button of [proceed,cancel]){button.type='button';button.style.cssText='font:inherit;min-height:48px;padding:10px 24px;margin:8px 8px 0 0;border-radius:24px;cursor:pointer;border:1px solid '+palette[4]+';background:transparent;color:'+palette[1];}
-   proceed.style.cssText+=';background:'+palette[2]+';color:'+palette[3]+';border-color:'+palette[2];
-   panel.append(title,message,proceed,cancel);overlay.append(panel);document.body.append(overlay);
+   const actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:4px 8px;margin-top:16px';
+   for(const button of [proceed,cancel]){button.type='button';button.style.cssText='font:inherit;font-size:14px;min-height:48px;padding:0 12px;border-radius:24px;cursor:pointer;border:0;background:transparent;color:'+palette[3];}
+   proceed.style.color=palette[2];
+   actions.append(proceed,cancel);panel.append(title,message,actions);overlay.append(panel);document.body.append(overlay);
    const siblings=Array.from(document.body.children).filter(element=>element!==overlay).map(element=>[element,element.inert]);siblings.forEach(([element])=>element.inert=true);
    let done=false,busy=false;
+   const setBusy=value=>{
+     busy=value;proceed.disabled=cancel.disabled=value;
+     actions.style.opacity=value?'0.38':'1';proceed.style.color=value?palette[3]:palette[2];
+   };
    const finish=(value,error)=>{if(done)return;done=true;overlay.remove();siblings.forEach(([element,inert])=>element.inert=inert);if(state.activationGate===abort)delete state.activationGate;if(previous?.isConnected)previous.focus();if(error)reject(error);else resolve(value);};
    const abort=()=>finish(null,new DOMException('操作已取消','AbortError'));
    pending.abort=abort;state.activationGate=abort;
@@ -199,14 +205,14 @@ private external fun browserPlainText(html: String): String
      if(event.key==='Tab'){event.preventDefault();event.stopPropagation();(document.activeElement===proceed?cancel:proceed).focus();}
    };
    proceed.onclick=()=>{
-     if(done||busy||pending.cancelled)return;busy=true;proceed.disabled=true;cancel.disabled=true;
+     if(done||busy||pending.cancelled)return;setBusy(true);
      let result;try{result=action();}catch(error){failed(error);return;}
      Promise.resolve(result).then(value=>finish(value),failed);
    };
    function failed(error){
      if(done)return;
      if(error?.name==='AbortError'){finish(null,error);return;}
-     busy=false;proceed.disabled=false;cancel.disabled=false;
+      setBusy(false);
      message.textContent=operation==='copy'||operation==='readClipboard'?'剪贴板操作未完成，请重试或取消':error?.message||String(error);proceed.textContent='重试';proceed.focus();
    }
    proceed.focus();

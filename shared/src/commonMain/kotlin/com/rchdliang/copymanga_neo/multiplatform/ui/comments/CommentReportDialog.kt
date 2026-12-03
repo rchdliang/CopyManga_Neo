@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.background
@@ -120,23 +122,9 @@ internal fun CommentReportDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { selected?.let { onSubmit(it, reason) } },
-                enabled = canSubmit
-            ) {
-                Text(
-                    if (state.reporting) "提交中…" else "提交举报",
-                    color = if (canSubmit)
-                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(
-                        alpha = 0.38f
-                    )
-                )
-            }
+            DialogActionButton(if (state.reporting) "提交中…" else "提交举报",
+                { selected?.let { onSubmit(it, reason) } }, enabled = canSubmit)
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.reporting) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss, enabled = !state.reporting) }
     )
 }

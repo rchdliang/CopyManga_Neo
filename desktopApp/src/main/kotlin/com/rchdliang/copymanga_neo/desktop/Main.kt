@@ -20,6 +20,8 @@ import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
 import com.rchdliang.copymanga_neo.multiplatform.app.*
 import com.rchdliang.copymanga_neo.multiplatform.platform.*
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DesktopSaveFailureDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DesktopTransferCloseDialog
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import java.nio.file.Path
@@ -318,40 +320,29 @@ private fun runPrimary(instance: DesktopInstanceGuard) {
                         }
                     } else StartupSurface(error) { attempt++ }
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
-                    if (phase == DesktopWindowPhase.CONFIRM_CLOSE) AlertDialog(
-                        onDismissRequest = { phase = DesktopWindowPhase.OPEN },
-                        title = { Text("下载或导出仍在进行") },
-                        text = { Text(if (trayStatus == DesktopNotificationStatus.Available)
-                            "可以继续在系统托盘中运行，稍后通过托盘打开或退出应用。退出会停止传输，下载队列会保留。"
-                            else "系统托盘暂不可用，可以最小化窗口继续传输。退出会停止传输，下载队列会保留。") },
-                        confirmButton = { TextButton(onClick = {
-                            // Read current availability again; never create an unrecoverable hidden window.
+                    if (phase == DesktopWindowPhase.CONFIRM_CLOSE) DesktopTransferCloseDialog(
+                        trayAvailable = trayStatus == DesktopNotificationStatus.Available,
+                        onContinue = {
                             if (trayStatus == DesktopNotificationStatus.Available) phase = DesktopWindowPhase.FLUSH_BACKGROUND
                             else { phase = DesktopWindowPhase.OPEN; windowState.isMinimized = true }
-                        }) { Text(if (trayStatus == DesktopNotificationStatus.Available) "后台继续" else "最小化继续") } },
-                        dismissButton = { Row {
-                            TextButton(onClick = { phase = DesktopWindowPhase.OPEN }) { Text("返回") }
-                            TextButton(onClick = { phase = DesktopWindowPhase.FLUSH_QUIT }) { Text("停止并退出") }
-                        } }
+                        },
+                        onStop = { phase = DesktopWindowPhase.FLUSH_QUIT },
+                        onReturn = { phase = DesktopWindowPhase.OPEN }
                     )
-                    if (phase.showApplication && ready != null && error != null) AlertDialog(
-                        onDismissRequest = { error = null; failedQuit = false },
-                        title = { Text(if (failedQuit) "阅读记录未能保存" else "窗口保持打开") },
-                        text = { Text(error.orEmpty() + if (failedQuit)
-                            "\n可以重新读取原文件并重试保存，或明确选择不保存退出。后者可能丢失本次尚未保存的阅读进度；不会删除原有书库文件。" else "") },
-                        confirmButton = { TextButton(onClick = { error = null; failedQuit = false }) { Text("返回应用") } },
-                        dismissButton = { if (failedQuit) Column {
-                            TextButton(onClick = {
-                                error = null
-                                quitRecovery = DesktopQuitRecovery.RETRY_READ_AND_SAVE
-                                phase = DesktopWindowPhase.FLUSH_QUIT
-                            }) { Text("重试保存并退出") }
-                            TextButton(onClick = {
-                                error = null
-                                quitRecovery = DesktopQuitRecovery.QUIT_WITHOUT_SAVING
-                                phase = DesktopWindowPhase.FLUSH_QUIT
-                            }) { Text("不保存本次阅读进度并退出") }
-                        } }
+                    if (phase.showApplication && ready != null && error != null) DesktopSaveFailureDialog(
+                        message = error.orEmpty(),
+                        failedQuit = failedQuit,
+                        onRetryExit = {
+                            error = null
+                            quitRecovery = DesktopQuitRecovery.RETRY_READ_AND_SAVE
+                            phase = DesktopWindowPhase.FLUSH_QUIT
+                        },
+                        onDiscardExit = {
+                            error = null
+                            quitRecovery = DesktopQuitRecovery.QUIT_WITHOUT_SAVING
+                            phase = DesktopWindowPhase.FLUSH_QUIT
+                        },
+                        onReturn = { error = null; failedQuit = false }
                     )
                 }
             }

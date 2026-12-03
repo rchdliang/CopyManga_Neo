@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -736,18 +738,13 @@ private fun NovelReaderBody(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogActionButton("跳转", {
                     if (targetProgress != initialProgress) navigate(document.locationAtProgress(targetProgress))
                     seek = false
-                }) { Text("跳转", color = MaterialTheme.colorScheme.primary) }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { seek = false }) {
-                    Text(
-                        "取消",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                DialogActionButton("取消", { seek = false }, DialogActionRole.Dismiss)
             }
         )
     }

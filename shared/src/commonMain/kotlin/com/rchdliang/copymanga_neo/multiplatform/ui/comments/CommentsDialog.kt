@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
@@ -66,7 +67,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -339,25 +339,22 @@ internal fun CommentsPanel(
             onRetry = { state.reportTarget?.let(viewModel::openReport) },
             onSubmit = viewModel::report
         )
-        if (confirmDiscard) if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = { confirmDiscard = false; loginAfterDiscard = false },
-            title = { Text("放弃未发表的内容？", color = MaterialTheme.colorScheme.onSurface) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDiscard = false
-                    onDismiss()
-                    if (loginAfterDiscard) onLogin?.invoke()
-                }) {
-                    Text("放弃并关闭", color = MaterialTheme.colorScheme.primary)
-                }
+        if (confirmDiscard) ConfirmationDialog(
+            title = "放弃未发表的内容？",
+            confirmLabel = "放弃并关闭",
+            dismissLabel = "继续编辑",
+            destructive = true,
+            onConfirm = {
+                confirmDiscard = false
+                onDismiss()
+                if (loginAfterDiscard) onLogin?.invoke()
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    confirmDiscard = false; loginAfterDiscard = false; composerOpen = true
-                }) {
-                    Text("继续编辑", color = MaterialTheme.colorScheme.primary)
-                }
-            }
+            onDismiss = {
+                confirmDiscard = false
+                loginAfterDiscard = false
+                composerOpen = true
+            },
+            onDismissRequest = { confirmDiscard = false; loginAfterDiscard = false }
         )
     }
 }

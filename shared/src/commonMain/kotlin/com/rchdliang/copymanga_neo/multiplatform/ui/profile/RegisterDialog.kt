@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -29,7 +32,6 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,28 +149,18 @@ internal fun RegisterDialog(
             }
         },
         confirmButton = {
-            Button(onClick = ::submit, enabled = !isLoading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isLoading) LoadingIndicator()
-                    Text(
-                        if (isLoading) "正在注册并登录" else "注册并登录",
-                        color = if (isLoading) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onPrimary
-                    )
+            DialogActionRow(Modifier.fillMaxWidth()) {
+                Button(onClick = ::submit, enabled = !isLoading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isLoading) LoadingIndicator()
+                        Text(if (isLoading) "正在注册并登录" else "注册并登录")
+                    }
                 }
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onLogin, enabled = !isLoading) {
-                    Text("已有账号", color = MaterialTheme.colorScheme.primary)
-                }
-                TextButton(onClick = onDismiss, enabled = !isLoading) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss, enabled = !isLoading)
+                DialogActionButton("已有账号", onLogin, enabled = !isLoading)
             }
         }
     )

@@ -7,6 +7,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.ui.text.input.KeyboardType
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import kotlin.math.roundToInt
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
@@ -297,13 +300,13 @@ internal fun SettingsPage(
             }
 
             SettingsDestination.READING -> {
-                Text(
-                    "全局阅读默认值，漫画单独保存的设置优先",
-                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                ProfileSectionTitle("漫画阅读默认值")
+//                Text(
+//                    "全局阅读默认值，漫画单独保存的设置优先",
+//                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+//                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                    style = MaterialTheme.typography.bodyMedium
+//                )
+                ProfileSectionTitle("全局漫画默认值")
                 ProfileListItem(
                     Icons.Outlined.SwapHoriz,
                     "阅读方向",
@@ -488,28 +491,14 @@ internal fun SettingsPage(
             }
         )
     }
-    if (resetReader) AlertDialog(
-        onDismissRequest = { resetReader = false },
-        title = { Text("恢复阅读默认值？", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-            Text(
-                "已阅读漫画的设置不变。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { resetReader = false; onReaderReset() }, enabled = enabled) {
-                Text("恢复", color = MaterialTheme.colorScheme.primary)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { resetReader = false }) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+    if (resetReader) ConfirmationDialog(
+        title = "恢复阅读默认值？",
+        description = "已阅读漫画的设置不变。",
+        confirmLabel = "恢复",
+        onConfirm = { resetReader = false; onReaderReset() },
+        onDismiss = { resetReader = false },
+        confirmEnabled = enabled,
+        destructive = true
     )
 }
 
@@ -563,22 +552,8 @@ private fun DownloadLimitDialog(
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = { value?.let(onSave) }, enabled = enabled && valid) {
-                Text(
-                    "保存",
-                    color = if (enabled && valid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        confirmButton = { DialogActionButton("保存", { value?.let(onSave) }, enabled = enabled && valid) },
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
     )
 }
 
@@ -627,22 +602,8 @@ private fun DownloadConcurrencyDialog(
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onSave(value.roundToInt()) }, enabled = enabled) {
-                Text(
-                    "保存",
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    "取消",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        confirmButton = { DialogActionButton("保存", { onSave(value.roundToInt()) }, enabled = enabled) },
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
     )
 }
 

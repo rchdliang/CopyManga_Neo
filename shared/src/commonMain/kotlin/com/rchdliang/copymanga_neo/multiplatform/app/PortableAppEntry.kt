@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
 
@@ -90,11 +91,15 @@ fun PortableAppEntry(
             if (ready != null) CopyMangaApp(ready.repositories, remember(ready) { platforms(ready) }, owner)
             else StartupSurface(error) { attempt++ }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
-            if (ready != null && error != null) AlertDialog(
-                onDismissRequest = { error = null }, title = { Text("资料尚未保存") }, text = { Text(error.orEmpty()) },
-                confirmButton = { TextButton(onClick = { scope.launch {
+            if (ready != null && error != null) ConfirmationDialog(
+                title = "资料尚未保存",
+                description = error.orEmpty(),
+                confirmLabel = "重试保存",
+                dismissLabel = "返回应用",
+                onConfirm = { scope.launch {
                     ready.repositories.localReading.flush().onSuccess { error = null }.onFailure { error = it.message ?: "保存失败" }
-                } }) { Text("重试保存") } }, dismissButton = { TextButton(onClick = { error = null }) { Text("返回应用") } }
+                } },
+                onDismiss = { error = null }
             )
         }
     }

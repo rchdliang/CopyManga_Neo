@@ -37,10 +37,9 @@ internal fun GroupedListDialog(
                 Text(title, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.titleLarge, fontWeight = titleWeight)
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { text() }
-                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-                    dismissButton?.invoke()
+                DialogActionRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
                     confirmButton()
+                    dismissButton?.invoke()
                 }
             }
         }

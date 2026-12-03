@@ -1,9 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.history
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.History
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -219,28 +218,14 @@ fun HistoryContent(
         }
     }
     if (uiState.showClearConfirmation && uiState.isLoggedIn) {
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = onDismissClear,
-            title = { Text("清空浏览记录？", color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Text(
-                    "将清空当前账号的全部云端漫画浏览记录，此操作无法撤销。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onConfirmClear, enabled = !uiState.isClearing) {
-                    Text("确认清空", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissClear) {
-                    Text(
-                        "取消",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+        ConfirmationDialog(
+            title = "清空浏览记录？",
+            description = "将清空当前账号的全部云端漫画浏览记录，此操作无法撤销。",
+            confirmLabel = "确认清空",
+            onConfirm = onConfirmClear,
+            onDismiss = onDismissClear,
+            confirmEnabled = !uiState.isClearing,
+            destructive = true
         )
     }
 }
