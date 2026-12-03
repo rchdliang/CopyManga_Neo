@@ -40,6 +40,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.request.crossfade
 import coil3.request.ImageRequest
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 
@@ -201,7 +202,7 @@ fun ComicCard(
                     statusText?.takeUnless { blocked }?.let { status ->
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = status,
+                            text = metadataText(status),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,

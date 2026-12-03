@@ -12,6 +12,8 @@ import android.os.Build
 import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.AndroidSharedActivity
 import com.rchdliang.copymanga_neo.R
 import com.rchdliang.copymanga_neo.domain.model.DownloadKind
@@ -65,10 +67,10 @@ internal class DownloadNotifications(private val context: Context) {
             })
     }
 
-    fun build(state: DownloadNotificationState): Notification {
+    fun build(state: DownloadNotificationState, converter: TraditionalChineseConverter? = null): Notification {
         val current = state.primary
         val title = when {
-            current != null -> current.name
+            current != null -> converter.displayText(current.name)
             state.isRunning -> "正在准备下载"
             state.items.isNotEmpty() -> "下载完成"
             else -> "下载队列已清空"
@@ -166,14 +168,14 @@ internal class DownloadNotifications(private val context: Context) {
     )
 
     /** 完成事件使用普通通知；不把已结束的任务继续提升为实时胶囊。 */
-    private fun notifyCompleted(items: List<DownloadProgressInfo>) {
+    private fun notifyCompleted(items: List<DownloadProgressInfo>, converter: TraditionalChineseConverter?) {
         val completed = items.filter {
             it.status == DownloadTaskStatus.COMPLETED && it.totalChapters > 0 &&
                     announcedCompletions[it.taskKey] != (it.taskId to it.totalChapters)
         }
         if (completed.isEmpty()) return
-        val title = if (completed.size == 1) completed.single().name
-        else "${completed.last().name}等 ${completed.size} 部作品"
+        val name = converter.displayText(completed.last().name)
+        val title = if (completed.size == 1) name else "${name}等 ${completed.size} 部作品"
         val count =
             "${completed.sumOf { it.completedChapters }}/${completed.sumOf { it.totalChapters }}"
         val summary =
@@ -198,15 +200,15 @@ internal class DownloadNotifications(private val context: Context) {
         completed.forEach { announcedCompletions[it.taskKey] = it.taskId to it.totalChapters }
     }
 
-    fun update(state: DownloadNotificationState) {
+    fun update(state: DownloadNotificationState, converter: TraditionalChineseConverter?) {
         // 用户拒绝通知时仍可运行前台服务，系统负责在活动应用列表中展示它。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) return
         if (manager.areNotificationsEnabled()) {
-            notifyCompleted(state.items)
-            if (state.isRunning || state.unfinished.isNotEmpty()) manager.notify(ID, build(state))
+            notifyCompleted(state.items, converter)
+            if (state.isRunning || state.unfinished.isNotEmpty()) manager.notify(ID, build(state, converter))
         }
     }
 

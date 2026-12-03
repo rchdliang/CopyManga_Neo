@@ -33,6 +33,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import kotlin.math.roundToInt
 
 private val modes = listOf("SCROLL" to "上下滚动", "PAGED" to "左右翻页")
@@ -98,18 +99,18 @@ private fun NovelReadingSample(preferences: NovelReaderPreferences, content: Nov
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = preferences.margin.dp, vertical = 12.dp)) {
             Text(
-                content.heading, Modifier.testTag("sample-chapter"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                metadataText(content.heading), Modifier.testTag("sample-chapter"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (content.first.isEmpty()) "汉字　かな　Aa　0O 1Il" else firstSentence(content.first),
+                if (content.first.isEmpty()) "汉字　かな　Aa　0O 1Il" else metadataText(firstSentence(content.first)),
                 Modifier.testTag("sample-text"), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (content.second.isNotEmpty()) {
                 Spacer(Modifier.height(preferences.paragraphSpacing.dp))
                 Text(
-                    firstSentence(content.second),
+                    metadataText(firstSentence(content.second)),
                     Modifier.testTag("sample-next"),
                     style = style,
                     maxLines = 2,

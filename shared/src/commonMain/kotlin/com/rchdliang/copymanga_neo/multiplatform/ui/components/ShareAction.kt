@@ -47,6 +47,7 @@ val LocalShareViewModel = staticCompositionLocalOf<ShareViewModel?> { null }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareAction(target: ShareTarget) {
+    val displayTitle = if (target.simplifyTitle) metadataText(target.title) else target.title
     val preview = LocalInspectionMode.current
     val viewModel = if (preview) null else requireNotNull(LocalShareViewModel.current) {
         "Provide ShareViewModel with a real ShareLinkRepository at the application root."
@@ -77,7 +78,7 @@ fun ShareAction(target: ShareTarget) {
                     try {
                         viewModel?.link(target)?.fold(
                             onSuccess = { url ->
-                                requireNotNull(platform).shareText(target.title, "${target.title}\n$url")
+                                requireNotNull(platform).shareText(displayTitle, "$displayTitle\n$url")
                                     .onFailure {
                                         shareFailureMessage(it)?.let(toast::showToast)
                                     }

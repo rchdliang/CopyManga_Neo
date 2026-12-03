@@ -11,6 +11,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.Image
@@ -239,7 +240,7 @@ internal fun ColumnScope.NovelReaderImageGrid(
                             Icon(Icons.Outlined.VisibilityOff, null, Modifier.padding(6.dp).size(20.dp))
                         }
                     }
-                    Text(image.name.ifBlank { "插图 ${index + 1}" }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    Text(metadataText(image.name.ifBlank { "插图 ${index + 1}" }), Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -279,7 +280,7 @@ internal fun NovelReaderGallery(
                 TopAppBar(
                     title = {
                         Text(
-                            images[pager.currentPage].name.ifBlank { "插图 ${pager.currentPage + 1}" },
+                            metadataText(images[pager.currentPage].name.ifBlank { "插图 ${pager.currentPage + 1}" }),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface
                         )

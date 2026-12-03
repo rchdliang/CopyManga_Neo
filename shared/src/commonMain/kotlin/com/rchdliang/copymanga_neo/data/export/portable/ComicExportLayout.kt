@@ -3,6 +3,8 @@ package com.rchdliang.copymanga_neo.data.export.portable
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import kotlinx.serialization.json.*
 
 /** Names are display names only, never untrusted paths. */
@@ -12,9 +14,9 @@ internal fun exportName(value: String): String = value.map { character ->
     if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it
 }.ifBlank { "未命名" }
 internal fun exportId(value: String) = NovelTextDocument.sha256(value).take(12)
-internal fun chapterExportName(chapter: ComicExportChapter) =
-    "${chapter.index.toString().padStart(5, '0')}_${exportName(chapter.name)}_${exportId(chapter.uuid)}"
-internal fun comicExportName(comic: ComicExportComic) = "${exportName(comic.name)}_${exportId(comic.pathWord)}"
+internal fun chapterExportName(chapter: ComicExportChapter, name: String = chapter.name) =
+    "${chapter.index.toString().padStart(5, '0')}_${exportName(name)}_${exportId(chapter.uuid)}"
+internal fun comicExportName(comic: ComicExportComic, name: String = comic.name) = "${exportName(name)}_${exportId(comic.pathWord)}"
 internal fun exportFileName(name: String, extension: String): String {
     val suffix = "_${exportId(name)}" + if (extension.isEmpty()) "" else ".$extension"
     val budget = 220 - suffix.encodeToByteArray().size
@@ -52,11 +54,15 @@ fun imageExtension(header: ByteArray): String {
 data class ExportUnit(val id: String, val comic: ComicExportComic, val chapters: List<ComicExportChapter>, val name: String) {
     val bytes get() = chapters.sumOf { chapter -> chapter.pages.sumOf { it.size } }
 }
-internal fun exportUnits(plan: ComicExportPlan, format: ComicExportFormat): List<ExportUnit> = plan.comics.flatMap { comic ->
+internal fun exportUnits(
+    plan: ComicExportPlan, format: ComicExportFormat, converter: TraditionalChineseConverter? = null
+): List<ExportUnit> = plan.comics.flatMap { comic ->
+    val archiveConverter = converter.takeUnless { format == ComicExportFormat.IMAGES }
+    val comicName = comicExportName(comic, archiveConverter.displayText(comic.name))
     if (format == ComicExportFormat.ZIP) listOf(ExportUnit(comic.pathWord, comic, comic.chapters,
-        exportFileName("${comicExportName(comic)}_${comic.chapters.size}章", "zip")))
+        exportFileName("${comicName}_${comic.chapters.size}章", "zip")))
     else comic.chapters.map { chapter -> ExportUnit("${comic.pathWord}/${chapter.uuid}", comic, listOf(chapter),
-        exportFileName("${comicExportName(comic)}_${chapterExportName(chapter)}", format.extension)) }
+        exportFileName("${comicName}_${chapterExportName(chapter, archiveConverter.displayText(chapter.name))}", format.extension)) }
 }
 internal fun exportGroupName(comic: ComicExportComic, group: String): String {
     val groups = comic.chapters.map { it.group }.distinct().sorted()

@@ -3,6 +3,8 @@ package com.rchdliang.copymanga_neo.desktop
 import com.rchdliang.copymanga_neo.domain.model.DownloadTaskStatus
 import com.rchdliang.copymanga_neo.domain.repository.ComicExportRepository
 import com.rchdliang.copymanga_neo.domain.repository.DownloadRepository
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.platform.*
 import dev.nucleusframework.composenativetray.tray.impl.WindowsTrayInitializer
 import dev.nucleusframework.composenativetray.tray.impl.MacTrayInitializer
@@ -22,6 +24,7 @@ internal class NucleusDesktopTransferNotifications(
     applicationScope: CoroutineScope,
     private val downloads: DownloadRepository,
     private val exports: ComicExportRepository,
+    private val metadataConverters: Flow<TraditionalChineseConverter?>,
     private val onOpenDownloads: () -> Unit,
     private val onWarning: (String) -> Unit,
     private val onOpenApplication: () -> Unit,
@@ -75,8 +78,9 @@ internal class NucleusDesktopTransferNotifications(
                     }
                     combine(downloads.getDownloadProgress(), downloads.getTasks(), exports.state) { progress, tasks, export ->
                         Triple(progress.values.toList(), tasks.isNotEmpty(), export)
-                    }.collect { (progress, hasTasks, export) ->
-                        val presentation = desktopTransferPresentation(progress, export)
+                    }.combine(metadataConverters, ::Pair).collect { (transfer, converter) ->
+                        val (progress, hasTasks, export) = transfer
+                        val presentation = converter.displayText(desktopTransferPresentation(progress, export))
                         withContext(Dispatchers.IO) {
                             updateTray(icon.toString(), presentation.take(120),
                                 onLeftClick = { action { onOpenDownloads() } }, menuContent = {
@@ -105,7 +109,7 @@ internal class NucleusDesktopTransferNotifications(
                                     Item("退出应用…") { action { onQuit() } }
                                 })
                         }
-                        tracker.events(progress, export).forEach { notice ->
+                        tracker.events(progress, export, converter).forEach { notice ->
                             try {
                                 withContext(Dispatchers.IO) {
                                     if (windowsToasts != null) windowsToasts.send(notice)

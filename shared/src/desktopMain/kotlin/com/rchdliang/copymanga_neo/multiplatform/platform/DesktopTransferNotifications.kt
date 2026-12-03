@@ -3,6 +3,8 @@ package com.rchdliang.copymanga_neo.multiplatform.platform
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.ComicExportRepository
 import com.rchdliang.copymanga_neo.domain.repository.DownloadRepository
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.swing.Swing
@@ -28,6 +30,7 @@ class DesktopTransferNotifications(
     private val downloads: DownloadRepository,
     private val exports: ComicExportRepository,
     private val applicationIcon: Image,
+    private val metadataConverters: Flow<TraditionalChineseConverter?>,
     private val onOpenDownloads: () -> Unit,
     private val onWarning: (String) -> Unit,
     private val onOpenApplication: () -> Unit = onOpenDownloads,
@@ -85,8 +88,9 @@ class DesktopTransferNotifications(
                 mutableStatus.value = DesktopNotificationStatus.Available
                 combine(downloads.getDownloadProgress(), downloads.getTasks(), exports.state) { progress, tasks, export ->
                     Triple(progress.values.toList(), tasks.isNotEmpty(), export)
-                }.collect { (progress, hasTasks, export) ->
-                    val presentation = desktopTransferPresentation(progress, export)
+                }.combine(metadataConverters, ::Pair).collect { (transfer, converter) ->
+                    val (progress, hasTasks, export) = transfer
+                    val presentation = converter.displayText(desktopTransferPresentation(progress, export))
                     created.toolTip = presentation.take(120)
                     if (presentation == "CopyManga Neo") {
                         if (progressItem.parent != null) menu.remove(progressItem)
@@ -98,7 +102,7 @@ class DesktopTransferNotifications(
                     resume.isEnabled = progress.any { it.status in resumableStatuses }
                     cancelDownloads.isEnabled = hasTasks
                     cancelExport.isEnabled = export.running
-                    tracker.events(progress, export).forEach { event ->
+                    tracker.events(progress, export, converter).forEach { event ->
                         created.displayMessage(event.title, event.message,
                             if (event.error) TrayIcon.MessageType.ERROR else TrayIcon.MessageType.INFO)
                     }
@@ -140,9 +144,11 @@ data class DesktopTransferNotice(val title: String, val message: String, val err
 /** Pure event projection keeps progress updates from repeating completion/error balloons. */
 class DesktopTransferNotificationTracker {
     private val announced = linkedSetOf<String>()
-    fun events(downloads: List<DownloadProgressInfo>, export: ComicExportState): List<DesktopTransferNotice> = buildList {
+    fun events(downloads: List<DownloadProgressInfo>, export: ComicExportState, converter: TraditionalChineseConverter? = null): List<DesktopTransferNotice> = buildList {
         fun once(key: String, notice: DesktopTransferNotice) {
-            if (announced.add(key)) add(notice)
+            if (announced.add(key)) add(notice.copy(
+                title = converter.displayText(notice.title), message = converter.displayText(notice.message)
+            ))
             while (announced.size > 256) announced.remove(announced.first())
         }
         downloads.forEach { item ->

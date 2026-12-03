@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeProgressAllowed
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteProgressFlushEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -1286,7 +1287,7 @@ fun ReaderSuccessContent(
         onSelect = { pendingInitialPage.value = 0; showCatalog = false; onSelectCatalog(it) },
         onRetry = onLoadCatalog, onDismiss = { showCatalog = false })
     if (showImageMenu) ReaderImageActionDialog(
-        selectedTitle, selectedSource,
+        metadataText(selectedTitle), selectedSource,
         onRefresh = { showImageMenu = false; onRefresh() }, onDismiss = { showImageMenu = false },
         viewModel = services!!.imageActions,
         platform = services.platform

@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UnsavedChangesDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
@@ -191,7 +192,7 @@ internal fun NovelAnnotationEditor(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Text(
-                        selected.text,
+                        metadataText(selected.text),
                         Modifier.padding(12.dp),
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -288,7 +289,7 @@ internal fun ColumnScope.NovelReaderAnnotations(
             ListItem(
                 headlineContent = {
                     Text(
-                        annotation.text.replace('\n', ' '),
+                        metadataText(annotation.text.replace('\n', ' ')),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface
@@ -296,7 +297,7 @@ internal fun ColumnScope.NovelReaderAnnotations(
                 },
                 supportingContent = {
                     Text(
-                        annotation.volumeName + if (annotation.note.isNotBlank()) "\n" + annotation.note else "",
+                        metadataText(annotation.volumeName) + if (annotation.note.isNotBlank()) "\n" + metadataText(annotation.note) else "",
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

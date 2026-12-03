@@ -67,6 +67,7 @@ import com.rchdliang.copymanga_neo.domain.reading.NovelBookMatch
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookSearchProgress
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextMatch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 /** 搜索是覆盖在正文上的独立面板，IME 和结果数量不会改变阅读区尺寸。 */
 @Composable
@@ -246,7 +247,7 @@ internal fun NovelReaderSearchPanel(
         }
         if (!dirty) state.progress.error?.let { error ->
             Text(
-                error, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                metadataText(error), Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
             )
         }
@@ -272,13 +273,13 @@ internal fun NovelReaderSearchPanel(
                 val active =
                     group.any { it.key == state.selected?.key } || state.selected == null && index == 0
                 val colors = MaterialTheme.colorScheme
-                val excerpt = remember(hit, colors) {
-                    AnnotatedString.Builder(hit.match.excerpt).apply {
-                        val start = hit.match.matchStart.coerceIn(0, length)
-                        val end = hit.match.matchEnd.coerceIn(start, length)
-                        if (start < end) addStyle(
-                            SpanStyle(color = colors.primary), start, end
-                        )
+                val match = hit.match
+                val displayExcerpt = metadataText(match.excerpt)
+                val excerpt = remember(match, displayExcerpt, colors) {
+                    val start = excerptDisplayOffset(match.excerpt, displayExcerpt, match.matchStart)
+                    val end = excerptDisplayOffset(match.excerpt, displayExcerpt, match.matchEnd)
+                    AnnotatedString.Builder(displayExcerpt).apply {
+                        if (start < end) addStyle(SpanStyle(color = colors.primary), start, end)
                     }.toAnnotatedString()
                 }
                 Surface(
@@ -299,8 +300,8 @@ internal fun NovelReaderSearchPanel(
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (hit.chapterName.isBlank() || hit.chapterName == hit.volumeName) hit.volumeName
-                                else hit.volumeName + " · " + hit.chapterName,
+                                metadataText(if (hit.chapterName.isBlank() || hit.chapterName == hit.volumeName) hit.volumeName
+                                    else hit.volumeName + " · " + hit.chapterName),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleSmall,
@@ -408,3 +409,18 @@ private fun NovelSearchPreview() {
         }
     }
 }
+
+// tw2s 对应的汉字可能占用不同数量的 UTF-16 单元（例如“二噁英”）。
+private fun excerptDisplayOffset(original: String, display: String, offset: Int): Int {
+    if (original == display) return offset.coerceIn(0, display.length)
+    var sourceIndex = 0
+    var displayIndex = 0
+    while (sourceIndex < offset && sourceIndex < original.length && displayIndex < display.length) {
+        sourceIndex += original.codePointWidthAt(sourceIndex)
+        displayIndex += display.codePointWidthAt(displayIndex)
+    }
+    return displayIndex
+}
+
+private fun String.codePointWidthAt(index: Int): Int =
+    if (this[index].isHighSurrogate() && getOrNull(index + 1)?.isLowSurrogate() == true) 2 else 1

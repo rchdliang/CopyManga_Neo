@@ -15,6 +15,8 @@ import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.AppSettingsRepository
 import com.rchdliang.copymanga_neo.domain.repository.StorageRepository
+import com.rchdliang.copymanga_neo.domain.repository.enabledConverters
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -79,6 +81,7 @@ private class AppResourcePool<K, V : Any>(private val dispose: (V) -> Unit) {
 class PortableAppGraph private constructor(
     val repositories: AppRepositories,
     val downloadManager: DownloadManager,
+    val metadataConverters: Flow<TraditionalChineseConverter?>,
     val imageLoader: (Int) -> ImageLoader,
     val warnings: StateFlow<List<String>>,
     private val closeResources: () -> Unit,
@@ -211,7 +214,10 @@ class PortableAppGraph private constructor(
                 val manager = DownloadManager(manga, records, cache, KtorDownloadImageTransport(downloadServices.clientProvider, networkState = state),
                     downloadServices.runtime, DownloadQueueStore(documents), downloadServices.networkPolicy, network, comments, access, novels, session, appScope, deferRestoration = true, sourceGeneration = { state.snapshot.generation })
                 val downloads = PortableDownloadRepository(records, manager, access)
-                val export = PortableComicExportRepository(downloads, services.comicExportIo, documents, access, appScope, services.beforeExport)
+                val dictionary = portableChineseDictionary(documents, client)
+                val metadataConverters = dictionary.enabledConverters(appSettings)
+                val export = PortableComicExportRepository(downloads, services.comicExportIo, documents, access, appScope,
+                    beforeStart = services.beforeExport, metadataConverter = { metadataConverters.first() })
                 // 首帧之后预热；通知/下载命令可以直接 await，不依赖界面或帧时钟。
                 val background = appScope.launch(start = CoroutineStart.LAZY) {
                     probe.mark("background_start")
@@ -278,7 +284,7 @@ class PortableAppGraph private constructor(
                 }
                 val imageActions = PortableReaderImageRepository(KtorReaderImageTransport(client), services.readerImageIo)
                 val novelIllustrations = PortableNovelIllustrationExportRepository(imageActions, services.readerImageIo,
-                    services.comicExportIo, cache, documents) { state.snapshot.generation }
+                    services.comicExportIo, cache, documents, metadataConverter = { metadataConverters.first() }) { state.snapshot.generation }
                 val storageBase = PortableStorageRepository(cache, novelCache)
                 suspend fun storageAction(block: suspend () -> Unit): Result<Unit> = try {
                     block(); Result.success(Unit)
@@ -304,7 +310,7 @@ class PortableAppGraph private constructor(
                     PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData, backupMutex,
                         PortableScopedBackup(scopedRestore, users, { localReading.flush().getOrThrow() }, backupMutex)), logs, imageActions, export, debugStore,
                     startBackground = { if (background.start()) trace("shell_frame") }, comicMetadata = metadata,
-                    novelIllustrations = novelIllustrations, chineseDictionary = portableChineseDictionary(documents, client), startupTrace = probe,
+                    novelIllustrations = novelIllustrations, chineseDictionary = dictionary, startupTrace = probe,
                     shelfReading = shelfReading, webDav = webDav,
                     retryCloudReadingSync = { cloudReading.retry("app_resume") },
                     appInfo = object : com.rchdliang.copymanga_neo.domain.repository.AppInfoRepository {
@@ -315,7 +321,7 @@ class PortableAppGraph private constructor(
                 trace("core_ready")
                 probe.mark("core_ready")
                 completed = true
-                return PortableAppGraph(repositories, manager, ::imageLoader, warnings, ::closeAll, { drainGraphLifetime(lifetime, ::closeAll) })
+                return PortableAppGraph(repositories, manager, metadataConverters, ::imageLoader, warnings, ::closeAll, { drainGraphLifetime(lifetime, ::closeAll) })
             } finally { if (!completed) drainGraphLifetime(lifetime, ::closeAll) }
         }
     }

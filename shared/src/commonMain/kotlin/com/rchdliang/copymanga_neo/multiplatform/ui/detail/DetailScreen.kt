@@ -424,7 +424,7 @@ fun DetailScreen(
                     )
             ) {
                 Text(
-                    text = loadingData.name,
+                    text = metadataText(loadingData.name),
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = MaterialTheme.colorScheme.onSurface
                 )

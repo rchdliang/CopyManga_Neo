@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.domain.repository.ChineseDictionaryRepository
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
 import com.rchdliang.copymanga_neo.multiplatform.app.measure
 
@@ -18,7 +19,7 @@ private val LocalMetadataConverter = compositionLocalOf<TraditionalChineseConver
 @Composable
 fun metadataText(original: String): String {
     val converter = LocalMetadataConverter.current
-    return remember(original, converter) { converter?.convert(original) ?: original }
+    return remember(original, converter) { converter.displayText(original) }
 }
 
 /** 开启时恢复本地词典；缺失时自动下载，关闭开关立即恢复原文。 */

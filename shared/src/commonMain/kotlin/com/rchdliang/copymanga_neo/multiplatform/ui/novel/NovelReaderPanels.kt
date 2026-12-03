@@ -21,6 +21,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDia
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import kotlin.math.roundToInt
 
 @Composable
@@ -70,7 +71,7 @@ internal fun ColumnScope.NovelReaderBookmarks(
             val last = bookmarks.getOrNull(index + 1)?.chapter != bookmark.chapter
             Column {
                 if (first) Text(
-                    bookmark.name,
+                    metadataText(bookmark.name),
                     Modifier.padding(start = 12.dp, top = if (index == 0) 6.dp else 12.dp, bottom = 6.dp)
                         .semantics { heading() },
                     style = MaterialTheme.typography.labelLarge,
@@ -104,12 +105,12 @@ internal fun ColumnScope.NovelReaderBookmarks(
                     colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     verticalAlignment = Alignment.CenterVertically,
                     leadingContent = { Icon(if (illustration == null) Icons.Outlined.BookmarkBorder else Icons.Outlined.Image, null) },
-                    supportingContent = detail?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                    supportingContent = detail?.let { { Text(metadataText(it), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
                     trailingContent = {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "删除这条书签") }
                     }
                 ) {
-                    Text(illustration?.name ?: lineLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(metadataText(illustration?.name ?: lineLabel), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }

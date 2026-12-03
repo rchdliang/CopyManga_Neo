@@ -5,7 +5,8 @@ package com.rchdliang.copymanga_neo.domain.model
 data class ShareTarget(
     val title: String,
     val pathSegments: List<String>,
-    val query: Map<String, String> = emptyMap()
+    val query: Map<String, String> = emptyMap(),
+    val simplifyTitle: Boolean = true
 ) {
     companion object {
         fun comic(pathWord: String, title: String) =
@@ -50,7 +51,7 @@ data class ShareTarget(
 
         fun search(query: String, type: QueryType?) = ShareTarget(
             "搜索：$query", listOf("search"),
-            mapOf("q" to query, "q_type" to type?.value.orEmpty())
+            mapOf("q" to query, "q_type" to type?.value.orEmpty()), simplifyTitle = type != QueryType.AUTHOR
         )
 
         /** H5 搜索页只声明内容类型；关键词及查询类型保留在分享文字中。 */
@@ -63,7 +64,7 @@ data class ShareTarget(
             }
             return ShareTarget(
                 "轻小说搜索（$typeLabel）：$query", listOf("h5", "searchContent"),
-                mapOf("type" to "novel")
+                mapOf("type" to "novel"), simplifyTitle = type != QueryType.AUTHOR
             )
         }
     }

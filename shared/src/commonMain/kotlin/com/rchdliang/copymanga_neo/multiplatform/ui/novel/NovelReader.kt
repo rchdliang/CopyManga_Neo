@@ -578,7 +578,7 @@ private fun NovelReaderBody(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                pageLabel ?: volume.volume.name,
+                                pageLabel ?: metadataText(volume.volume.name),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,

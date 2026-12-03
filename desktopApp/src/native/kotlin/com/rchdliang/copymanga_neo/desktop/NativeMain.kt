@@ -323,6 +323,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                 ) }
                 val notifications = graph?.let { ready -> NucleusDesktopTransferNotifications(
                     applicationScope = scope, downloads = ready.repositories.downloads, exports = ready.repositories.export,
+                    metadataConverters = ready.metadataConverters,
                     onOpenDownloads = { scope.launch { reopen(downloads = true) } },
                     onOpenApplication = { scope.launch { reopen() } },
                     onQuit = { scope.launch {

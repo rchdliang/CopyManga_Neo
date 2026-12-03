@@ -95,16 +95,17 @@ class DownloadService : Service() {
             }
         }
         if (monitor == null) monitor = scope.launch(errors) {
-            downloads = sharedContainer.awaitGraph().downloadManager
+            val graph = sharedContainer.awaitGraph()
+            downloads = graph.downloadManager
             combine(
                 downloads.downloadProgress,
                 downloads.activeTask,
-                commands
-            ) { progress, active, pending ->
-                DownloadNotificationState(progress.values.toList(), active?.taskKey, pending)
-            }.conflate().collect { state ->
+                commands, graph.metadataConverters
+            ) { progress, active, pending, converter ->
+                DownloadNotificationState(progress.values.toList(), active?.taskKey, pending) to converter
+            }.conflate().collect { (state, converter) ->
                 updateWakeLock(state)
-                notifications.update(state)
+                notifications.update(state, converter)
                 if (!state.isRunning) {
                     // 给同时进入的开始/继续命令留出合并窗口；退出前再次核对最新状态。
                     delay(500.milliseconds)
@@ -123,7 +124,7 @@ class DownloadService : Service() {
                                     STOP_FOREGROUND_REMOVE
                                 } else STOP_FOREGROUND_DETACH
                             )
-                            notifications.update(latest)
+                            notifications.update(latest, converter)
                         }
                     }
                 } else {

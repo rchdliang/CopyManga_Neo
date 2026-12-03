@@ -28,8 +28,8 @@ interface ComicExportRepository {
     fun cancel()
     suspend fun dismiss(): Result<Unit>
 
-    /** 只根据输入描述剩余输出的保存位置，不执行文件操作。 */
-    fun describeLocation(
+    /** 按当前显示偏好生成建议文件名，供系统保存位置选择器使用。 */
+    suspend fun describeLocation(
         plan: ComicExportPlan,
         format: ComicExportFormat,
         previousOutputs: List<ComicExportOutput> = emptyList()

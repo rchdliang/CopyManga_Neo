@@ -8,6 +8,7 @@ import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
 import com.rchdliang.copymanga_neo.domain.repository.ComicExportRepository
 import com.rchdliang.copymanga_neo.domain.repository.DownloadRepository
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +34,8 @@ class PortableComicExportRepository(
     private val storage: DocumentStorage,
     private val access: LocalDownloadAccess,
     private val scope: CoroutineScope,
-    private val beforeStart: suspend () -> Unit = {}
+    private val beforeStart: suspend () -> Unit = {},
+    private val metadataConverter: suspend () -> TraditionalChineseConverter? = { null }
 ) : ComicExportRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val document = DocumentStore(storage, "comic-export-task.json", ComicExportState.serializer(), ComicExportState())
@@ -113,10 +115,10 @@ class PortableComicExportRepository(
             else json.decodeFromJsonElement(ComicExportDraft.serializer(), value)
         }
     }
-    override fun describeLocation(
+    override suspend fun describeLocation(
         plan: ComicExportPlan, format: ComicExportFormat, previousOutputs: List<ComicExportOutput>
     ): ComicExportLocation? {
-        val remaining = exportUnits(plan, format).filter { unit -> previousOutputs.none { it.id == unit.id } }
+        val remaining = exportUnits(plan, format, metadataConverter()).filter { unit -> previousOutputs.none { it.id == unit.id } }
         return remaining.firstOrNull()?.let { ComicExportLocation(format == ComicExportFormat.IMAGES || remaining.size != 1, it.name, format.mimeType) }
     }
     override suspend fun start(
@@ -126,7 +128,7 @@ class PortableComicExportRepository(
         commands.withLock {
             restoration.await()
             check(!mutable.value.running) { "已有导出任务正在执行" }
-            val units = exportUnits(plan, format).filter { unit -> previousOutputs.none { it.id == unit.id } }
+            val units = exportUnits(plan, format, metadataConverter()).filter { unit -> previousOutputs.none { it.id == unit.id } }
             require(units.isNotEmpty()) { "所有文件已经导出完成" }
             require(directory || (units.size == 1 && format != ComicExportFormat.IMAGES)) { "批量导出需要选择目录" }
             require(destination.isNotBlank()) { "请选择保存位置" }

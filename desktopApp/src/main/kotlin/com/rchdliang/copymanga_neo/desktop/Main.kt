@@ -277,6 +277,7 @@ private fun runPrimary(instance: DesktopInstanceGuard) {
                 ) }
                 val notifications = graph?.let { ready -> DesktopTransferNotifications(
                     applicationScope = scope, downloads = ready.repositories.downloads, exports = ready.repositories.export,
+                    metadataConverters = ready.metadataConverters,
                     applicationIcon = appIcons.trayImage,
                     onOpenDownloads = { scope.launch { reopen(downloads = true) } },
                     onOpenApplication = { scope.launch { reopen() } },

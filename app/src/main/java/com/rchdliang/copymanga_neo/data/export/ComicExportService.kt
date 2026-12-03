@@ -16,6 +16,8 @@ import android.provider.DocumentsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.AndroidSharedActivity
 import com.rchdliang.copymanga_neo.data.download.DownloadNotifications
 import com.rchdliang.copymanga_neo.domain.model.ComicExportState
@@ -29,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
@@ -72,10 +75,7 @@ class ComicExportService : Service() {
         try {
             startForeground(
                 ID,
-                notification(
-                    sharedContainer.current?.repositories?.export?.state?.value
-                        ?: ComicExportState()
-                ),
+                notification(ComicExportState(status = ComicExportStatus.RUNNING, current = "正在准备导出")),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
             wakeLock = getSystemService(PowerManager::class.java)
@@ -92,13 +92,14 @@ class ComicExportService : Service() {
             return
         }
         scope.launch {
-            exports = sharedContainer.awaitGraph().repositories.export
-            exports.state.sample(500).collect { state ->
+            val graph = sharedContainer.awaitGraph()
+            exports = graph.repositories.export
+            exports.state.combine(graph.metadataConverters, ::Pair).sample(500).collect { (state, converter) ->
                 if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
                         this@ComicExportService, Manifest.permission.POST_NOTIFICATIONS
                     ) == PackageManager.PERMISSION_GRANTED
                 ) {
-                    notifications.notify(ID, notification(state))
+                    notifications.notify(ID, notification(state, converter))
                 }
                 if (!state.running) {
                     sharedContainer.exports.stopped(this@ComicExportService)
@@ -114,7 +115,7 @@ class ComicExportService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(state: ComicExportState): android.app.Notification {
+    private fun notification(state: ComicExportState, converter: TraditionalChineseConverter? = null): android.app.Notification {
         val returnToApp = Intent(this, AndroidSharedActivity::class.java)
             .setAction(DownloadNotifications.OPEN_DOWNLOADS)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -134,20 +135,21 @@ class ComicExportService : Service() {
             else -> retry
         }
         val hint = when {
-            state.running -> state.current
+            state.running -> converter.displayText(state.current)
             files.size > 1 -> "点按分享 ${files.size} 个导出文件"
             files.size == 1 -> "点按选择应用打开 ${files.first().name}"
             folders.isNotEmpty() -> "点按选择文件管理器打开导出目录"
             else -> "点按重新选择保存位置并重试"
         }
-        val details = if (state.running) state.current else buildString {
-            append(state.resultMessage()).append('\n').append(hint)
+        val title = if (state.running) "正在导出漫画" else converter.displayText(state.resultMessage())
+        val details = if (state.running) hint else buildString {
+            append(title).append('\n').append(hint)
             state.failures.take(5)
-                .forEach { append('\n').append(it.name).append("：").append(it.message) }
+                .forEach { append('\n').append(it.name).append("：").append(converter.displayText(it.message)) }
         }
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle(if (state.running) "正在导出漫画" else state.resultMessage())
+            .setContentTitle(title)
             .setContentText(hint).setStyle(NotificationCompat.BigTextStyle().bigText(details))
             .setContentIntent(activityIntent(resultIntent, ID)).setOnlyAlertOnce(true)
             .setOngoing(state.running).setAutoCancel(!state.running)

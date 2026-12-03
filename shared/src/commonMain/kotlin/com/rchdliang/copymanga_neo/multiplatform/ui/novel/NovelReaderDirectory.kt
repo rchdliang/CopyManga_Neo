@@ -98,6 +98,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
 import com.rchdliang.copymanga_neo.domain.model.NovelSection
 import com.rchdliang.copymanga_neo.domain.model.NovelVolume
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -276,7 +277,7 @@ internal fun NovelReaderDirectory(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    displayBookTitle(reading.book.path, reading.book.name),
+                    metadataText(displayBookTitle(reading.book.path, reading.book.name)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -378,8 +379,8 @@ internal fun NovelReaderDirectory(
                             }
                             ListItem(
                                 headlineContent = {
-                                    Text(section?.name?.trim()?.ifBlank { "未命名章节" }
-                                        ?: "卷首 / 完整正文",
+                                    Text(metadataText(section?.name?.trim()?.ifBlank { "未命名章节" }
+                                        ?: "卷首 / 完整正文"),
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -474,7 +475,7 @@ private fun NovelDirectoryVolume(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    volume.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    metadataText(volume.name), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )

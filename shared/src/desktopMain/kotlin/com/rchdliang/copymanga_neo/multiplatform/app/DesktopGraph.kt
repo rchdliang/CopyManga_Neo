@@ -19,6 +19,7 @@ class DesktopGraph private constructor(
     private val buildInfo: com.rchdliang.copymanga_neo.multiplatform.ui.profile.AppBuildInfo
 ) : AutoCloseable {
     val repositories get() = graph.repositories
+    val metadataConverters get() = graph.metadataConverters
     val startupWarnings get() = graph.startupWarnings
     fun platforms(host: DesktopPlatformHost) = AppPlatforms(host, host, host, host, host, graph.imageLoader, host, buildInfo)
     override fun close() = graph.close()

@@ -56,6 +56,7 @@ import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.domain.model.safeBookTitle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.formattedReadingDate
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 @Composable
 fun LocalLibraryScreen(
@@ -290,7 +291,7 @@ private fun ReadingRecordCard(
             }
         }
     ) {
-        Text(record.name.ifBlank { "章节信息暂缺" } + if (record.kind == "comic") " · 第 ${record.page + 1} 页" else " · 第 ${record.line + 1} 行",
+        Text(metadataText(record.name.ifBlank { "章节信息暂缺" }) + if (record.kind == "comic") " · 第 ${record.page + 1} 页" else " · 第 ${record.line + 1} 行",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(

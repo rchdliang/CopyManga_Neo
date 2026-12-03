@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.domain.text
 
+fun TraditionalChineseConverter?.displayText(original: String): String = this?.convert(original) ?: original
+
 /**
  * 使用可选下载的 OpenCC tw2s 词典，按词组最长匹配转换显示文字。
  * 输入始终保留在业务模型中；此转换器不参与标识、查询参数或黑名单匹配。

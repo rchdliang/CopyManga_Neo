@@ -107,8 +107,8 @@ class ComicExportViewModel constructor(
         if (destinationPicker?.isActive == true) return
         destinationPicker = viewModelScope.launch(handler) {
             restoration.join()
-            val location = claimLocation() ?: return@launch
             try {
+                val location = claimLocation() ?: return@launch
                 platform.pickDestination(location).fold(
                     onSuccess = { destination -> saveDestination(destination) },
                     onFailure = { error ->
@@ -126,7 +126,7 @@ class ComicExportViewModel constructor(
         }
     }
 
-    fun claimLocation(): ComicExportLocation? {
+    private suspend fun claimLocation(): ComicExportLocation? {
         val state = mutableUi.value
         val plan = state.plan ?: return null
         if (!state.pickLocation) return null

@@ -7,6 +7,8 @@ import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.reading.NovelReaderDocument
 import com.rchdliang.copymanga_neo.domain.repository.*
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +29,7 @@ class PortableNovelIllustrationExportRepository(
     private val archives: ComicExportIo,
     private val cache: CacheStorage,
     private val documents: DocumentStorage,
+    private val metadataConverter: suspend () -> TraditionalChineseConverter? = { null },
     private val generation: () -> Long
 ) : NovelIllustrationExportRepository {
     private val mutex = Mutex()
@@ -35,8 +38,14 @@ class PortableNovelIllustrationExportRepository(
         MapSerializer(String.serializer(), Long.serializer()), emptyMap())
 
     override suspend fun prepareImage(volume: NovelReadingVolume, image: NovelSection): Result<ReaderExportImage> {
+        return prepareImage(volume, image, metadataConverter())
+    }
+
+    private suspend fun prepareImage(
+        volume: NovelReadingVolume, image: NovelSection, converter: TraditionalChineseConverter?
+    ): Result<ReaderExportImage> {
         val version = generation()
-        val title = "${volume.book.name}_${volume.volume.name}_${image.name}"
+        val title = converter.displayText("${volume.book.name}_${volume.volume.name}_${image.name}")
         val local = volume.cachedImages[image.image]
         if (local != null) {
             val cached = images.prepare(local, title)
@@ -63,7 +72,7 @@ class PortableNovelIllustrationExportRepository(
             for ((position, illustration) in illustrations.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 check(version == generation()) { "会话已变化，请重新导出" }
-                val image = prepareImage(volume, illustration).fold({ it }, { throw it })
+                val image = prepareImage(volume, illustration, null).fold({ it }, { throw it })
                 val bytes = imageIo.readPrepared(image, 64 * 1024 * 1024)
                 val extension = imageExtension(bytes.copyOf(minOf(bytes.size, 64)))
                 val path = prefix(id) + (position + 1).toString().padStart(5, '0') + "." + extension
@@ -71,7 +80,10 @@ class PortableNovelIllustrationExportRepository(
                 prepared += path
             }
             check(version == generation()) { "会话已变化，请重新导出" }
-            val name = exportFileName("${exportName(volume.book.name)}_${exportName(volume.volume.name)}_插图", "zip")
+            val converter = metadataConverter()
+            val bookName = exportName(converter.displayText(volume.book.name))
+            val volumeName = exportName(converter.displayText(volume.volume.name))
+            val name = exportFileName("${bookName}_${volumeName}_插图", "zip")
             documents.write(key(id), json.encodeToString(IllustrationDraft.serializer(),
                 IllustrationDraft(name, volume.book.name, volume.volume.name, prepared)))
             Result.success(ReaderExportImage("novel-zip:$id", "application/zip", name))

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,8 +183,8 @@ private fun ExportCountRow(title: String, count: String, style: TextStyle, subti
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
-            Text(title, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+            Text(metadataText(title), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(metadataText(subtitle), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         MetadataPill(count, Modifier.align(Alignment.CenterVertically), compact = true)
@@ -202,7 +203,7 @@ internal fun SkippedExportChapters(skipped: List<String>) {
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "收起原因" else "查看原因")
         }
         if (expanded) skipped.forEach {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(metadataText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp))
         }
     }
@@ -220,7 +221,7 @@ private fun ExportRangeDialog(group: ExportChapterGroup, onDismiss: () -> Unit, 
         title = { Text("选择区间") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${group.comicName} · ${group.displayName()}")
+                Text(metadataText("${group.comicName} · ${group.displayName()}"))
                 Text("序号 1–${group.chapters.size} · 替换本组选择", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(first, { first = it }, label = { Text("起始序号") }, singleLine = true,
@@ -229,7 +230,7 @@ private fun ExportRangeDialog(group: ExportChapterGroup, onDismiss: () -> Unit, 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 if (valid) {
-                    LabelWithPill("${group.chapters[start - 1].name} 至 ${group.chapters[end - 1].name}", "${end - start + 1} 章",
+                    LabelWithPill(metadataText("${group.chapters[start - 1].name} 至 ${group.chapters[end - 1].name}"), "${end - start + 1} 章",
                         style = MaterialTheme.typography.bodySmall, compact = true)
                 } else Text("序号范围无效", color = MaterialTheme.colorScheme.error)
             }

@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppCommandMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommand
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MenuCommandGroup
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
@@ -501,7 +502,7 @@ internal fun CommentsContent(
                             MetadataPill(state.feed.total.toString())
                         }
                         Text(
-                            if (state.feed.localOnly) "$title · 离线评论" else title,
+                            metadataText(title) + if (state.feed.localOnly) " · 离线评论" else "",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1, overflow = TextOverflow.Ellipsis

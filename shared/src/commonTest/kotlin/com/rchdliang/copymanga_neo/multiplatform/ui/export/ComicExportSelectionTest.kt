@@ -124,7 +124,7 @@ class ComicExportSelectionTest {
         override suspend fun awaitRestoration() = Result.success(Unit)
         override fun cancel() = Unit
         override suspend fun dismiss() = Result.success(Unit)
-        override fun describeLocation(plan: ComicExportPlan, format: ComicExportFormat, previousOutputs: List<ComicExportOutput>) =
+        override suspend fun describeLocation(plan: ComicExportPlan, format: ComicExportFormat, previousOutputs: List<ComicExportOutput>) =
             ComicExportLocation(true, "export", format.mimeType)
     }
 }

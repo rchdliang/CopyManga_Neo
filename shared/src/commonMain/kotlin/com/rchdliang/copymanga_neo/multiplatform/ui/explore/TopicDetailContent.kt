@@ -141,7 +141,7 @@ internal fun TopicComicCard(
         )
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                if (pending) "" else comic.name,
+                if (pending) "" else metadataText(comic.name),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 minLines = 2,

@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.history
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
@@ -278,11 +279,11 @@ private fun HistoryRow(item: BrowseHistoryItem, enabled: Boolean, onClick: () ->
         enabled = enabled,
         onClick = onClick
     ) {
-        Text("上次读到：${item.lastReadChapterName?.takeIf { it.isNotBlank() } ?: "暂无章节记录"}",
+        Text("上次读到：${metadataText(item.lastReadChapterName?.takeIf { it.isNotBlank() } ?: "暂无章节记录")}",
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         item.latestChapterName?.takeIf { it.isNotBlank() }?.let {
             Text(
-                "最新章节：$it", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "最新章节：${metadataText(it)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
         }
