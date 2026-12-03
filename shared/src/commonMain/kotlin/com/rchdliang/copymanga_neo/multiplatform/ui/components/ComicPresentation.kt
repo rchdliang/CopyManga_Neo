@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
+import com.rchdliang.copymanga_neo.domain.model.DownloadKind
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.withFallback
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
@@ -44,7 +45,7 @@ import kotlin.math.roundToInt
 internal data class ComicExpansion(
     val id: String, val path: String, val name: String, val cover: String?,
     val subtitle: String?, val status: String?, val bounds: Rect, val onClick: () -> Unit,
-    val novel: NovelBook? = null, val rank: Int? = null, val coverLabel: String? = null
+    val novel: NovelBook? = null, val rank: Int? = null, val coverKind: DownloadKind? = null
 )
 
 internal data class ComicPresentationContext(
@@ -182,7 +183,7 @@ internal fun BookPresentationHost(
                         subtitle = selected.subtitle,
                         statusText = selected.status,
                         rank = selected.rank,
-                        coverLabel = selected.coverLabel,
+                        coverKind = selected.coverKind,
                         comicPathWord = selected.path,
                         modifier = Modifier.width(coverWidth),
                         floating = true

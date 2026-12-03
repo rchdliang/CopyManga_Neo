@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
 import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
+import com.rchdliang.copymanga_neo.domain.model.DownloadKind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +78,7 @@ fun ComicCard(
     allowPendingContent: Boolean = false,
     novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null,
     rank: Int? = null,
-    coverLabel: String? = null
+    coverKind: DownloadKind? = null
 ) {
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
@@ -143,7 +144,7 @@ fun ComicCard(
                         presentation.expand(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
-                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverLabel
+                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverKind
                             )
                         )
                     }
@@ -225,12 +226,14 @@ fun ComicCard(
             )
         }
 
-        if (coverLabel != null && rank == null) {
+        if (coverKind != null && rank == null) {
+            val colors = MaterialTheme.colorScheme
+            val isNovel = coverKind == DownloadKind.NOVEL
             MetadataPill(
-                coverLabel, Modifier.align(Alignment.TopEnd).padding(6.dp),
+                if (isNovel) "小说" else "漫画", Modifier.align(Alignment.TopEnd).padding(6.dp),
                 compact = true, shape = MaterialTheme.shapes.extraSmall,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
+                containerColor = if (isNovel) colors.tertiary else colors.primary,
+                contentColor = if (isNovel) colors.onTertiary else colors.onPrimary
             )
         }
 

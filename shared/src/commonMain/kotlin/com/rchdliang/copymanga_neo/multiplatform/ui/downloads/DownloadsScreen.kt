@@ -323,7 +323,7 @@ internal fun DownloadsContent(
                                 ComicCard(
                                     name = displayBookTitle(book.path, book.name),
                                     cover = book.cover,
-                                    subtitle = "${downloaded.volumes.size} 卷", coverLabel = "小说",
+                                    subtitle = "${downloaded.volumes.size} 卷", coverKind = DownloadKind.NOVEL,
                                     isSelected = item.key in uiState.selectedKeys,
                                     sharedTransitionKey = if (uiState.isSelectionMode) null else "novel:downloads:${book.path}",
                                     comicPathWord = novelTransitionPath(book.path),
@@ -340,7 +340,7 @@ internal fun DownloadsContent(
                             val comic = item.info
                             ComicCard(
                                 name = comic.name, cover = comic.cover,
-                                subtitle = "${comic.downloadedChapters} 章", coverLabel = "漫画",
+                                subtitle = "${comic.downloadedChapters} 章", coverKind = DownloadKind.COMIC,
                                 isSelected = item.key in uiState.selectedKeys,
                                 sharedTransitionKey = if (uiState.isSelectionMode) null else "downloads:${comic.pathWord}",
                                 comicPathWord = comic.pathWord,
