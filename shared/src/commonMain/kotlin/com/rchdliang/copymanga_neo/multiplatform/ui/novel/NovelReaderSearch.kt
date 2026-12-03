@@ -180,7 +180,8 @@ internal fun NovelReaderSearchPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "搜索范围", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                "搜索范围", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Box {
