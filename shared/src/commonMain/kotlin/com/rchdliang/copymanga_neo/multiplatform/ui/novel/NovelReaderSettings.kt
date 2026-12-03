@@ -24,6 +24,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingAdjustmentRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
@@ -131,37 +132,14 @@ private fun NovelAdjustmentRow(
     var local by remember(range) { mutableFloatStateOf(value) }
     var active by remember(range) { mutableStateOf(false) }
     LaunchedEffect(value, range, steps) { if (!active) local = value }
-    val shown = format(local)
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("adjust-" + title), shape = novelSettingShapes(index, count).shape,
-        color = MaterialTheme.colorScheme.surfaceBright
-    ) {
-        Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    shown,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Slider(
-                value = local,
-                valueRange = range,
-                steps = steps,
-                onValueChange = { active = true; local = it; onChanged(it) },
-                onValueChangeFinished = { active = false },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("slider-" + title)
-                    .semantics { contentDescription = title; stateDescription = shown })
-        }
-    }
+    ReadingAdjustmentRow(
+        icon = icon, label = title, valueLabel = format(local), value = local, range = range, steps = steps,
+        shape = novelSettingShapes(index, count).shape,
+        onValueChange = { active = true; local = it; onChanged(it) },
+        onValueChangeFinished = { active = false },
+        modifier = Modifier.testTag("adjust-$title"),
+        sliderModifier = Modifier.testTag("slider-$title")
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

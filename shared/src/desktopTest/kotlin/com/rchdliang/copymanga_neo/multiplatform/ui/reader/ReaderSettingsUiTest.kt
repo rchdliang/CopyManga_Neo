@@ -115,6 +115,7 @@ class ReaderSettingsUiTest {
     @Test fun narrowSettingsAndPairingRejectInvalidInput() = runSkikoComposeUiTest(size = Size(390f, 760f)) {
         setContent { Settings() }
         onNodeWithText("显示设置").performClick()
+        onNodeWithTag("reader-menu-页面布局").performClick()
         onNodeWithTag("reader-option-页面布局-双页").performClick()
         onNodeWithText("双页").assertExists()
         onNodeWithTag("reader-setting-每章首张单页").assertDoesNotExist()

@@ -10,17 +10,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.test.*
 
 class ReaderRestorePreferencesTest {
-    @Test fun readingInfoKeepsReleaseColorsAndRoundTripsCustomRgb() {
+    @Test fun readingInfoKeepsReleaseColorsAndRoundTripsGrayLevels() {
         val release = Json.decodeFromString<ReaderToolsSettings>(
             """{"readingInfo":{"items":{"PAGES":{"position":"BOTTOM_RIGHT","darkText":true},"CLOCK":{"position":"TOP_LEFT"}}}}"""
         )
-        assertEquals(0x000000, release.readingInfo[ReaderInfoItem.PAGES].resolvedTextRgb)
-        assertEquals(0xFFFFFF, release.readingInfo[ReaderInfoItem.CLOCK].resolvedTextRgb)
+        assertEquals(0, release.readingInfo[ReaderInfoItem.PAGES].resolvedGray)
+        assertEquals(255, release.readingInfo[ReaderInfoItem.CLOCK].resolvedGray)
         val updated = release.copy(readingInfo = release.readingInfo.update(ReaderInfoItem.CLOCK) {
-            it.copy(fontSizeSp = 21, outlineDp = 3, textRgb = 0xB0D2FF)
+            it.withGray(143).copy(fontSizeSp = 21, outlineDp = 3)
         })
         val backup = PortableBackupCodec.tools(updated)
-        assertEquals(updated, PortableBackupCodec.tools(backup))
+        val restored = PortableBackupCodec.tools(backup)
+        assertEquals(updated, restored)
+        assertEquals(143, restored.readingInfo[ReaderInfoItem.CLOCK].resolvedGray)
         assertEquals(release.readingInfo,
             PortableBackupCodec.tools(JsonObject(backup - "readingInfo"), release.readingInfo).readingInfo)
     }

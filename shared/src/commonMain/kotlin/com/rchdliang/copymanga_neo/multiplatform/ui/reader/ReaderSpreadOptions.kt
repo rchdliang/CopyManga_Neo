@@ -41,8 +41,8 @@ internal fun ReaderSpreadOptions(
     chapter: String?, page: Int, count: Int, spreadActive: Boolean, continuous: Boolean,
     pageLayout: String, onPageLayoutChange: (String) -> Unit
 ) {
-    ReaderInlineChoice(Icons.Outlined.ViewWeek, "页面布局", pageLayout, listOf("SINGLE", "DOUBLE", "AUTO"),
-        { when(it) { "DOUBLE" -> "双页"; "AUTO" -> "自动"; else -> "单页" } }, onSelect = onPageLayoutChange)
+    ReaderDisplayChoice(Icons.Outlined.ViewWeek, "页面布局", pageLayout, listOf("SINGLE", "DOUBLE", "AUTO"),
+        { when (it) { "DOUBLE" -> "双页"; "AUTO" -> "自动"; else -> "单页" } }, last = false, onSelect = onPageLayoutChange)
 }
 
 @Composable

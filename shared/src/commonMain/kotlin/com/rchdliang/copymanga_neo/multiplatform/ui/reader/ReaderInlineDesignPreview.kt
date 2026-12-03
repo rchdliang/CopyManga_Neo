@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,15 +28,13 @@ internal fun ReaderInlineDesignContent(quality: Boolean, dark: Boolean = false) 
                             { restoreTools = restoreTools.withRestoreMode(it) }, { restoreTools = restoreTools.withRestoreLevel(it) })
                     }
                 } else {
-                    var layout by remember { mutableStateOf("双页") }
+                    var layout by remember { mutableStateOf("DOUBLE") }
                     var direction by remember { mutableStateOf(ReadingDirection.RIGHT_TO_LEFT) }
                     var orientation by remember { mutableStateOf(ScreenOrientationSetting.SYSTEM_DEFAULT) }
                     var scale by remember { mutableStateOf(PageScale.FIT_SCREEN) }
-                    ReaderInlineChoice(Icons.Outlined.ViewWeek, "页面布局", layout, listOf("单页", "双页", "自动"), { it }) { layout = it }
-                    ReaderInlineChoice(Icons.Outlined.SwapHoriz, "阅读方向", direction, ReadingDirection.entries, { it.choiceLabel }) { direction = it }
-                    ReaderInlineChoice(Icons.Outlined.ScreenRotation, "屏幕方向", orientation, ScreenOrientationSetting.entries, { it.label }) { orientation = it }
-                    ReaderInlineChoice(Icons.Outlined.AspectRatio, "页面缩放", scale, PageScale.entries, { it.choiceLabel }) { scale = it }
-                    TextButton(onClick = {}) { Text("重置显示设置") }
+                    ReaderDisplaySettings(direction, scale, orientation, { direction = it }, { scale = it }, { orientation = it }, {}) {
+                        ReaderSpreadOptions(ReaderToolsSettings(), {}, "preview", 0, 20, true, false, layout, { layout = it })
+                    }
                 }
             }
         }

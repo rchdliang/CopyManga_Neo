@@ -21,9 +21,19 @@ data class ReaderInfoStyle(
     val verticalFraction: Float = 0.5f,
     val textRgb: Int? = null
 ) {
-    // v1.1.2 的正式版用 darkText 保存黑白选择。
-    val resolvedTextRgb: Int get() = textRgb?.takeIf { it in 0..0xFFFFFF }
-        ?: if (darkText) 0x000000 else 0xFFFFFF
+    // 正式版的 darkText 对应灰阶两端，沿用已有的 RGB 存储字段保存中间灰阶。
+    val resolvedGray: Int get() {
+        val rgb = textRgb?.takeIf { it in 0..0xFFFFFF } ?: return if (darkText) 0 else 255
+        val red = rgb shr 16
+        val green = (rgb shr 8) and 255
+        val blue = rgb and 255
+        return (299 * red + 587 * green + 114 * blue + 500) / 1000
+    }
+
+    fun withGray(level: Int): ReaderInfoStyle {
+        val gray = level.coerceIn(0, 255)
+        return copy(darkText = gray == 0, textRgb = if (gray in 1..254) gray * 0x010101 else null)
+    }
 
     fun normalized() = copy(
         fontSizeSp = fontSizeSp.coerceIn(10, 28), outlineDp = outlineDp.coerceIn(0, 4),

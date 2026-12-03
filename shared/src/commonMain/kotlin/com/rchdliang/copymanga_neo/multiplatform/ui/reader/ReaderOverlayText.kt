@@ -47,8 +47,7 @@ internal fun ReaderOverlayText(
     }, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it })
 }
 
-internal fun readerRgbColor(rgb: Int) = Color(0xFF000000.toInt() or rgb)
-internal val ReaderInfoStyle.textColor get() = readerRgbColor(resolvedTextRgb)
+internal val ReaderInfoStyle.textColor get() = resolvedGray.let { Color(it, it, it) }
 internal val ReaderInfoStyle.outlineColor get() = if (textColor.luminance() < 0.179f) Color.White else Color.Black
 
 @Composable

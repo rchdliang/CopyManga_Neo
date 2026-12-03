@@ -37,11 +37,16 @@ internal fun ReaderSettingsOverview(qualityAvailable: Boolean, display: () -> Un
 @Composable
 internal fun ReaderDisplaySettings(direction: ReadingDirection, scale: PageScale, orientation: ScreenOrientationSetting,
     directionChange: (ReadingDirection) -> Unit, scaleChange: (PageScale) -> Unit,
-    orientationChange: (ScreenOrientationSetting) -> Unit, reset: () -> Unit, layout: @Composable () -> Unit) {
-    layout()
-    ReaderInlineChoice(Icons.Outlined.SwapHoriz, "阅读方向", direction, ReadingDirection.entries, { it.choiceLabel }, onSelect = directionChange)
-    ReaderInlineChoice(Icons.Outlined.ScreenRotation, "屏幕方向", orientation, ScreenOrientationSetting.entries, { it.label }, presentation = ReaderChoicePresentation.MENU, onSelect = orientationChange)
-    ReaderInlineChoice(Icons.Outlined.AspectRatio, "页面缩放", scale, PageScale.entries, { it.choiceLabel }, onSelect = scaleChange)
+    orientationChange: (ScreenOrientationSetting) -> Unit, reset: () -> Unit, layout: (@Composable () -> Unit)?) {
+    Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+        layout?.invoke()
+        ReaderDisplayChoice(Icons.Outlined.SwapHoriz, "阅读方向", direction, ReadingDirection.entries,
+            { it.label }, first = layout == null, last = false, onSelect = directionChange)
+        ReaderDisplayChoice(Icons.Outlined.ScreenRotation, "屏幕方向", orientation, ScreenOrientationSetting.entries,
+            { it.label }, first = false, last = false, onSelect = orientationChange)
+        ReaderDisplayChoice(Icons.Outlined.AspectRatio, "页面缩放", scale, PageScale.entries,
+            { it.label }, first = false, onSelect = scaleChange)
+    }
     TextButton(onClick = reset) { Text("重置显示设置", color = MaterialTheme.colorScheme.primary) }
 }
 

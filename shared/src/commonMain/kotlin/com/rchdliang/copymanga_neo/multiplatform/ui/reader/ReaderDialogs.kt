@@ -51,7 +51,7 @@ fun ReaderSettingsDialog(
     onScreenOrientationChange: (ScreenOrientationSetting) -> Unit,
     onDismiss: () -> Unit,
     onResetPreferences: () -> Unit = {},
-    leadingSettings: @Composable () -> Unit = {},
+    leadingSettings: (@Composable () -> Unit)? = null,
     turnSettings: @Composable () -> Unit = {},
     loadingSettings: @Composable () -> Unit = {},
     pairingSettings: @Composable () -> Unit = {},
@@ -97,7 +97,7 @@ fun ReaderSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(if (section?.grouped == false) 12.dp else 10.dp)) {
                 if (section != null) section.content() else ReaderSettingsOverview(
                     qualitySettings != null || onQualitySelected != null,
-                    display = { navigate(ReaderSettingsPage("显示设置") { displayContent() }) },
+                    display = { navigate(ReaderSettingsPage("显示设置", grouped = true) { displayContent() }) },
                     turns = { navigate(ReaderSettingsPage("翻页设置", grouped = true, titleWeight = FontWeight.Normal) { turns() }) },
                     quality = { if (onQualitySelected != null) onQualitySelected() else navigate(ReaderSettingsPage("画质增强") { quality?.invoke() }) },
                     loading = { navigate(ReaderSettingsPage("图片加载") { loading() }) },

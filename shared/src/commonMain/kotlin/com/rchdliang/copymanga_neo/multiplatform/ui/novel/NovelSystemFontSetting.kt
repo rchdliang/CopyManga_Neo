@@ -49,7 +49,7 @@ internal fun NovelSystemFontSetting(
     val fallback = builtInFonts.firstOrNull { it.first == preferences.font }?.second ?: "系统默认"
     val name = when {
         selected != null -> selected.name
-        preferences.systemFont != null && platform?.supportsSystemFonts == true && fonts == null && !failed -> "正在读取…"
+        preferences.systemFont != null && platform?.supportsSystemFonts == true && fonts == null && !failed -> null
         else -> fallback
     }
     NovelFontEntry(name) { open = true }
@@ -58,7 +58,7 @@ internal fun NovelSystemFontSetting(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NovelFontEntry(name: String, open: () -> Unit) {
+private fun NovelFontEntry(name: String?, open: () -> Unit) {
     SegmentedListItem(
         onClick = open,
         modifier = Modifier.fillMaxWidth().testTag("font-entry"),
@@ -69,8 +69,9 @@ private fun NovelFontEntry(name: String, open: () -> Unit) {
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    name, Modifier.widthIn(max = 152.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                    name ?: "正在读取…", Modifier.widthIn(max = 152.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (name == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp))
             }

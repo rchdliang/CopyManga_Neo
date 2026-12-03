@@ -4,9 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Palette
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.FormatSize
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -45,8 +46,10 @@ internal fun ReaderInfoOptions(
     val style = settings[item]
     var draftSize by remember(item, style.fontSizeSp) { mutableStateOf<Int?>(null) }
     var draftOutline by remember(item, style.outlineDp) { mutableStateOf<Int?>(null) }
-    val preview = if (draftSize == null && draftOutline == null) settings else settings.update(item) {
-        it.copy(fontSizeSp = draftSize ?: it.fontSizeSp, outlineDp = draftOutline ?: it.outlineDp)
+    var draftGray by remember(item, style.resolvedGray) { mutableStateOf<Int?>(null) }
+    val preview = if (draftSize == null && draftOutline == null && draftGray == null) settings else settings.update(item) {
+        val appearance = it.copy(fontSizeSp = draftSize ?: it.fontSizeSp, outlineDp = draftOutline ?: it.outlineDp)
+        draftGray?.let(appearance::withGray) ?: appearance
     }
     fun edit(change: (ReaderInfoStyle) -> ReaderInfoStyle) {
         onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(item, change)) }
@@ -77,29 +80,26 @@ internal fun ReaderInfoOptions(
     }
     ReaderInfoTabs(item) { selected = it }
     val visible = style.position != ReaderInfoPosition.HIDDEN
-    var positionMenuOpen by remember(item) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        ReaderInfoActionRow(Icons.Outlined.Place, "显示位置", style.position.label, index = 0, count = if (visible) 2 else 1,
-            onClick = { positionMenuOpen = true }) {
-            Box {
-                ReaderOptionsMenu("显示位置", style.position, ReaderInfoPosition.entries, { it.label },
-                    positionMenuOpen, { positionMenuOpen = false }) { position -> edit { it.copy(position = position) } }
-            }
-        }
-        if (visible) key(item) {
-            ReaderInfoColorChoice(style.resolvedTextRgb) { rgb ->
-                edit { it.copy(textRgb = rgb.takeUnless { color -> color == 0 || color == 0xFFFFFF }, darkText = rgb == 0) }
-            }
-        }
+    AnchoredSelectionMenu(
+        choices = ReaderInfoPosition.entries, selected = style.position, label = { it.label },
+        onSelect = { position -> edit { it.copy(position = position) } }, tagPrefix = "reader-option-显示位置-"
+    ) { openMenu ->
+        ReaderInfoPositionRow(style.position.label, openMenu)
     }
     if (visible) {
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            ReaderInfoAdjustmentItem(Icons.Outlined.FormatSize, "字号", 0, draftSize ?: style.fontSizeSp, 10..28,
+            ReaderInfoAdjustmentItem(Icons.Outlined.Palette, "文字颜色", 0, draftGray ?: style.resolvedGray, 0..255,
+                { when (it) { 0 -> "黑色"; 255 -> "白色"; else -> "灰度 $it" } }, steps = 0,
+                onChange = { draftGray = it }, onFinished = {
+                    draftGray?.let { gray -> if (gray != style.resolvedGray) edit { it.withGray(gray) } }
+                    draftGray = null
+                })
+            ReaderInfoAdjustmentItem(Icons.Outlined.FormatSize, "字号", 1, draftSize ?: style.fontSizeSp, 10..28,
                 { "$it sp" }, onChange = { draftSize = it }, onFinished = {
                     draftSize?.let { size -> if (size != style.fontSizeSp) edit { it.copy(fontSizeSp = size) } }
                     draftSize = null
                 })
-            ReaderInfoAdjustmentItem(Icons.Outlined.BorderColor, "描边宽度", 1, draftOutline ?: style.outlineDp, 0..4,
+            ReaderInfoAdjustmentItem(Icons.Outlined.BorderColor, "描边宽度", 2, draftOutline ?: style.outlineDp, 0..4,
                 { if (it == 0) "无描边" else "$it dp" }, onChange = { draftOutline = it }, onFinished = {
                     draftOutline?.let { width -> if (width != style.outlineDp) edit { it.copy(outlineDp = width) } }
                     draftOutline = null

@@ -38,7 +38,9 @@ import kotlinx.serialization.json.Json
 class ReaderInlineDesignUiTest {
     @Test fun displayNarrow() = runSkikoComposeUiTest(size = Size(390f, 800f)) {
         setContent { ReaderInlineDesignContent(false) }
-        onNodeWithTag("reader-option-页面布局-单页").performClick().assertIsSelected()
+        onNodeWithTag("reader-menu-页面布局").performClick()
+        onNodeWithTag("reader-option-页面布局-单页").performClick()
+        onNode(hasTestTag("reader-menu-页面布局") and hasText("单页")).assertExists()
         onNodeWithText("显示设置").assertExists()
         capture("display-narrow")
         onNodeWithTag("reader-menu-屏幕方向").performClick()
@@ -46,7 +48,11 @@ class ReaderInlineDesignUiTest {
         onNodeWithText("横屏").assertExists()
     }
     @Test fun displayWideDark() = runSkikoComposeUiTest(size = Size(560f, 800f)) {
-        setContent { ReaderInlineDesignContent(false, true) }; capture("display-wide-dark")
+        setContent { ReaderInlineDesignContent(false, true) }
+        for (label in listOf("页面布局", "阅读方向", "屏幕方向", "页面缩放")) {
+            onNodeWithTag("reader-menu-$label").assertIsDisplayed()
+        }
+        capture("display-wide-dark")
     }
     @Test fun qualityNarrow() = runSkikoComposeUiTest(size = Size(390f, 800f)) {
         setContent { ReaderInlineDesignContent(true) }
@@ -56,12 +62,14 @@ class ReaderInlineDesignUiTest {
     @Test fun qualityWideDark() = runSkikoComposeUiTest(size = Size(560f, 800f)) {
         setContent { ReaderInlineDesignContent(true, true) }; capture("quality-wide-dark")
     }
-    @Test fun menuCancelAndNarrowFallbackDoNotChangeTheChoice() = runSkikoComposeUiTest(size = Size(260f,600f)) {
+    @Test fun cancellingANarrowDisplayMenuKeepsTheChoice() = runSkikoComposeUiTest(size = Size(260f,600f)) {
         val selected = mutableStateOf("单页")
         var changes = 0
-        setContent { MaterialTheme { ReaderInlineChoice(Icons.Outlined.ViewWeek, "页面布局", selected.value,
-            listOf("单页","双页","自动"), {it}, Modifier.width(180.dp)) { selected.value = it; changes++ } } }
-        onNodeWithTag("reader-segments-页面布局").assertDoesNotExist()
+        setContent { MaterialTheme { Box(Modifier.width(180.dp)) {
+            ReaderDisplayChoice(Icons.Outlined.ViewWeek, "页面布局", selected.value, listOf("单页", "双页", "自动"), { it }) {
+                selected.value = it; changes++
+            }
+        } } }
         val trigger = onNodeWithTag("reader-menu-页面布局")
         trigger.performClick()
         onNodeWithTag("reader-option-页面布局-双页").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
@@ -148,9 +156,9 @@ class ReaderInlineDesignUiTest {
         }
         onNodeWithText("阅读信息").performScrollTo().performClick()
         onNodeWithText("点按选择", substring = true).assertDoesNotExist()
-        val positionRow = onNodeWithTag("reader-menu-显示位置").getUnclippedBoundsInRoot()
-        val colorRow = onNodeWithTag("reader-menu-文字颜色").getUnclippedBoundsInRoot()
-        assertEquals(2.dp, colorRow.top - positionRow.bottom)
+        val grayRow = onNodeWithTag("reader-info-row-文字颜色").getUnclippedBoundsInRoot()
+        val sizeRow = onNodeWithTag("reader-info-row-字号").getUnclippedBoundsInRoot()
+        assertEquals(2.dp, sizeRow.top - grayRow.bottom)
         val sizeLabel = onNodeWithText("字号", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val sizeTrack = onNodeWithTag("reader-slider-字号").getUnclippedBoundsInRoot()
         kotlin.test.assertTrue(sizeTrack.top >= sizeLabel.bottom)
@@ -192,16 +200,13 @@ class ReaderInlineDesignUiTest {
         onNodeWithText("信息项").assertDoesNotExist()
         setSlider("字号", 24f)
         setSlider("描边宽度", 0f)
-        onNodeWithTag("reader-menu-文字颜色").performScrollTo().performClick()
-        setSlider("红", 18f)
-        onNodeWithText("取消").performClick()
-        assertEquals(0xFFFFFF, tools.value.readingInfo[ReaderInfoItem.PAGES].resolvedTextRgb)
-        onNodeWithTag("reader-menu-文字颜色").performClick()
-        setSlider("红", 18f)
-        setSlider("绿", 52f)
-        setSlider("蓝", 86f)
-        onNodeWithText("#123456").assertIsDisplayed()
-        onNodeWithText("应用").performClick()
+        setSlider("文字颜色", 0f)
+        assertEquals(Color.Black, tools.value.readingInfo[ReaderInfoItem.PAGES].textColor)
+        setSlider("文字颜色", 255f)
+        assertEquals(Color.White, tools.value.readingInfo[ReaderInfoItem.PAGES].textColor)
+        setSlider("文字颜色", 52f)
+        onNodeWithText("灰度 52").assertIsDisplayed()
+        assertEquals(Color.White, tools.value.readingInfo[ReaderInfoItem.CLOCK].textColor)
         val clock = onNodeWithText("09:41").fetchSemanticsNode().boundsInRoot
         val pages = onNodeWithText("7 / 24").fetchSemanticsNode().boundsInRoot
         assertEquals(clock.left, pages.left)
@@ -211,8 +216,8 @@ class ReaderInlineDesignUiTest {
         assertEquals(ReaderInfoPosition.TOP_LEFT, style.position)
         assertEquals(24, style.fontSizeSp)
         assertEquals(0, style.outlineDp)
-        assertEquals(0x123456, style.resolvedTextRgb)
-        assertEquals(Color(0xFF123456), style.textColor)
+        assertEquals(52, style.resolvedGray)
+        assertEquals(Color(0xFF343434), style.textColor)
         assertEquals(Color.White, style.outlineColor)
         onNodeWithTag("reader-option-信息项-时间").performScrollTo().performClick()
         choose("显示位置", "隐藏")
@@ -258,7 +263,7 @@ class ReaderInlineDesignUiTest {
     @Test fun largeReaderInfoLabelsStayOnOneLineWhenAValueNeedsItsOwnLine() =
         runSkikoComposeUiTest(size = Size(320f, 850f)) {
             val settings = ReaderToolsSettings().readingInfo.update(ReaderInfoItem.PAGES) {
-                it.copy(position = ReaderInfoPosition.BOTTOM_CENTER, textRgb = 0x26A878)
+                it.withGray(128).copy(position = ReaderInfoPosition.BOTTOM_CENTER)
             }
             setContent {
                 val density = LocalDensity.current
@@ -266,7 +271,7 @@ class ReaderInlineDesignUiTest {
                     MaterialTheme { Column(Modifier.width(248.dp)) { ReaderInfoOptions(settings) {} } }
                 }
             }
-            for ((label, value) in listOf("显示位置" to "底部居中", "文字颜色" to "#26A878")) {
+            for ((label, value) in listOf("显示位置" to "底部居中", "文字颜色" to "灰度 128")) {
                 val title = onNodeWithText(label, useUnmergedTree = true)
                 val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                 title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -276,27 +281,32 @@ class ReaderInlineDesignUiTest {
             }
         }
 
-    @Test fun colorChannelsShareOneLineAndWrapBelowLargeLabelsInNarrowWindows() =
-        runSkikoComposeUiTest(size = Size(412f, 400f)) {
-            val large = mutableStateOf(false)
-            setContent {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, if (large.value) 1.8f else 1f)) {
-                    MaterialTheme { ReaderColorChannelSlider("红", 128,
-                        Modifier.width(if (large.value) 220.dp else 320.dp), onChange = {}) }
-                }
+    @Test fun graySliderPreviewsTheSelectedItemAndSavesOnceOnRelease() = runSkikoComposeUiTest(size = Size(412f, 850f)) {
+        val tools = mutableStateOf(ReaderToolsSettings())
+        var writes = 0
+        setContent { MaterialTheme { Column {
+            ReaderInfoOptions(tools.value.readingInfo) { change ->
+                writes++
+                tools.value = change(tools.value)
             }
-            val slider = onNodeWithTag("reader-slider-红")
-            val label = onNodeWithText("红", useUnmergedTree = true)
-            val value = onNodeWithText("128", useUnmergedTree = true)
-            val inline = slider.getUnclippedBoundsInRoot()
-            kotlin.test.assertTrue(inline.left >= label.getUnclippedBoundsInRoot().right)
-            kotlin.test.assertTrue(inline.right <= value.getUnclippedBoundsInRoot().left)
-            runOnIdle { large.value = true }
-            val wrapped = slider.getUnclippedBoundsInRoot()
-            kotlin.test.assertTrue(wrapped.top >= value.getUnclippedBoundsInRoot().bottom)
-            kotlin.test.assertTrue(wrapped.bottom - wrapped.top >= 48.dp)
+        } } }
+        val slider = onNodeWithTag("reader-slider-文字颜色")
+        slider.performTouchInput { down(center); moveTo(androidx.compose.ui.geometry.Offset(width * .32f, centerY)) }
+        mainClock.advanceTimeBy(32)
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        onNodeWithText("7 / 24", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val preview = layouts.single().layoutInput.style.color
+        kotlin.test.assertTrue(preview.red in 0.05f..0.95f)
+        assertEquals(preview.red, preview.green)
+        assertEquals(preview.green, preview.blue)
+        assertEquals(0, writes)
+        slider.performTouchInput { up() }
+        runOnIdle {
+            assertEquals(1, writes)
+            assertEquals(preview, tools.value.readingInfo[ReaderInfoItem.PAGES].textColor)
         }
+    }
 
     @Test fun missingBatteryDoesNotDisplayAPercentage() = runSkikoComposeUiTest(size=Size(390f,100f)) {
         setContent { MaterialTheme { ReaderInfoOverlay("示例章节", "1 / 24", "00:05", ReaderBatteryStatus()) } }

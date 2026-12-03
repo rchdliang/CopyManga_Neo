@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -32,6 +31,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.ViewWeek
@@ -46,10 +46,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -58,8 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.SegmentedRadioRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -134,7 +129,6 @@ internal fun SettingsScreen(
 }
 
 internal enum class SettingsDestination { OVERVIEW, READING, DOWNLOADS }
-private enum class SettingsPicker { DIRECTION, SCALE, ORIENTATION }
 
 /** 首页只呈现分类；阅读和下载进入各自页面，通知直接交给系统设置。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -170,19 +164,16 @@ internal fun SettingsPage(
     ) -> Unit)? = null,
     onOpenDestination: (SettingsDestination) -> Unit = {}
 ) {
-    var picker by rememberSaveable { mutableStateOf<SettingsPicker?>(null) }
     var resetReader by rememberSaveable { mutableStateOf(false) }
     var downloadNumber by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.isLoading && !state.isSaving
     val reader = state.readerDefaults
-    val direction =
-        ReadingDirection.entries.firstOrNull { it.name == reader.readingDirection }?.label ?: "默认"
-    val scale = PageScale.entries.firstOrNull { it.name == reader.pageScale }?.label ?: "默认"
-    val orientation = ScreenOrientationSetting.fromName(reader.screenOrientation).label
     fun size(bytes: Long?) = bytes?.let { formatStorageBytes(it) } ?: "正在统计"
     val content: @Composable ColumnScope.() -> Unit = {
         when (destination) {
             SettingsDestination.OVERVIEW -> {
+                val direction = ReadingDirection.entries.firstOrNull { it.name == reader.readingDirection }?.label ?: "默认"
+                val scale = PageScale.entries.firstOrNull { it.name == reader.pageScale }?.label ?: "默认"
                 val appPreferences: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
                         ProfileNavigationGroup("阅读与下载") {
@@ -307,30 +298,19 @@ internal fun SettingsPage(
 //                    style = MaterialTheme.typography.bodyMedium
 //                )
                 ProfileSectionTitle("全局漫画默认值")
-                ProfileListItem(
-                    Icons.Outlined.SwapHoriz,
-                    "阅读方向",
-                    direction,
-                    index = 0,
-                    count = 4,
-                    enabled = enabled,
-                    onClick = { picker = SettingsPicker.DIRECTION })
-                ProfileListItem(
-                    Icons.Outlined.AspectRatio,
-                    "页面缩放",
-                    scale,
-                    index = 1,
-                    count = 4,
-                    enabled = enabled,
-                    onClick = { picker = SettingsPicker.SCALE })
-                ProfileListItem(
-                    Icons.Outlined.ScreenRotation,
-                    "屏幕方向",
-                    orientation,
-                    index = 2,
-                    count = 4,
-                    enabled = enabled,
-                    onClick = { picker = SettingsPicker.ORIENTATION })
+                ReadingDefaultMenu(
+                    Icons.Outlined.SwapHoriz, "阅读方向", 0, reader.readingDirection,
+                    ReadingDirection.entries, ReadingDirection::label, enabled, onDirectionChange
+                )
+                ReadingDefaultMenu(
+                    Icons.Outlined.AspectRatio, "页面缩放", 1, reader.pageScale,
+                    PageScale.entries, PageScale::label, enabled, onScaleChange
+                )
+                ReadingDefaultMenu(
+                    Icons.Outlined.ScreenRotation, "屏幕方向", 2, reader.screenOrientation,
+                    ScreenOrientationSetting.entries, ScreenOrientationSetting::label, enabled, onOrientationChange,
+                    fallbackLabel = ScreenOrientationSetting.fromName(reader.screenOrientation).label
+                )
                 ProfileListItem(
                     Icons.Outlined.ViewWeek, "每章首张单页", "双页布局下，每章第一张图单独显示",
                     index = 3, count = 4, enabled = enabled,
@@ -443,54 +423,6 @@ internal fun SettingsPage(
             )
         }
     }
-    picker?.let { current ->
-        val (title, options, selected) = when (current) {
-            SettingsPicker.DIRECTION -> Triple(
-                "默认阅读方向",
-                ReadingDirection.entries.map { it.name to it.label },
-                reader.readingDirection
-            )
-
-            SettingsPicker.SCALE -> Triple(
-                "默认页面缩放",
-                PageScale.entries.map { it.name to it.label },
-                reader.pageScale
-            )
-
-            SettingsPicker.ORIENTATION -> Triple(
-                "默认屏幕方向",
-                ScreenOrientationSetting.entries.map { it.name to it.label },
-                reader.screenOrientation
-            )
-        }
-        if (LocalRouteActive.current) AlertDialog(
-            onDismissRequest = { picker = null },
-            title = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Column(Modifier.selectableGroup().verticalScrollWithMouse(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-                    options.forEachIndexed { index, (value, label) ->
-                        SegmentedRadioRow(label, selected == value, index, options.size, enabled = enabled) {
-                            when (current) {
-                                SettingsPicker.DIRECTION -> onDirectionChange(value)
-                                SettingsPicker.SCALE -> onScaleChange(value)
-                                SettingsPicker.ORIENTATION -> onOrientationChange(value)
-                            }
-                            picker = null
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { picker = null }) {
-                    Text(
-                        "取消",
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        )
-    }
     if (resetReader) ConfirmationDialog(
         title = "恢复阅读默认值？",
         description = "已阅读漫画的设置不变。",
@@ -500,6 +432,30 @@ internal fun SettingsPage(
         confirmEnabled = enabled,
         destructive = true
     )
+}
+
+@Composable
+private fun <T : Enum<T>> ReadingDefaultMenu(
+    icon: ImageVector,
+    title: String,
+    index: Int,
+    selected: String,
+    choices: List<T>,
+    label: (T) -> String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+    fallbackLabel: String = "默认"
+) {
+    val labels = choices.associate { it.name to label(it) }
+    AnchoredSelectionMenu(
+        choices = labels.keys.toList(), selected = selected, label = labels::getValue,
+        enabled = enabled, onSelect = onSelect
+    ) { openMenu ->
+        ProfileListItem(
+            icon, title, supportingText = null, index = index, count = 4, enabled = enabled, onClick = openMenu,
+            trailingContent = { SelectionMenuValue(labels[selected] ?: fallbackLabel, enabled) }
+        )
+    }
 }
 
 @Composable
