@@ -13,7 +13,8 @@ import com.rchdliang.copymanga_neo.domain.text.displayText
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
 import com.rchdliang.copymanga_neo.multiplatform.app.measure
 
-internal val LocalChineseConverter = compositionLocalOf<TraditionalChineseConverter?> { null }
+private val LocalChineseConverter = compositionLocalOf<TraditionalChineseConverter?> { null }
+internal val LocalNovelTextConverter = compositionLocalOf<TraditionalChineseConverter?> { null }
 
 /** 仅用于元数据展示，禁止将结果写回模型或用于黑名单、请求参数和列表标识。 */
 @Composable
@@ -27,6 +28,7 @@ fun metadataText(original: String): String {
 fun MetadataTextHost(
     enabled: Boolean,
     dictionary: ChineseDictionaryRepository,
+    simplifyNovelText: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val converter by dictionary.converter.collectAsState()
@@ -40,6 +42,7 @@ fun MetadataTextHost(
     }
     CompositionLocalProvider(
         LocalChineseConverter provides if (enabled) converter else null,
+        LocalNovelTextConverter provides if (enabled && simplifyNovelText) converter else null,
         content = content
     )
 }

@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ExpandMore
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -534,8 +533,6 @@ internal fun FavoritesSortControl(sort: FavoritesSort, enabled: Boolean, onSortS
                     modifier = Modifier.semantics { contentDescription = "排序方式"; stateDescription = sort.label }
                 ) {
                     Text(sort.label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 val fields = listOf(FavoritesSort.ADDED, FavoritesSort.UPDATED, FavoritesSort.READ)
                 AppSelectionMenu(

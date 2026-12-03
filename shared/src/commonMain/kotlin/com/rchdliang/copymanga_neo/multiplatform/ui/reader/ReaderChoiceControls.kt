@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 
 internal enum class ReaderChoicePresentation { SEGMENTED, MENU }
 
@@ -66,8 +67,7 @@ private fun <T> ReaderChoiceMenu(icon: ImageVector, label: String, selected: T, 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Text(title(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Outlined.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
+            SelectionMenuValue(title(selected), enabled = true)
         }
         AppDropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.onPreviewKeyEvent {
             if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { expanded = false; true } else false
@@ -91,10 +91,7 @@ internal fun <T> ReaderGroupedChoice(
     GroupedListRow(icon, label, first = first, last = last, labelWeight = FontWeight.Normal,
         modifier = Modifier.testTag("reader-menu-$label"), onClick = { expanded = true }) {
         Box {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            }
+            SelectionMenuValue(title(selected), enabled = true)
             ReaderOptionsMenu(label, selected, choices, title, expanded, { expanded = false }, onSelect)
         }
     }

@@ -44,6 +44,9 @@ class PortableAppSettings(private val storage: DocumentStorage) : AppSettingsRep
     override suspend fun setSimplifyChinese(enabled: Boolean) = document.update {
         it.copy(app = it.app.copy(simplifyChinese = enabled), chineseDefaultInitialized = true)
     }
+    override suspend fun setSimplifyNovelText(enabled: Boolean) = document.update {
+        it.copy(app = it.app.copy(simplifyNovelText = enabled))
+    }
     override suspend fun initializeChineseDefault(languageTag: String): Result<Unit> {
         val existing = try { storage.read("app-settings.json") != null }
         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }

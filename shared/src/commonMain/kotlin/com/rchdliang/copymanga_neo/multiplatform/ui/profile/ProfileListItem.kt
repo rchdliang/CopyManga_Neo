@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -50,11 +51,16 @@ internal object ProfileListDefaults {
 @Composable
 internal fun ProfileSwitchItem(
     icon: ImageVector, label: String, supportingText: String, index: Int, count: Int,
-    checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit
+    checked: Boolean, enabled: Boolean, beforeSwitch: @Composable () -> Unit = {}, onChange: (Boolean) -> Unit
 ) {
     ProfileListItem(icon, label, supportingText, index, count, enabled = enabled, onClick = { onChange(!checked) },
         modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(checked) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) })
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                beforeSwitch()
+                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            }
+        })
 }
 
 /** 我的页面与黑名单管理共用的 Expressive 分组列表项。 */

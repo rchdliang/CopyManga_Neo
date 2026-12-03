@@ -11,8 +11,9 @@ data class AppSettings(
     val comicImageConcurrency: Int = 3,
     val comicDownloadLimitKiB: Int = 0,
     val blurNovelIllustrationPreviews: Boolean = false,
-    /** 只转换作品标题、简介和标签的显示文字。 */
+    /** 繁体简化总开关。 */
     val simplifyChinese: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val predictiveBackEnabled: Boolean = true
+    val predictiveBackEnabled: Boolean = true,
+    val simplifyNovelText: Boolean = true
 )

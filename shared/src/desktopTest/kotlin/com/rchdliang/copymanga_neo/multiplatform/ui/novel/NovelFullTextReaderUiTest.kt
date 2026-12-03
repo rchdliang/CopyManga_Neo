@@ -15,7 +15,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalChineseConverter
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalNovelTextConverter
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,7 +46,7 @@ class NovelFullTextReaderUiTest {
         val host = DesktopPlatformHost()
         setContent {
             MaterialTheme {
-                CompositionLocalProvider(LocalChineseConverter provides converter.value,
+                CompositionLocalProvider(LocalNovelTextConverter provides converter.value,
                     LocalUiPlatform provides host, LocalNovelReaderPlatform provides host) {
                     NovelReaderContent(NovelUiState(view = NovelView.READER, reader = volume),
                         preferences.value, initialPosition = record, annotations = listOf(annotation),

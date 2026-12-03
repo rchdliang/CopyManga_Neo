@@ -16,6 +16,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentMoment
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderSearchPanel
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderSearchUiState
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.AboutPage
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.AboutUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -59,18 +60,30 @@ class MenuAndSwitchInteractionTest {
         runSkikoComposeUiTest(size = Size(412f, 860f)) {
             var checked by mutableStateOf(true)
             var enabled by mutableStateOf(true)
+            var checking by mutableStateOf(false)
+            var checks = 0
             val calls = mutableListOf<Boolean>()
             setContent {
-                MaterialTheme { AboutPage(autoCheckUpdates = checked, autoCheckEnabled = enabled,
+                MaterialTheme { AboutPage(state = AboutUiState(checking = checking),
+                    onCheckUpdate = { checking = true; checks++ }, autoCheckUpdates = checked, autoCheckEnabled = enabled,
                     onAutoCheckUpdatesChange = { checked = it; calls += it }) }
             }
             val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch) and hasClickAction()
             onAllNodes(switch, useUnmergedTree = true).assertCountEquals(1)
             val row = onNode(hasText("自动检查更新") and switch).assertIsOn()
             row.performTouchInput { click(percentOffset(.9f, .5f)) }
+            val refresh = onNodeWithContentDescription("检查更新")
+            refresh.performTouchInput { click() }
+            refresh.assertIsNotEnabled()
             row.assertIsOff().performClick().assertIsOn()
-            runOnIdle { enabled = false; assertEquals(listOf(false, true), calls) }
+            runOnIdle {
+                assertEquals(1, checks)
+                assertEquals(listOf(false, true), calls)
+                enabled = false
+                checking = false
+            }
             row.assertIsNotEnabled()
+            refresh.assertIsEnabled()
         }
 
     @Test fun batchCommandsKeepRangeEligibilityAndSupportKeyboardAcrossGroups() =

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Place
@@ -83,7 +82,6 @@ internal fun ReaderInfoOptions(
         ReaderInfoActionRow(Icons.Outlined.Place, "显示位置", style.position.label, index = 0, count = if (visible) 2 else 1,
             onClick = { positionMenuOpen = true }) {
             Box {
-                Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 ReaderOptionsMenu("显示位置", style.position, ReaderInfoPosition.entries, { it.label },
                     positionMenuOpen, { positionMenuOpen = false }) { position -> edit { it.copy(position = position) } }
             }

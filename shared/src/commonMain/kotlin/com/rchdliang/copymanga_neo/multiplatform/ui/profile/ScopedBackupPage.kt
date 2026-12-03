@@ -133,9 +133,8 @@ internal fun ScopedBackupPage(
                         },
                         onClick = { if (importing) expanded = true else selectExport(scope) },
                         trailingContent = {
-                            if (importing) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (importing) {
                                 Text(choiceLabel(mode), color = MaterialTheme.colorScheme.primary)
-                                Icon(Icons.Outlined.ArrowDropDown, null)
                             } else Checkbox(checked, onCheckedChange = null, enabled = !state.busy)
                         })
                     if (importing && LocalRouteActive.current) Box(Modifier.align(Alignment.CenterEnd)) {

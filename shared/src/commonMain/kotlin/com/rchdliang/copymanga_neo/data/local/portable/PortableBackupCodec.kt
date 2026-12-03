@@ -90,6 +90,7 @@ object PortableBackupCodec {
             put("comicImageConcurrency", value.settings.comicImageConcurrency)
             put("comicDownloadLimitKiB", value.settings.comicDownloadLimitKiB)
             put("simplifyChinese", value.settings.simplifyChinese)
+            put("simplifyNovelText", value.settings.simplifyNovelText)
         })
         put("readerDefaults", storageJson.encodeToJsonElement(ReaderPreferences.serializer(), value.readerDefaults))
         put("homeRank", storageJson.encodeToJsonElement(HomeRankPreferences.serializer(), value.homeRank))
@@ -131,6 +132,7 @@ object PortableBackupCodec {
         require(concurrency in 1..10 && limit >= 0) { "下载设置无效" }
         return SettingsBackup(AppSettings(AppThemeMode.valueOf(app.string("themeMode")), app.boolean("wifiOnlyDownloads"), comicImageConcurrency = concurrency, comicDownloadLimitKiB = limit,
             simplifyChinese = if ("simplifyChinese" in app) app.boolean("simplifyChinese") else false,
+            simplifyNovelText = if ("simplifyNovelText" in app) app.boolean("simplifyNovelText") else true,
             predictiveBackEnabled = if ("predictiveBackEnabled" in app) app.boolean("predictiveBackEnabled") else true,
             blurNovelIllustrationPreviews = if ("blurNovelIllustrationPreviews" in app) app.boolean("blurNovelIllustrationPreviews") else false), reader, rank, local.toString(), tools.toString(), comics)
     }

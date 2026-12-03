@@ -93,6 +93,7 @@ class SettingsViewModel constructor(
 
     fun setThemeMode(mode: AppThemeMode) = save { repository.setThemeMode(mode) }
     fun setPredictiveBackEnabled(enabled: Boolean) = save { repository.setPredictiveBackEnabled(enabled) }
+    fun setSimplifyNovelText(enabled: Boolean) = save { repository.setSimplifyNovelText(enabled) }
     fun setSimplifyChinese(enabled: Boolean) = save {
         if (enabled) {
             mutableState.update { it.copy(isDictionaryDownloading = true) }

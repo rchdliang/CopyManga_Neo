@@ -131,6 +131,20 @@ class PortableAppSettingsTest {
         settings.initialize().getOrThrow()
         settings.initializeChineseDefault("en-US").getOrThrow()
         assertEquals(true, settings.settings.first().simplifyChinese)
+        assertTrue(settings.settings.first().simplifyNovelText)
+    }
+
+    @Test fun novelTextChoiceSurvivesTogglingSimplificationAndRestart() = runTest {
+        val documents = Documents()
+        val settings = PortableAppSettings(documents)
+        settings.setSimplifyChinese(true).getOrThrow()
+        settings.setSimplifyNovelText(false).getOrThrow()
+        settings.setSimplifyChinese(false).getOrThrow()
+        settings.setSimplifyChinese(true).getOrThrow()
+        val restored = PortableAppSettings(documents)
+        restored.initialize().getOrThrow()
+        assertTrue(restored.settings.first().simplifyChinese)
+        assertFalse(restored.settings.first().simplifyNovelText)
     }
 
     @Test fun freshAndMissingLayoutPreferencesMatchAndroidDefaults() = runTest {

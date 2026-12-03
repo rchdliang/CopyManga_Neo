@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,13 +86,17 @@ internal fun AboutPage(
     ProfileSettingsScaffold("关于", onNavigateBack, contentSpacing = ProfileListDefaults.NavigationGroupGap) {
         AppIdentityCard()
         ProfileNavigationGroup("版本更新") {
-            ProfileListItem(
-                Icons.Outlined.Refresh, "检查更新",
-                if (state.checking) "正在检查最新版本…" else "获取最新发布版本",
-                0, 2, enabled = !state.checking, onClick = onCheckUpdate
+            ProfileSwitchItem(
+                Icons.Outlined.Update, "自动检查更新",
+                if (state.checking) "正在检查最新版本…" else "启动时检查新版本",
+                index = 0, count = 1, checked = autoCheckUpdates, enabled = autoCheckEnabled,
+                beforeSwitch = {
+                    IconButton(onClick = onCheckUpdate, enabled = !state.checking) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "检查更新")
+                    }
+                },
+                onChange = onAutoCheckUpdatesChange
             )
-            ProfileSwitchItem(Icons.Outlined.Refresh, "自动检查更新", "启动时检查新版本", 1, 2,
-                checked = autoCheckUpdates, enabled = autoCheckEnabled, onChange = onAutoCheckUpdatesChange)
         }
         autoCheckError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         ProfileNavigationGroup("应用与开源") {

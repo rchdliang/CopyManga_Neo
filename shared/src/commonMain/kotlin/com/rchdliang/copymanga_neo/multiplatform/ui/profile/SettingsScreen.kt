@@ -10,6 +10,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import kotlin.math.roundToInt
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,6 +103,7 @@ internal fun SettingsScreen(
         onPredictiveBackChange = viewModel::setPredictiveBackEnabled,
         supportsPredictiveBack = LocalUiPlatform.current?.supportsPredictiveBack == true,
         onSimplifyChineseChange = viewModel::setSimplifyChinese,
+        onSimplifyNovelTextChange = viewModel::setSimplifyNovelText,
         onDictionaryUpdate = viewModel::updateChineseDictionary,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onNovelIllustrationBlurChange = viewModel::setBlurNovelIllustrationPreviews,
@@ -128,7 +131,7 @@ internal fun SettingsScreen(
 }
 
 internal enum class SettingsDestination { OVERVIEW, READING, DOWNLOADS }
-private enum class SettingsPicker { THEME, DIRECTION, SCALE, ORIENTATION }
+private enum class SettingsPicker { DIRECTION, SCALE, ORIENTATION }
 
 /** 首页只呈现分类；阅读和下载进入各自页面，通知直接交给系统设置。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -139,6 +142,7 @@ internal fun SettingsPage(
     onPredictiveBackChange: (Boolean) -> Unit = {},
     supportsPredictiveBack: Boolean = false,
     onSimplifyChineseChange: (Boolean) -> Unit = {},
+    onSimplifyNovelTextChange: (Boolean) -> Unit = {},
     onDictionaryUpdate: () -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onNovelIllustrationBlurChange: (Boolean) -> Unit = {},
@@ -192,15 +196,17 @@ internal fun SettingsPage(
                                 onClick = { onOpenDestination(SettingsDestination.DOWNLOADS) })
                         }
                         ProfileNavigationGroup("外观") {
-                            val appearanceCount = if (supportsPredictiveBack) 3 else 2
-                            ProfileListItem(
-                                Icons.Outlined.Palette,
-                                "主题",
-                                state.settings.themeMode.label,
-                                index = 0,
-                                count = appearanceCount,
-                                enabled = enabled,
-                                onClick = { picker = SettingsPicker.THEME })
+                            val appearanceCount = if (supportsPredictiveBack) 4 else 3
+                            AnchoredSelectionMenu(
+                                choices = AppThemeMode.entries, selected = state.settings.themeMode,
+                                label = { it.label }, onSelect = onThemeChange, enabled = enabled
+                            ) { openMenu ->
+                                ProfileListItem(
+                                    Icons.Outlined.Palette, "主题", supportingText = null,
+                                    index = 0, count = appearanceCount, enabled = enabled, onClick = openMenu,
+                                    trailingContent = { SelectionMenuValue(state.settings.themeMode.label, enabled) }
+                                )
+                            }
                             ProfileListItem(
                                 Icons.Outlined.SwapHoriz, "繁体简化",
                                 "由OpenCC提供简化能力",
@@ -229,11 +235,23 @@ internal fun SettingsPage(
                                     }
                                 }
                             )
+                            val novelTextEnabled = enabled && state.settings.simplifyChinese
+                            val novelTextChecked = state.settings.simplifyChinese && state.settings.simplifyNovelText
+                            ProfileListItem(
+                                Icons.AutoMirrored.Outlined.MenuBook, "小说正文简化", "阅读和搜索轻小说时使用简体正文",
+                                index = 2, count = appearanceCount, enabled = novelTextEnabled,
+                                onClick = { onSimplifyNovelTextChange(!novelTextChecked) },
+                                modifier = Modifier.semantics {
+                                    role = Role.Switch
+                                    toggleableState = ToggleableState(novelTextChecked)
+                                },
+                                trailingContent = { Switch(novelTextChecked, onCheckedChange = null, enabled = novelTextEnabled) }
+                            )
                             if (supportsPredictiveBack) {
                                 val checked = state.settings.predictiveBackEnabled
                                 ProfileListItem(
                                     Icons.Outlined.Swipe, "预测性返回手势", "从屏幕边缘滑动时预览上一页",
-                                    index = 2, count = appearanceCount, enabled = enabled,
+                                    index = 3, count = appearanceCount, enabled = enabled,
                                     onClick = { onPredictiveBackChange(!checked) },
                                     modifier = Modifier.semantics {
                                         role = Role.Switch
@@ -424,12 +442,6 @@ internal fun SettingsPage(
     }
     picker?.let { current ->
         val (title, options, selected) = when (current) {
-            SettingsPicker.THEME -> Triple(
-                "主题",
-                AppThemeMode.entries.map { it.name to it.label },
-                state.settings.themeMode.name
-            )
-
             SettingsPicker.DIRECTION -> Triple(
                 "默认阅读方向",
                 ReadingDirection.entries.map { it.name to it.label },
@@ -457,7 +469,6 @@ internal fun SettingsPage(
                     options.forEachIndexed { index, (value, label) ->
                         SegmentedRadioRow(label, selected == value, index, options.size, enabled = enabled) {
                             when (current) {
-                                SettingsPicker.THEME -> onThemeChange(AppThemeMode.valueOf(value))
                                 SettingsPicker.DIRECTION -> onDirectionChange(value)
                                 SettingsPicker.SCALE -> onScaleChange(value)
                                 SettingsPicker.ORIENTATION -> onOrientationChange(value)

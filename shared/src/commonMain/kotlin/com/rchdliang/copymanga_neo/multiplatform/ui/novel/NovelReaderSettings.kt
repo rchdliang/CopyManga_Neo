@@ -1,8 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,22 +13,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
@@ -178,19 +170,12 @@ private fun NovelDropdownSetting(
     icon: ImageVector, title: String, key: String, options: List<Pair<String, String>>, value: String,
     index: Int, count: Int, enabled: Boolean = true, reason: String? = null, onChanged: (String) -> Unit
 ) {
-    var open by remember { mutableStateOf(false) }
-    var press by remember { mutableStateOf<IntOffset?>(null) }
-    var area by remember { mutableStateOf(IntSize.Zero) }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val inset = with(LocalDensity.current) { 20.dp.roundToPx() }
-    Box(Modifier.fillMaxWidth().onSizeChanged { area = it }.pointerInput(enabled) {
-        if (enabled) awaitEachGesture {
-            val point = awaitFirstDown(requireUnconsumed = false).position
-            press = IntOffset(point.x.roundToInt(), point.y.roundToInt())
-        }
-    }) {
+    AnchoredSelectionMenu(
+        choices = options.map { it.first }, selected = value, label = { id -> options.first { it.first == id }.second },
+        enabled = enabled, tagPrefix = "choice-$key-", onSelect = onChanged
+    ) { openMenu ->
         SegmentedListItem(
-            onClick = { open = true },
+            onClick = openMenu,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("row-" + key),
             shapes = novelSettingShapes(index, count),
@@ -207,30 +192,9 @@ private fun NovelDropdownSetting(
                 }
             },
             trailingContent = {
-                Text(
-                    options.firstOrNull { it.first == value }?.second.orEmpty(),
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(
-                        alpha = .38f
-                    ),
-                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End
-                )
+                SelectionMenuValue(options.firstOrNull { it.first == value }?.second.orEmpty(), enabled)
             }
         ) { Text(title, style = MaterialTheme.typography.bodyLarge) }
-        val anchor = press ?: IntOffset(if (rtl) inset else (area.width - inset).coerceAtLeast(0), area.height)
-        Box(
-            Modifier.align(Alignment.TopStart)
-                .absoluteOffset { IntOffset(if (rtl) anchor.x - area.width else anchor.x, anchor.y) }.size(0.dp)
-        ) {
-            AppSelectionMenu(
-                open && enabled,
-                { open = false; press = null },
-                options.map { it.first },
-                value,
-                { id -> options.first { it.first == id }.second },
-                tagPrefix = "choice-" + key + "-",
-                onSelect = onChanged
-            )
-        }
     }
 }
 

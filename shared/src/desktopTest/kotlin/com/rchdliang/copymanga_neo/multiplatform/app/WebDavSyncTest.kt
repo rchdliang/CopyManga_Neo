@@ -607,6 +607,11 @@ class WebDavSyncTest {
                     fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].length == expectedLength
                 }
             }
+            val automatic = onNodeWithText("自动同步")
+            val syncNow = onNodeWithContentDescription("立即同步")
+            automatic.performScrollTo().assertIsDisplayed().assertIsNotEnabled().assertIsOff()
+            syncNow.assertIsNotEnabled()
+            onNodeWithText("请先配置 WebDAV 服务器").assertIsDisplayed()
             onNodeWithText("连接设置").performScrollTo().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("WebDAV 连接").fetchSemanticsNodes().isNotEmpty() }
             val directory = onNode(hasSetTextAction() and hasText("WebDAV 目录地址")).performClick()
@@ -627,8 +632,11 @@ class WebDavSyncTest {
             onNode(hasSetTextAction() and hasText("密码或应用密码")).performClick().paste(password)
             onNodeWithText("保存并开启同步").performClick()
             waitUntil(timeoutMillis = 5_000) { repository.state.value.settings.automatic }
-            onNodeWithText("立即同步").performScrollTo().performClick()
+            automatic.performScrollTo().assertIsEnabled().assertIsOn().performClick()
+            waitUntil(timeoutMillis = 5_000) { !repository.state.value.settings.automatic }
+            syncNow.performScrollTo().assertIsEnabled().performTouchInput { click() }
             waitUntil(timeoutMillis = 8_000) { repository.state.value.lastSuccessAt > 0 }
+            automatic.assertIsOff()
             assertEquals(1, dav.puts.get())
         }
     }

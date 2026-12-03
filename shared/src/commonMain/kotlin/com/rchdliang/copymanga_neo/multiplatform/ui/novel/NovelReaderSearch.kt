@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -190,7 +189,6 @@ internal fun NovelReaderSearchPanel(
                         if (scope == NovelSearchScope.BOOK) "全书" else "本卷",
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(20.dp))
                 }
                 if (LocalRouteActive.current) AppSelectionMenu(
                     expanded = scopeMenu, onDismissRequest = { scopeMenu = false },

@@ -252,7 +252,7 @@ fun CopyMangaApp(
         LocalPredictiveBackEnabled provides preferences.predictiveBackEnabled,
         LocalReaderCtrlWheelPinchSteps provides platforms.reader.ctrlWheelPinchStepsPerDoubling,
         LocalNovelReaderPlatform provides platforms.novel, LocalComicExportPlatform provides platforms.export) {
-        MetadataTextHost(preferences.simplifyChinese, repositories.chineseDictionary) {
+        MetadataTextHost(preferences.simplifyChinese, repositories.chineseDictionary, simplifyNovelText = preferences.simplifyNovelText) {
             CopyManga_NeoTheme(darkTheme = dark) {
                 val colors = MaterialTheme.colorScheme
                 SideEffect { repositories.startupTrace.palette("shell", colors.primary.value, colors.surface.value) }

@@ -95,7 +95,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelVolume
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookMatch
 import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalChineseConverter
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalNovelTextConverter
 import com.rchdliang.copymanga_neo.domain.reading.NovelReaderDocument
 import com.rchdliang.copymanga_neo.domain.reading.NovelReaderEntry
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
@@ -313,7 +313,7 @@ internal fun NovelReaderContent(
                     }
                 }
             } else key(volume.book.path, volume.volume.id) {
-                val converter = LocalChineseConverter.current
+                val converter = LocalNovelTextConverter.current
                 val readerDisplay = remember(volume.document, converter) { NovelDisplayDocument(volume.document, converter) }
                 SideEffect { onDisplayChange(volume.volume.id, readerDisplay) }
                 CompositionLocalProvider(LocalNovelDisplay provides readerDisplay) {

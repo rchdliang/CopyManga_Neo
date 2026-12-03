@@ -6,7 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,21 +36,28 @@ internal fun WebDavSettingsSection(repository: WebDavSyncRepository) {
     ProfileSectionTitle("WebDAV 同步")
     ProfileListItem(Icons.Outlined.Cloud, "连接设置",
         if (configured) settings.directory else "在多台设备间同步阅读进度、书签和标注",
-        index = 0, count = if (configured) 3 else 1, enabled = !state.syncing,
+        index = 0, count = 2, enabled = !state.syncing,
         onClick = { scope.launch { if (repository.load().isSuccess) editing = true } })
-    if (configured) {
-        ProfileListItem(Icons.Outlined.CloudSync, "自动同步", "切换章节或分卷、退出阅读器、编辑书签和标注时同步",
-            index = 1, count = 3,
-            onClick = { scope.launch { repository.setAutomatic(!settings.automatic) } },
-            trailingContent = { Switch(checked = settings.automatic, onCheckedChange = null) })
-        val last = if (state.lastSuccessAt > 0) {
+    val status = when {
+        !configured -> "未配置 WebDAV 服务器"
+        state.syncing -> "正在同步…"
+        state.lastSuccessAt > 0 -> {
             val time = Instant.fromEpochMilliseconds(state.lastSuccessAt).toLocalDateTime(TimeZone.currentSystemDefault())
             "上次同步 ${time.date} ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
-        } else "尚未完成首次同步"
-        ProfileListItem(Icons.Outlined.Sync, "立即同步", if (state.syncing) "正在同步…" else last,
-            index = 2, count = 3, enabled = !state.syncing, onClick = { scope.launch { repository.sync() } })
-        if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        else -> "尚未完成首次同步"
     }
+    ProfileSwitchItem(
+        Icons.Outlined.CloudSync, "自动同步", status,
+        index = 1, count = 2, checked = configured && settings.automatic, enabled = configured,
+        beforeSwitch = {
+            IconButton(onClick = { scope.launch { repository.sync() } }, enabled = configured && !state.syncing) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "立即同步")
+            }
+        },
+        onChange = { automatic -> scope.launch { repository.setAutomatic(automatic) } }
+    )
+    if (state.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.error?.let { Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
     if (editing && LocalRouteActive.current) {
         WebDavConnectionDialog(repository, settings, onDismiss = { editing = false })
