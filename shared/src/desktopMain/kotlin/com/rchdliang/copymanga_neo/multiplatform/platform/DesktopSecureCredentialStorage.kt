@@ -40,6 +40,10 @@ class DesktopSecureCredentialStorage(
         override suspend fun writeEnvelope(value: String) = writeProtected("sessions-v2", "credentials-v2.dpapi", value)
         override suspend fun readLegacy(mode: RequestMode) = readProtected(mode.name, "${mode.name.lowercase()}.dpapi")
     }, persistent)
+    override val backupRestore = object : ProtectedStringStorage {
+        override suspend fun readEnvelope() = readProtected("backup-restore", "backup-restore.dpapi")
+        override suspend fun writeEnvelope(value: String) = writeProtected("backup-restore", "backup-restore.dpapi", value)
+    }
     override val webDav = object : ProtectedStringStorage {
         override suspend fun readEnvelope() = readProtected("webdav", "webdav.dpapi")
         override suspend fun writeEnvelope(value: String) = writeProtected("webdav", "webdav.dpapi", value)

@@ -19,6 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidSecureCredentialStorage(context: Context) : SecureCredentialStorage {
     private val backend = AndroidCredentialBackend(context.applicationContext, "shared-credentials.bin", ".shared.credentials.v1")
     override val webDav: ProtectedStringStorage = AndroidCredentialBackend(context.applicationContext, "webdav-credentials.bin", ".webdav.credentials.v1")
+    override val backupRestore: ProtectedStringStorage = AndroidCredentialBackend(context.applicationContext, "backup-restore.bin", ".backup.restore.v1")
     private val envelope = EnvelopeSecureCredentialStorage(backend)
     override val persistent = true
     override suspend fun readAll() = envelope.readAll()

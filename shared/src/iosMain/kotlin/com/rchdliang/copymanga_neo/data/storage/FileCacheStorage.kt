@@ -64,6 +64,7 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
     }
     override suspend fun size(path: String): Long =
         (attributes(path(path))[NSFileSize] as? NSNumber)?.longLongValue ?: error("Invalid cache file size")
+    override suspend fun sizeOrNull(path: String): Long? = if (files.fileExistsAtPath(path(path))) size(path) else null
     override suspend fun availableBytes(): Long = volumeSpace().availableBytes
 
     private fun volumeSpace(): StorageSpace {

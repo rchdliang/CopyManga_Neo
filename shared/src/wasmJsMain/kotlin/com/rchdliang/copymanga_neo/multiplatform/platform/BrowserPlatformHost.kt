@@ -1,6 +1,7 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -98,11 +99,26 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
     override suspend fun writeDocument(reference: String, bytes: ByteArray) = operation("write",
         "reference" to reference, "base64" to Base64.encode(bytes)).map { Unit }
     override suspend fun pickAvatarJpeg(): Result<ByteArray?> = operation("avatar").mapCatching { it?.let(Base64::decode) }
-    override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> {
+    override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T {
+        var offset = 0L
+        return consume(BackupInput { size ->
+            val result = operation("read", "reference" to reference, "offset" to offset.toString(), "maxBytes" to size.toString())
+            Base64.decode(requireNotNull(result.getOrThrow())).also { offset += it.size }
+        })
+    }
+
+    override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit) {
+        streamDocument(reference, produce).getOrThrow()
+    }
+
+    override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> =
+        streamDocument(reference) { append -> repository.exportChunks(append).getOrThrow() }
+
+    private suspend fun streamDocument(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit): Result<Unit> {
         var stream: String? = null
         return try {
             stream = requireNotNull(operation("streamOpen", "reference" to reference).getOrThrow())
-            repository.exportChunks { bytes ->
+            produce { bytes ->
                 var offset = 0
                 while (offset < bytes.size) {
                     currentCoroutineContext().ensureActive()
@@ -110,7 +126,7 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
                     operation("streamWrite", "reference" to requireNotNull(stream), "base64" to Base64.encode(bytes.copyOfRange(offset, end))).getOrThrow()
                     offset = end
                 }
-            }.getOrThrow()
+            }
             operation("streamClose", "reference" to requireNotNull(stream)).getOrThrow()
             stream = null
             Result.success(Unit)
@@ -220,7 +236,7 @@ private external fun browserPlainText(html: String): String
     case 'open': {const file=await choose(args.accept);return file?put(file):null;}
     case 'save': if(!globalThis.showSaveFilePicker)throw Error('此浏览器不支持可确认的文件保存，请使用支持File System Access的浏览器或桌面版');{const selected=await activate('选择保存位置',()=>showSaveFilePicker({suggestedName:args.name}));check();return put(selected);}
     case 'directory': if(!globalThis.showDirectoryPicker)throw Error('此浏览器不支持选择可写文件夹');{const selected=await activate('选择导出文件夹',()=>showDirectoryPicker({mode:'readwrite'}));check();return put(selected);}
-    case 'read': return await base64((await resolve(args.reference)).slice(0,Number(args.maxBytes)));
+    case 'read': {const offset=Number(args.offset||0);return await base64((await resolve(args.reference)).slice(offset,offset+Number(args.maxBytes)));}
     case 'write': {
       const target=await handle(args.reference);if(!target?.createWritable)throw Error('所选文件没有写入权限');
       const raw=atob(args.base64), bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const stream=await target.createWritable();

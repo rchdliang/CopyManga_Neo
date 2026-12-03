@@ -223,6 +223,68 @@ class PortableUserRepository(
         }
         try { client.state.requireCurrent(snapshot.generation);getMemberInfo().getOrThrow() }catch(e:CancellationException){throw e}catch(e:Exception){throw ProfileSavedRefreshException("资料已保存，但刷新失败，请关闭后刷新账号页",e)}
     }
+    internal suspend fun backupLoginSessions(): List<String> {
+        awaitReady()
+        return mutex.withLock {
+            val snapshot = active()
+            client.state.supportedRequestModes.mapNotNull { mode ->
+                val session = snapshot.session(mode)
+                if (session.token.isBlank()) return@mapNotNull null
+                val identity = if (mode == RequestMode.OFFICIAL_APP)
+                    rawStored(mode).appIdentity ?: client.credentialIdentity() else null
+                PortableCredentialCodec.encode(LoginCredentialBundle(mode,
+                    listOf(LoginCredential(mode, session.token, requireNotNull(session.username))), identity))
+            }
+        }
+    }
+
+    internal suspend fun verifyBackupSessions(values: List<String>): Map<RequestMode, StoredCredential> {
+        awaitReady()
+        require(values.size <= RequestMode.entries.size)
+        val generation = active().generation
+        val out = mutableMapOf<RequestMode, StoredCredential>()
+        val seen = mutableSetOf<RequestMode>()
+        for (encoded in values) {
+            val bundle = PortableCredentialCodec.decode(encoded)
+            require(bundle.savedLogin == null && bundle.sessions.size == 1 && seen.add(bundle.activeMode))
+            val token = bundle.sessions.single().token
+            val mode = bundle.activeMode
+            if (mode !in client.state.supportedRequestModes) continue
+            require(mode != RequestMode.OFFICIAL_APP || bundle.appIdentity != null) { "App 登录状态缺少请求身份" }
+            val response = api.getMemberInfoWithCredential("Token $token", requestMode = mode, appIdentity = bundle.appIdentity)
+            client.state.requireCurrent(generation)
+            val body = response.body()
+            val member = body?.results
+            require(response.isSuccessful && body?.code == 200 && member != null) { "登录状态已失效或无法验证，可跳过账号并恢复其他项目" }
+            val name = member.username?.takeIf { it.isNotBlank() } ?: bundle.sessions.single().username
+            out[mode] = StoredCredential(PortableSession(token, requireNotNull(readingProgressOwner(true, name)), name, member.avatar),
+                appIdentity = bundle.appIdentity)
+        }
+        require(values.isEmpty() || out.isNotEmpty()) { "当前平台不支持备份中的登录模式" }
+        return out
+    }
+
+    internal suspend fun applyBackupSessions(incoming: Map<RequestMode, StoredCredential>, mode: com.rchdliang.copymanga_neo.domain.repository.RestoreMode) {
+        awaitReady()
+        mutex.withLock {
+            val snapshot = active()
+            val before = storage.readAll()
+            val next = restoredSessions(before, incoming, mode, client.state.supportedRequestModes.toSet())
+            try {
+                storage.writeAll(next)
+                check(client.state.updateIfCurrent(snapshot.generation) {
+                    val app = next[RequestMode.OFFICIAL_APP]
+                    it.copy(webSession = next[RequestMode.WEB]?.session ?: PortableSession(), appSession = app?.session ?: PortableSession(),
+                        settings = app?.appIdentity?.let { identity -> it.settings.copy(officialApp = identity.applyTo(it.settings.officialApp)) } ?: it.settings)
+                }) { "登录状态已改变，请重试" }
+                credentials.value = next
+            } catch (failure: Exception) {
+                withContext(NonCancellable) { storage.writeAll(before) }
+                throw failure
+            }
+        }
+    }
+
     override suspend fun exportLoginCredential(includePassword:Boolean):Result<String> = result {
         awaitReady();val snapshot=active();val mode=snapshot.settings.requestMode;val session=snapshot.session();require(session.token.isNotBlank()){"请先登录"}
         val response=api.getMemberInfoWithCredential("Token ${session.token}",requestMode=mode)

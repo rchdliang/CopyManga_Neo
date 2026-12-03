@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform
 
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
@@ -227,6 +228,43 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
                 output.write(bytes)
                 output.flush()
             } ?: error("无法写入所选文件")
+        }
+    }
+
+    override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T =
+        withContext(Dispatchers.IO) {
+            val source = app.contentResolver.openInputStream(Uri.parse(reference)) ?: error("无法打开备份文件")
+            source.buffered().use { input -> consume(BackupInput { size ->
+                val bytes = ByteArray(size)
+                val count = input.read(bytes)
+                if (count < 0) byteArrayOf() else bytes.copyOf(count)
+            }) }
+        }
+
+    override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit) {
+        withContext(Dispatchers.IO) {
+            val uri = Uri.parse(reference)
+            val resolver = app.contentResolver
+            fun output() = resolver.openOutputStream(uri, "wt") ?: error("无法写入备份文件")
+            val newFile = try {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    cursor.moveToFirst() && !cursor.isNull(0) && cursor.getLong(0) == 0L
+                } == true
+            } catch (_: Exception) { false }
+            if (newFile) {
+                // A newly created SAF file can receive a media library without first duplicating it on internal storage.
+                try { output().buffered().use { out -> produce { out.write(it) } } }
+                catch (failure: Exception) {
+                    runCatching { output().close() }
+                    throw failure
+                }
+            } else {
+                val staged = java.io.File.createTempFile("backup-", ".tmp", app.cacheDir)
+                try {
+                    staged.outputStream().buffered().use { out -> produce { out.write(it) } }
+                    output().use { out -> staged.inputStream().use { it.copyTo(out, 65536) } }
+                } finally { staged.delete() }
+            }
         }
     }
 

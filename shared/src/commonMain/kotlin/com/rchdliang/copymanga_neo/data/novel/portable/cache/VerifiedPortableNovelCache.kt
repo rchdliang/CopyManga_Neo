@@ -15,6 +15,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
 @Serializable
@@ -173,6 +174,44 @@ class VerifiedPortableNovelCache(
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { null } // Never delete a manifest-backed volume because reading failed.
         }.sortedByDescending { it.lastAccessedAt }
+    /** Holds the existing volume lock from enumeration through the last exported file. */
+    internal suspend fun <T> withDownloadFiles(include: Set<String> = emptySet(), block: suspend (Map<String, List<String>>) -> T): T = mutex.withLock {
+        val units = linkedMapOf<String, List<String>>()
+        for (path in storage.list(root).filter { it.endsWith("/manifest.json") }) {
+            val dir = path.removeSuffix("/manifest.json")
+            val index = manifest(dir) ?: continue
+            if (!index.downloadRequested && dir !in include) continue
+            val loaded = requireNotNull(load(dir, repair = false)) { "已下载小说正文缺失" }
+            require(loaded.reading.cachedImages.size == index.images.size) { "已下载小说插图校验失败" }
+            units[dir] = listOf(path, "$dir/${index.textFile}") + index.images.keys.map { "$dir/$it.img" }
+        }
+        block(units)
+    }
+
+    /** The already-downloaded volume needs its source anchors and illustration keys, not the signed text URL. */
+    internal fun backupManifest(bytes: ByteArray): ByteArray {
+        val manifest = json.decodeFromString<VolumeManifest>(bytes.decodeToString(throwOnInvalidSequence = true))
+        val book = PortableNovelJson.book(requireNotNull(manifest.result["book"] as? JsonObject))
+        val volume = requireNotNull(manifest.result["volume"] as? JsonObject)
+        val publicVolume = JsonObject(volume.filterKeys { it in setOf("id", "name", "index", "prev", "next", "contents", "txt_encoding") })
+        return json.encodeToString(manifest.copy(result = buildJsonObject {
+            put("book", PortableNovelJson.bookJson(book)); put("volume", publicVolume)
+        })).encodeToByteArray()
+    }
+
+    /** Only combine images from the same verified text and illustration index. A different
+     * revision remains a whole volume so that its offsets and image hashes cannot be mixed. */
+    internal fun mergeBackupManifest(local: ByteArray, incoming: ByteArray): Pair<ByteArray, Set<String>>? {
+        val a = json.decodeFromString<VolumeManifest>(local.decodeToString(throwOnInvalidSequence = true))
+        val b = json.decodeFromString<VolumeManifest>(incoming.decodeToString(throwOnInvalidSequence = true))
+        val left = (a.result["volume"] as? JsonObject)?.get("contents")
+        val right = (b.result["volume"] as? JsonObject)?.get("contents")
+        if (a.textHash != b.textHash || left != right) return null
+        val added = b.images.filterKeys { it !in a.images }
+        val merged = a.copy(images = a.images + added, downloadRequested = true)
+        return json.encodeToString(merged).encodeToByteArray() to added.keys
+    }
+
     override suspend fun list(): List<NovelCachedVolume> = mutex.withLock { scan() }
     override suspend fun removeVolume(mode: RequestMode, owner: String, path: String, id: String) = mutex.withLock {
         storage.remove(directory(path, id))

@@ -26,6 +26,10 @@ class IosSecureCredentialStorage(
         override suspend fun writeEnvelope(value: String) = writeProtected("sessions-v2", value)
         override suspend fun readLegacy(mode: RequestMode) = readProtected(mode.name)
     })
+    override val backupRestore = object : ProtectedStringStorage {
+        override suspend fun readEnvelope() = readProtected("backup-restore")
+        override suspend fun writeEnvelope(value: String) = writeProtected("backup-restore", value)
+    }
     override val webDav = object : ProtectedStringStorage {
         override suspend fun readEnvelope() = readProtected("webdav")
         override suspend fun writeEnvelope(value: String) = writeProtected("webdav", value)

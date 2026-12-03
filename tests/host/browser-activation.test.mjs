@@ -61,6 +61,17 @@ test('save picker opens synchronously on click, and cancelled gate never opens p
   const saved=f.begin('save',{name:'file.json'});assert.equal(calls,0);f.click('继续');await tick();
   assert.equal(calls,1);assert.match(saved.calls[0].value,/^web-file:/);
 });
+test('backup input reads successive slices of the selected file and returns EOF', async () => {
+  const f = fixture();
+  f.context.btoa = btoa;
+  f.context.__copyMangaPlatform = {files: new Map([['fixture', new Blob(['abcdefghijkl'])]]), effects: new Map()};
+  for (const [offset, expected] of [[0, 'abcde'], [5, 'fghij'], [10, 'kl'], [12, '']]) {
+    const result = f.begin('read', {reference: 'fixture', offset: String(offset), maxBytes: '5'});
+    await tick();
+    assert.equal(Buffer.from(result.calls[0].value, 'base64').toString(), expected);
+  }
+});
+
 test('default notification result is retryable and legacy requested flag is healed', async () => {
   const f=fixture();let calls=0;
   f.context.Notification.requestPermission=()=>{f.assertActive();calls++;return Promise.resolve(calls===1?'default':'granted');};

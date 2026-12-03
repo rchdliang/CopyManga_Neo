@@ -54,7 +54,9 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
         }.toString().also(::checkArchiveSize)
     }
 
-    suspend fun prepare(raw: String) {
+    suspend fun prepare(raw: String) { restore.prepare(decodeBackup(raw)) }
+
+    internal fun decodeBackup(raw: String, preserveMissing: Boolean = false): Map<String, String?> {
         checkArchiveSize(raw)
         val root = strict.parseToJsonElement(raw).jsonObject
         require(root.keys == setOf("format", "version", "storage", "entries"))
@@ -64,7 +66,9 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
             )
         ) { "不支持的用户备份版本" }
         require(root["storage"] == JsonPrimitive("portable-v1")) { "请选择 CMP 版本导出的用户备份；跨分支可使用设置备份" }
-        restore.prepare(decodeEntries(root.getValue("entries")))
+        val entries = root.getValue("entries")
+        val decoded = decodeEntries(entries).also(::validate)
+        return if (preserveMissing) decoded.filterKeys { it in entries.jsonObject } else decoded
     }
 
     suspend fun recover(): String? = restore.recover()
@@ -90,7 +94,7 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
         return if (result.keys == legacyKeys) result + ("shelf-reading.json" to null) else result
     }
 
-    private fun validate(values: Map<String, String?>) {
+    internal fun validate(values: Map<String, String?>) {
         values.forEach { (key, raw) ->
             if (raw != null) {
                 val limit = if (key == "reading-library.json") PortableBackupCodec.MAX_READING_BYTES else 16 * 1024 * 1024
@@ -126,6 +130,11 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
 
 internal fun validateUserDataValue(key: String, model: Any?) {
     when (key) {
+        "app-settings.json" -> {
+            val value = model as AppPreferenceDocument
+            require(value.ranks == value.ranks.normalized() && value.app.comicImageConcurrency in 1..10 && value.app.comicDownloadLimitKiB >= 0)
+        }
+        "theme-blacklist.json" -> require((model as BlacklistDocument).themes.all { it.name.isNotBlank() || !it.path.isNullOrBlank() })
         "comic-reader-settings.json" -> {
             val preferences = model as ComicPreferenceDocument
             require(preferences.global == preferences.global.normalized())

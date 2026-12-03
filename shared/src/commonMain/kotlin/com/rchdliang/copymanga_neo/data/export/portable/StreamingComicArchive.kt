@@ -10,8 +10,11 @@ import kotlinx.coroutines.ensureActive
  * Only central-directory metadata and one source chunk are retained in memory.
  */
 internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
-    private data class Entry(val name: ByteArray, val size: Long, val crc: Long, val offset: Long)
+    internal data class Entry(val name: ByteArray, val size: Long, val crc: Long, val offset: Long)
     private val entries = mutableListOf<Entry>()
+    internal val entryCount get() = entries.size
+    internal var nameBytesTotal = 0L
+        private set
     private var position = 0L
     private var finished = false
     private suspend fun emit(bytes: ByteArray) { write(bytes); position += bytes.size }
@@ -35,37 +38,11 @@ internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
         }
         if (copied != size || actualCrc.value != crc) throw PlatformIOException("图片在导出时发生变化")
         entries += Entry(encoded, size, crc, offset)
+        nameBytesTotal += encoded.size
     }
     suspend fun finish() {
         check(!finished); finished = true
-        val start = position
-        for (entry in entries) {
-            val large = entry.size >= MAX32; val far = entry.offset >= MAX32
-            val extra = if (large || far) record {
-                u16(1); u16((if (large) 16 else 0) + if (far) 8 else 0)
-                if (large) { u64(entry.size); u64(entry.size) }; if (far) u64(entry.offset)
-            } else byteArrayOf()
-            emit(record {
-                u32(0x02014b50); u16(45); u16(if (large || far) 45 else 20); u16(0x800)
-                u16(0); u16(0); u16(33); u32(entry.crc)
-                u32(if (large) MAX32 else entry.size); u32(if (large) MAX32 else entry.size)
-                u16(entry.name.size); u16(extra.size); u16(0); u16(0); u16(0); u32(0)
-                u32(if (far) MAX32 else entry.offset); bytes(entry.name); bytes(extra)
-            })
-        }
-        val length = position - start
-        if (entries.size >= 65535 || start >= MAX32 || length >= MAX32) {
-            val zip64 = position
-            emit(record {
-                u32(0x06064b50); u64(44); u16(45); u16(45); u32(0); u32(0)
-                u64(entries.size.toLong()); u64(entries.size.toLong()); u64(length); u64(start)
-                u32(0x07064b50); u32(0); u64(zip64); u32(1)
-            })
-        }
-        emit(record {
-            u32(0x06054b50); u16(0); u16(0); u16(entries.size.coerceAtMost(65535)); u16(entries.size.coerceAtMost(65535))
-            u32(length.coerceAtMost(MAX32)); u32(start.coerceAtMost(MAX32)); u16(0)
-        })
+        writeDirectory(entries, position, write)
     }
     private class Record {
         private val values = ArrayList<Byte>()
@@ -75,8 +52,42 @@ internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
         fun bytes(value: ByteArray) { values.addAll(value.toList()) }
         fun result() = values.toByteArray()
     }
-    private fun record(block: Record.() -> Unit) = Record().apply(block).result()
-    companion object { private const val MAX32 = 0xffff_ffffL }
+    companion object {
+        private const val MAX32 = 0xffff_ffffL
+        private fun record(block: Record.() -> Unit) = Record().apply(block).result()
+
+        internal suspend fun writeDirectory(entries: List<Entry>, start: Long, write: suspend (ByteArray) -> Unit) {
+            var position = start
+            suspend fun emit(bytes: ByteArray) { write(bytes); position += bytes.size }
+            for (entry in entries) {
+                val large = entry.size >= MAX32; val far = entry.offset >= MAX32
+                val extra = if (large || far) record {
+                    u16(1); u16((if (large) 16 else 0) + if (far) 8 else 0)
+                    if (large) { u64(entry.size); u64(entry.size) }; if (far) u64(entry.offset)
+                } else byteArrayOf()
+                emit(record {
+                    u32(0x02014b50); u16(45); u16(if (large || far) 45 else 20); u16(0x800)
+                    u16(0); u16(0); u16(33); u32(entry.crc)
+                    u32(if (large) MAX32 else entry.size); u32(if (large) MAX32 else entry.size)
+                    u16(entry.name.size); u16(extra.size); u16(0); u16(0); u16(0); u32(0)
+                    u32(if (far) MAX32 else entry.offset); bytes(entry.name); bytes(extra)
+                })
+            }
+            val length = position - start
+            if (entries.size >= 65535 || start >= MAX32 || length >= MAX32) {
+                val zip64 = position
+                emit(record {
+                    u32(0x06064b50); u64(44); u16(45); u16(45); u32(0); u32(0)
+                    u64(entries.size.toLong()); u64(entries.size.toLong()); u64(length); u64(start)
+                    u32(0x07064b50); u32(0); u64(zip64); u32(1)
+                })
+            }
+            emit(record {
+                u32(0x06054b50); u16(0); u16(0); u16(entries.size.coerceAtMost(65535)); u16(entries.size.coerceAtMost(65535))
+                u32(length.coerceAtMost(MAX32)); u32(start.coerceAtMost(MAX32)); u16(0)
+            })
+        }
+    }
 }
 
 internal class ExportCrc32 {

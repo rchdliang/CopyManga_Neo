@@ -2,33 +2,21 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Tune
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.rchdliang.copymanga_neo.domain.repository.BackupPending
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,52 +45,21 @@ internal fun DataSettingsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { settings.refreshStorage() }
     ActiveRouteLaunchedEffect(state.message) { state.message?.let { toast.showToast(it); settings.clearMessage() } }
     ActiveRouteLaunchedEffect(backupState.message) { backupState.message?.let { toast.showToast(it); backup.clearMessage() } }
+    var showBackup by rememberSaveable { mutableStateOf(false) }
+    if (showBackup) {
+        BackHandler { showBackup = false }
+        ScopedBackupPage(backupState, { showBackup = false }, backup::selectExport, backup::selectRestore,
+            backup::export, backup::chooseImport, backup::restore, backup::cancelRestore, backup::unlock)
+        return
+    }
     DataSettingsPage(
-        state,
-        backupState.busy || backupState.picking,
-        onNavigateBack,
-        settings::refreshStorage,
-        settings::clearImageCache,
-        backup::chooseExport,
-        backup::chooseImport,
-        settings::resetGlobalDefaults,
+        state = state, onNavigateBack = onNavigateBack, onRefreshStorage = settings::refreshStorage,
+        onClearCache = settings::clearImageCache, onResetDefaults = settings::resetGlobalDefaults,
+        onOpenBackup = { showBackup = true }, backupPending = backupState.pending,
         onCredentialExportPasswordChange = settings::setCredentialExportPassword,
-        onExportUserData = backup::chooseExportUserData,
-        onImportUserData = backup::chooseImportUserData,
-        onCancelRestore = backup::cancelRestore,
-        restorePending = backupState.restorePending,
-        onClearNovelCache = settings::clearNovelCache,
-        onOpenLogs = onOpenLogs,
+        onClearNovelCache = settings::clearNovelCache, onOpenLogs = onOpenLogs,
         webDavSection = { WebDavSettingsSection(webDav) }
     )
-    if (backupState.pendingImport != null && LocalRouteActive.current) {
-        val userData = backupState.pendingImportUserData
-        val confirm: @Composable () -> Unit = {
-            TextButton(onClick = backup::confirmImport, enabled = !backupState.busy && !state.isSaving) {
-                Text(if (userData) "导入" else "导入并合并", color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        val cancel: @Composable () -> Unit = {
-            TextButton(onClick = backup::dismissImport) { Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        if (userData) AlertDialog(
-            onDismissRequest = backup::dismissImport,
-            title = { Text("恢复用户数据？", color = MaterialTheme.colorScheme.onSurface) },
-            text = { Text("重启后将用备份覆盖个人数据，重启前新增的数据也会被覆盖。建议先备份当前数据。登录状态与下载文件不受影响。",
-                color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            confirmButton = confirm, dismissButton = cancel
-        ) else GroupedListDialog(
-            "导入软件设置？", onDismissRequest = backup::dismissImport,
-            text = {
-                Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-                    GroupedListRow(Icons.Outlined.Tune, "软件偏好", "从备份恢复", last = false)
-                    GroupedListRow(Icons.Outlined.History, "历史、进度与书签", "合并本地记录，保留较新的阅读位置", first = false)
-                    Text("备份不含登录凭据和缓存正文。", Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }, confirmButton = confirm, dismissButton = cancel
-        )
-    }
 }
 
 private enum class DataSettingsAction { CLEAR_CACHE, CLEAR_NOVEL_CACHE, RESET_DEFAULTS }
@@ -110,19 +67,14 @@ private enum class DataSettingsAction { CLEAR_CACHE, CLEAR_NOVEL_CACHE, RESET_DE
 @Composable
 internal fun DataSettingsPage(
     state: SettingsUiState = SettingsUiState(isLoading = false, storageLoading = false),
-    backupBusy: Boolean = false,
     onNavigateBack: () -> Unit = {},
     onRefreshStorage: () -> Unit = {},
     onClearCache: () -> Unit = {},
-    onExport: () -> Unit = {},
-    onImport: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
     onResetDefaults: () -> Unit = {},
     onClearNovelCache: () -> Unit = {},
     onCredentialExportPasswordChange: (Boolean) -> Unit = {},
-    onExportUserData: () -> Unit = {},
-    onImportUserData: () -> Unit = {},
-    onCancelRestore: () -> Unit = {},
-    restorePending: Boolean = false,
+    backupPending: BackupPending = BackupPending.NONE,
     onOpenLogs: () -> Unit = {},
     webDavSection: @Composable () -> Unit = {}
 ) {
@@ -130,7 +82,7 @@ internal fun DataSettingsPage(
     val cache =
         state.storageUsage?.imageCacheBytes?.let { formatStorageBytes(it) }
             ?: if (state.storageLoading) "正在统计" else "暂不可用"
-    val enabled = !state.isLoading && !state.isSaving && !backupBusy
+    val enabled = !state.isLoading && !state.isSaving
     val novelCache =
         state.storageUsage?.novelCacheBytes?.let { formatStorageBytes(it) }
             ?: if (state.storageLoading) "正在统计" else "暂不可用"
@@ -162,43 +114,15 @@ internal fun DataSettingsPage(
             )
         }
         webDavSection()
-        ProfileSectionTitle("用户数据备份")
-//        Text(
-//            "个人数据备份：标注、历史、书签、进度、偏好与屏蔽标签，不含登录凭据、下载文件和网络配置。",
-//            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-//            color = MaterialTheme.colorScheme.onSurfaceVariant,
-//            style = MaterialTheme.typography.bodyMedium
-//        )
-        ProfileListItem(Icons.Outlined.FileUpload, "导出用户数据", "保存游客及各账号的个人数据",
-            index = 0, count = 2, enabled = enabled, onClick = onExportUserData)
-        ProfileListItem(Icons.Outlined.FileDownload, "恢复用户数据", "校验后暂存，重启时覆盖恢复",
-            index = 1, count = 2, enabled = enabled, onClick = onImportUserData)
-        if (restorePending) {
-            Text("已安排恢复，请完全退出并重新打开应用。重启前仍可取消。",
-                Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onCancelRestore, enabled = !backupBusy) {
-                Text("取消待恢复的数据", color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        ProfileSectionTitle("设置备份")
-//        Text(
-//            "备份软件偏好、漫画/小说本地历史和书签。保留游客及各账号记录；不含登录凭据、下载文件和小说缓存。",
-//            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-//            color = MaterialTheme.colorScheme.onSurfaceVariant,
-//            style = MaterialTheme.typography.bodyMedium
-//        )
-        if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        ProfileListItem(
-            Icons.Outlined.FileUpload, "导出设置与阅读数据", "不包括登录状态和下载的内容",
-            index = 0, count = 2, enabled = enabled, onClick = onExport
-        )
-        ProfileListItem(
-            Icons.Outlined.FileDownload, "导入设置与阅读数据", "恢复当前版本备份，合并阅读记录",
-            index = 1, count = 2, enabled = enabled, onClick = onImport
-        )
+        ProfileSectionTitle("数据迁移")
+        ProfileListItem(Icons.Outlined.FileDownload, "备份与恢复", when (backupPending) {
+            BackupPending.RESTART -> "已安排恢复，重启后生效"
+            BackupPending.UNLOCK_ACCOUNTS -> "登录状态等待解锁"
+            BackupPending.NONE -> "选择要保存或恢复的数据"
+        }, index = 0, count = 1, onClick = onOpenBackup)
         ProfileSectionTitle("登录凭据")
         ProfileListItem(
-            Icons.Outlined.Key, "导出时包含密码", "仅导出登录凭据时包含已记住的密码",
+            Icons.Outlined.Key, "复制凭据时包含密码", "用于「我的」中的登录凭据导出",
             index = 0, count = 1, enabled = !state.isLoading && !state.isSaving,
             onClick = { onCredentialExportPasswordChange(!state.settings.includePasswordInCredentialExport) },
             trailingContent = {

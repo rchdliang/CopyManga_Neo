@@ -113,7 +113,15 @@ class PortableAppGraph private constructor(
                 fun warn(message: String) { warnings.update { (it + message).distinct() } }
                 // 必须先恢复个人数据，再创建任何持久化状态和后台消费者。
                 val userData = PortableUserDataBackup(documents)
-                probe.measure("data_recovery") { withContext(Dispatchers.Default) { userData.recover()?.let(::warn) } }
+                val novelCache = VerifiedPortableNovelCache(cache)
+                val access = LocalDownloadAccess()
+                val scopedRestore = ScopedRestore(documents, cache, BackupPersonalData(documents, userData),
+                    BackupDownloadData(documents, cache, novelCache, access), services.secureCredentials,
+                    if (services.webOnly) setOf(RequestMode.WEB) else RequestMode.entries.toSet(), userData)
+                probe.measure("data_recovery") { withContext(Dispatchers.Default) {
+                    userData.recover()?.let(::warn)
+                    scopedRestore.recover()?.let(::warn)
+                } }
                 services.imageDiskCache?.let { cleanup += { it.shutdown() } }
                 val appSettings = PortableAppSettings(documents)
                 // 只读一次应用设置，并尽早交给宿主；加载页不必等所有仓库就绪才能使用正确主题。
@@ -183,7 +191,6 @@ class PortableAppGraph private constructor(
                 val metadata = PortableComicMetadataRepository(client, PortableComicCardCache(documents), themes, appScope)
                 val manga = PortableMangaRepository(client, themeCache = themes, downloadClient = { boundClient() }, metadata = metadata)
                 val discovery = PortableComicDiscoveryRepository(client, themeCatalog = themes)
-                val novelCache = VerifiedPortableNovelCache(cache)
                 val debugStore = com.rchdliang.copymanga_neo.domain.reading.NovelImagePositionDebugStore()
                 val novels = PortableNovelRepository(client, novelCache,
                     requireDownloadNetwork = { requireDownloadNetwork() }, downloadClient = { boundClient() },
@@ -198,9 +205,8 @@ class PortableAppGraph private constructor(
                 val backupMutex = Mutex()
                 val webDav = PortableWebDavSync(documents, services.secureCredentials.webDav,
                     WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav)),
-                    WebDavTransport { engine() }, userData::isPending, backupMutex, syncEvents)
+                    WebDavTransport { engine() }, scopedRestore::blocksSync, backupMutex, syncEvents)
                 val records = DownloadRecords(documents, cache)
-                val access = LocalDownloadAccess()
                 val comments = PortableCommentRepository(client, DownloadedCommentStore(records))
                 val manager = DownloadManager(manga, records, cache, KtorDownloadImageTransport(downloadServices.clientProvider, networkState = state),
                     downloadServices.runtime, DownloadQueueStore(documents), downloadServices.networkPolicy, network, comments, access, novels, session, appScope, deferRestoration = true, sourceGeneration = { state.snapshot.generation })
@@ -295,7 +301,8 @@ class PortableAppGraph private constructor(
                 val repositories = AppRepositories(manga, discovery, novels, novelShelf, users, session, downloads, comments,
                     PortableShareLinkRepository(client, network::persistShareHosts), localReading, progress, appSettings, readerPreferences, readerTools,
                     novelPreferences, annotations, blacklist, network, risk, storage,
-                    PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData, backupMutex), logs, imageActions, export, debugStore,
+                    PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData, backupMutex,
+                        PortableScopedBackup(scopedRestore, users, { localReading.flush().getOrThrow() }, backupMutex)), logs, imageActions, export, debugStore,
                     startBackground = { if (background.start()) trace("shell_frame") }, comicMetadata = metadata,
                     novelIllustrations = novelIllustrations, chineseDictionary = portableChineseDictionary(documents, client), startupTrace = probe,
                     shelfReading = shelfReading, webDav = webDav,

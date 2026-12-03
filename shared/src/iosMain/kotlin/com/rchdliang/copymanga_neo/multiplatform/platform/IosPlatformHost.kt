@@ -2,6 +2,7 @@
 
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.rchdliang.copymanga_neo.data.export.portable.IosExportDestinations
@@ -197,31 +198,52 @@ class IosPlatformHost(
             }
         }
     }
-    override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = runCatchingSuspend {
+    override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T =
         withContext(Dispatchers.Default) {
-            val temporary = NSURL.fileURLWithPath(NSTemporaryDirectory() + "copymanga-log-" + NSUUID().UUIDString)
+            IosDocumentBookmarks.acquire(reference).use { lease ->
+                var handle: NSFileHandle? = null
+                NSFileCoordinator(filePresenter = null).coordinateReadingItemAtURL(lease.url, 0u, null) { url ->
+                    handle = url?.path?.let { NSFileHandle.fileHandleForReadingAtPath(it) }
+                }
+                val input = requireNotNull(handle) { "无法打开备份文件" }
+                try { consume(BackupInput { size ->
+                    requireNotNull(input.readDataUpToLength(size.toULong(), null)) { "读取备份失败" }.copyBytes()
+                }) } finally { input.closeAndReturnError(null) }
+            }
+        }
+
+    override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit) =
+        writeStreamedDocument(reference) { sink -> produce { sink.write(it) } }
+
+    override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = runCatchingSuspend {
+        writeStreamedDocument(reference) { repository.export(it).getOrThrow() }
+    }
+
+    private suspend fun writeStreamedDocument(reference: String, produce: suspend (IosDocumentOutput) -> Unit) {
+        withContext(Dispatchers.Default) {
+            val temporary = NSURL.fileURLWithPath(NSTemporaryDirectory() + "copymanga-export-" + NSUUID().UUIDString)
             try {
-                val sink = IosLogOutput(temporary)
-                try { repository.export(sink).getOrThrow() } finally { sink.close() }
+                val sink = IosDocumentOutput(temporary)
+                try { produce(sink) } finally { sink.close() }
                 IosDocumentBookmarks.acquire(reference).use { lease ->
                     var copied: Result<Unit>? = null
                     val context = currentCoroutineContext()
                     NSFileCoordinator(filePresenter = null).coordinateWritingItemAtURL(lease.url, NSFileCoordinatorWritingForReplacing, null) { coordinated ->
                         copied = runCatching {
                             val destination = requireNotNull(coordinated) { "文件提供方未返回可写位置" }
-                            val input = NSFileHandle.fileHandleForReadingAtPath(requireNotNull(temporary.path)) ?: error("日志暂存文件不可读")
-                            val output = IosLogOutput(destination)
+                            val input = NSFileHandle.fileHandleForReadingAtPath(requireNotNull(temporary.path)) ?: error("暂存文件不可读")
+                            val output = IosDocumentOutput(destination)
                             try {
                                 while (true) {
                                     context.ensureActive()
-                                    val chunk = requireNotNull(input.readDataUpToLength(65536u, null)) { "读取日志暂存失败" }
+                                    val chunk = requireNotNull(input.readDataUpToLength(65536u, null)) { "读取暂存文件失败" }
                                     if (chunk.length == 0uL) break
                                     output.write(chunk.copyBytes())
                                 }
                             } finally { try { output.close() } finally { input.closeAndReturnError(null) } }
                         }
                     }
-                    requireNotNull(copied) { "文件提供方无法协调日志导出" }.getOrThrow()
+                    requireNotNull(copied) { "文件提供方无法完成导出" }.getOrThrow()
                 }
             } finally { NSFileManager.defaultManager.removeItemAtURL(temporary, null) }
         }
@@ -285,7 +307,7 @@ private fun avatarThumbnail(bytes: ByteArray): UIImage {
     } finally { CFBridgingRelease(maximum); CFBridgingRelease(data) }
 }
 
-private class IosLogOutput(url: NSURL) : NetworkLogOutputStream() {
+private class IosDocumentOutput(url: NSURL) : NetworkLogOutputStream() {
     private val output = NSOutputStream(uRL = url, append = false).apply { open() }
     override fun write(value: Int) = write(byteArrayOf(value.toByte()))
     override fun write(bytes: ByteArray, offset: Int, length: Int) {
@@ -295,10 +317,10 @@ private class IosLogOutput(url: NSURL) : NetworkLogOutputStream() {
             var done = 0
             while (done < length) {
                 val count = output.write(pinned.addressOf(offset + done).reinterpret(), (length - done).toULong())
-                check(count > 0) { output.streamError?.localizedDescription ?: "写入日志失败" }
+                check(count > 0) { output.streamError?.localizedDescription ?: "写入文件失败" }
                 done += count.toInt()
             }
         }
     }
-    override fun close() { output.close(); check(output.streamError == null) { output.streamError?.localizedDescription ?: "关闭日志文件失败" } }
+    override fun close() { output.close(); check(output.streamError == null) { output.streamError?.localizedDescription ?: "关闭导出文件失败" } }
 }

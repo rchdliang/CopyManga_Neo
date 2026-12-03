@@ -48,6 +48,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.AtomicMoveNotSupportedException
 import java.time.Instant
 import java.time.ZoneId
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.swing.JFileChooser
@@ -319,6 +320,19 @@ class DesktopPlatformHost(
     override suspend fun writeDocument(reference: String, bytes: ByteArray): Result<Unit> = result {
         withContext(Dispatchers.IO) { atomicOutput(path(reference)) { Files.newOutputStream(it).use { out -> out.write(bytes) } } }
     }
+    override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T =
+        withContext(Dispatchers.IO) {
+            Files.newInputStream(path(reference)).buffered().use { input -> consume(BackupInput { input.readNBytes(it) }) }
+        }
+
+    override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit) {
+        withContext(Dispatchers.IO) {
+            atomicOutput(path(reference)) { temporary ->
+                Files.newOutputStream(temporary).buffered().use { output -> produce { output.write(it) } }
+            }
+        }
+    }
+
     override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = result {
         withContext(Dispatchers.IO) {
             atomicOutput(path(reference)) { temporary ->

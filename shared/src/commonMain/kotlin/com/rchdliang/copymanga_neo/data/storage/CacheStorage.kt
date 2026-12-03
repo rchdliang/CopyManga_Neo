@@ -23,6 +23,7 @@ interface CacheStorage {
     suspend fun list(prefix: String = ""): List<String>
     suspend fun remove(path: String)
     suspend fun size(path: String): Long
+    suspend fun sizeOrNull(path: String): Long? = if (path in list(path)) size(path) else null
     suspend fun availableBytes(): Long
     suspend fun space(): StorageSpace = StorageSpace(availableBytes())
     /** A URI/path readable by the platform's image loader. */

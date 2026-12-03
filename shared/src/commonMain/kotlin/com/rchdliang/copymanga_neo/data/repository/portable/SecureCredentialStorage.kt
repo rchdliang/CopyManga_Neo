@@ -8,6 +8,8 @@ interface SecureCredentialStorage {
     val persistent: Boolean
     /** A separate protected item. Session-only hosts keep the WebDAV password in memory. */
     val webDav: ProtectedStringStorage? get() = null
+    /** Separate protected staging for a user-authorized restore across process restart. */
+    val backupRestore: ProtectedStringStorage? get() = null
     suspend fun readAll(): Map<RequestMode, StoredCredential>
     /** Atomically replace the whole snapshot, including an empty snapshot tombstone. */
     suspend fun writeAll(values: Map<RequestMode, StoredCredential>)

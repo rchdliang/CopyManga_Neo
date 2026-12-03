@@ -95,10 +95,13 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
             }
         })
     }
-    override suspend fun size(path: String): Long = withContext(Dispatchers.IO) {
-        val target = file(path)
-        if (!target.isFile) throw IOException("Cache file is missing: $path")
-        target.length()
+    override suspend fun size(path: String): Long = sizeOrNull(path) ?: throw IOException("Cache file is missing: $path")
+    override suspend fun sizeOrNull(path: String): Long? = withContext(Dispatchers.IO) {
+        try {
+            val info = Files.readAttributes(file(path).toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            check(info.isRegularFile) { "Cache entry is not a file" }
+            info.size()
+        } catch (_: java.nio.file.NoSuchFileException) { null }
     }
     private fun volume() = generateSequence(root) { it.parentFile }.first { it.exists() }
     override suspend fun availableBytes(): Long = withContext(Dispatchers.IO) { volume().usableSpace }

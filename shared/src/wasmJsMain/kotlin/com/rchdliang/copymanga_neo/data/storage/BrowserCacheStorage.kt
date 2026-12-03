@@ -106,7 +106,8 @@ class BrowserCacheStorage(namespace: String) : CacheStorage {
     override suspend fun list(prefix: String): List<String> = Json.parseToJsonElement(operation("list", prefix) ?: "[]")
         .jsonArray.map { it.jsonPrimitive.content }
     override suspend fun remove(path: String) { operation("remove", path) }
-    override suspend fun size(path: String): Long = operation("size", path)?.toLong() ?: error("Cache file is missing")
+    override suspend fun size(path: String): Long = sizeOrNull(path) ?: error("Cache file is missing")
+    override suspend fun sizeOrNull(path: String): Long? = operation("size", path)?.toLong()
     override suspend fun availableBytes(): Long = space().availableBytes
     override suspend fun space(): StorageSpace {
         val estimate = browserStorageSpace().await()

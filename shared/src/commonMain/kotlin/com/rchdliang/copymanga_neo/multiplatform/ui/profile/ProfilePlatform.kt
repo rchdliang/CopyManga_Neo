@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
@@ -24,6 +25,8 @@ interface ProfilePlatform {
     /** Read at most maxBytes. Hosts must enforce the bound while reading, not after allocating the whole file. */
     suspend fun readDocument(reference: String, maxBytes: Int): Result<ByteArray>
     suspend fun writeDocument(reference: String, bytes: ByteArray): Result<Unit>
+    suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T
+    suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit)
     /** Stream the repository's redacted export into the user-selected destination and close the stream. */
     suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit>
     /** Original policy: source <=10MiB, EXIF orientation applied, longest side <=1024px, JPEG quality90. */
