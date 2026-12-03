@@ -158,7 +158,7 @@ class ReaderSpreadRenderTest {
             val upgraded = loads.filter { it.request.data.toString().endsWith("1.png") }.last()
             assertEquals(900, upgraded.image.width)
             assertEquals(initial.request.data, upgraded.request.data)
-            assertTrue(loads.all { it.memoryCacheKey?.extras?.get("reader_sampling") == "windows-cubic-v1" })
+            assertTrue(loads.all { it.memoryCacheKey?.extras?.get("reader_sampling") == windowsReaderImageQuality.cacheKey })
         } finally {
             scene?.close(); loader.shutdown(); Dispatchers.resetMain()
             paths.forEach(Files::deleteIfExists); Files.deleteIfExists(directory)

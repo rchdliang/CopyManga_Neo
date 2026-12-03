@@ -1,5 +1,13 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.rememberReaderDecodeSize
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.coverImageModel
+import coil3.size.Size
+import coil3.compose.rememberConstraintsSizeResolver
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.outlined.Collections
@@ -11,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.Image
@@ -111,6 +118,7 @@ internal fun NovelReaderImage(
     scale: Float = 1f,
     translation: Offset = Offset.Zero,
     blurred: Boolean = false,
+    decodeSize: Size? = null,
     onDecodedSize: (IntSize) -> Unit = {}
 ) {
     if (LocalInspectionMode.current) {
@@ -123,22 +131,28 @@ internal fun NovelReaderImage(
     }
     val context = LocalPlatformContext.current
     var retry by remember(image.key) { mutableIntStateOf(0) }
-    val request = remember(image.image, volume.cachedImages[image.image], retry) {
+    val source = volume.cachedImages[image.image] ?: image.image
+    val bounds = rememberConstraintsSizeResolver()
+    var previousPainter by remember(source, retry) { mutableStateOf<Painter?>(null) }
+    val request = remember(context, source, retry, decodeSize) {
         ImageRequest.Builder(context)
-            .data((volume.cachedImages[image.image] ?: image.image)?.let(::readerImageData))
+            .data(source?.let(::readerImageData))
+            .apply { if (decodeSize != null) size(decodeSize) }
             .memoryCacheKeyExtra("novel_reader_retry", retry.toString())
             .build()
     }
     RouteImageScope {
         SubcomposeAsyncImage(
             imageLoader = requireAppImageLoader(),
-            model = routeImageModel(request), contentDescription = image.name,
-            modifier = modifier.graphicsLayer {
+            model = routeImageModel(coverImageModel(request, bounds)), contentDescription = image.name,
+            modifier = modifier.then(bounds).graphicsLayer {
                 scaleX = scale; scaleY = scale
                 translationX = translation.x; translationY = translation.y
             },
             contentScale = ContentScale.Fit,
+            filterQuality = if (decodeSize == null) FilterQuality.Medium else FilterQuality.High,
             onSuccess = {
+                if (decodeSize != null) previousPainter = it.painter
                 onDecodedSize(
                     IntSize(
                         it.result.image.width,
@@ -150,13 +164,17 @@ internal fun NovelReaderImage(
                 SubcomposeAsyncImageContent(modifier = if (blurred) Modifier.blur(24.dp) else Modifier)
             },
             loading = {
-                Box(
+                val previous = previousPainter
+                if (previous != null) Image(previous, image.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else Box(
                     Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) { LoadingIndicator() }
             },
             error = {
-                Column(
+                val previous = previousPainter
+                if (previous != null) Image(previous, image.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else Column(
                     Modifier
                         .fillMaxSize()
                         .padding(12.dp),
@@ -336,7 +354,7 @@ internal fun NovelReaderGallery(
                         scale = next
                         if (pager.currentPage == index) zoomed = next > 1f
                     }
-                    Box(
+                    BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
                             .clipToBounds()
@@ -369,6 +387,7 @@ internal fun NovelReaderGallery(
                             Modifier.fillMaxSize(),
                             scale,
                             offset,
+                            decodeSize = rememberReaderDecodeSize(constraints, scale),
                             onDecodedSize = {
                                 imageSize = it
                                 val (maxX, maxY) = novelImagePanLimits(

@@ -20,6 +20,15 @@ import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.intercept.Interceptor
+import coil3.request.SuccessResult
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.*
+import java.nio.file.Files
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -101,15 +110,27 @@ class NovelIllustrationUiTest {
         onNodeWithContentDescription("关闭").assertDoesNotExist()
     }
 
-    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
-    @Test fun nativePinchDisablesGalleryPagingUntilTheImageIsZoomedOut() {
-        val scene = ImageComposeScene(640, 500) {
-            CompositionLocalProvider(LocalInspectionMode provides true) {
-                MaterialTheme { NovelReaderGallery(volume, listOf(image, image.copy(key = "b")), image.key) {} }
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class, ExperimentalCoroutinesApi::class)
+    @Test fun nativePinchReloadsTheLocalIllustrationAndDisablesPaging() = runTest {
+        val file = Files.createTempFile("novel-illustration-", ".png")
+        ImageIO.write(BufferedImage(1200, 1200, BufferedImage.TYPE_INT_RGB), "png", file.toFile())
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val decoded = mutableListOf<Int>()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).coroutineContext(dispatcher)
+            .components {
+                add(Interceptor { chain ->
+                    chain.proceed().also { if (it is SuccessResult) decoded += it.image.width }
+                })
+            }.build()
+        val cached = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.toString()))
+        val scene = ImageComposeScene(640, 500, coroutineContext = coroutineContext) {
+            CompositionLocalProvider(LocalAppImageLoader provides loader) {
+                MaterialTheme { NovelReaderGallery(cached, listOf(image, image.copy(key = "b")), image.key) {} }
             }
         }
         var frame = 0L
-        fun settle() { repeat(6) { frame += 16_000_000; scene.render(frame).close() } }
+        fun settle() { repeat(6) { runCurrent(); frame += 16_000_000; scene.render(frame).close(); runCurrent() } }
         fun scrollable(node: SemanticsNode): Boolean =
             node.config.contains(SemanticsActions.ScrollBy) || node.children.any(::scrollable)
         fun pagingEnabled() = scene.semanticsOwners.any { scrollable(it.rootSemanticsNode) }
@@ -124,13 +145,23 @@ class NovelIllustrationUiTest {
         try {
             settle()
             assertTrue(pagingEnabled())
+            val initialWidth = decoded.last()
+            assertTrue(initialWidth in 1 until 600)
             for (ctrl in listOf(false, true)) {
                 pinch(2f, ctrl)
                 assertFalse(pagingEnabled())
+                advanceTimeBy(150)
+                settle()
+                assertTrue(decoded.max() >= initialWidth * 2 - 1)
                 pinch(.5f, ctrl)
                 assertTrue(pagingEnabled())
             }
-        } finally { scene.close() }
+        } finally {
+            scene.close()
+            loader.shutdown()
+            Dispatchers.resetMain()
+            Files.deleteIfExists(file)
+        }
     }
 
     @Test fun gallerySavesSelectedImageAndHasNoResetAction() = runSkikoComposeUiTest(size = Size(640f, 500f)) {

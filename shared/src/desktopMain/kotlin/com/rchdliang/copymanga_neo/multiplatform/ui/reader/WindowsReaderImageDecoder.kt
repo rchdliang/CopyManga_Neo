@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.skiaImageSampling
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DecodeResult
@@ -19,7 +20,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.SamplingMode
 import kotlin.math.sqrt
 
-internal val windowsReaderImageQuality = ReaderImageQuality(WindowsReaderImageDecoder.Factory, "windows-cubic-v1")
+internal val windowsReaderImageQuality = ReaderImageQuality(WindowsReaderImageDecoder.Factory, "windows-mipmap-v2")
 
 /** 漫画页专用：缩小用三次插值，不放大源像素，并限制单页解码内存。 */
 internal class WindowsReaderImageDecoder(private val source: ImageSource, private val options: Options) : Decoder {
@@ -70,7 +71,8 @@ internal fun decodeWindowsReaderImage(bytes: ByteArray, options: Options): Decod
             Canvas(bitmap).use { canvas ->
                 canvas.drawImageRect(
                     image, 0f, 0f, image.width.toFloat(), image.height.toFloat(),
-                    0f, 0f, outWidth.toFloat(), outHeight.toFloat(), SamplingMode.MITCHELL, null, false,
+                    0f, 0f, outWidth.toFloat(), outHeight.toFloat(),
+                    skiaImageSampling(image, outWidth, outHeight, SamplingMode.MITCHELL), null, false,
                 )
             }
             bitmap.setImmutable()

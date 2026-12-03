@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.coverImageModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import androidx.compose.foundation.Image
@@ -260,7 +261,7 @@ internal fun ReaderImageItem(
 
     ReaderImageRequestLayout(
         imageQuality,
-        if (imageQuality != null) zoomState.scale else 1f,
+        zoomState.scale,
         imageModifier
     ) { decodeOptions ->
         val request = remember(data, retryKey, decodeOptions) {
@@ -268,23 +269,23 @@ internal fun ReaderImageItem(
                 .data(data)
                 .memoryCacheKeyExtra("retry_hash", retryKey.toString())
                 .diskCachePolicy(if (retryKey > 0) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED)
-                .apply { decodeOptions?.applyTo(this) }
+                .apply { decodeOptions.applyTo(this) }
                 .build()
         }
         RouteImageScope {
             SubcomposeAsyncImage(
-                model = routeImageModel(request),
+                model = routeImageModel(if (imageQuality == null) coverImageModel(request) else request),
                 imageLoader = imageLoader,
                 contentDescription = null,
                 modifier = imageModifier,
                 contentScale = contentScale,
                 alignment = imageAlignment,
-                filterQuality = if (imageQuality != null) FilterQuality.High else FilterQuality.Low,
-                onState = { if (imageQuality != null && it is AsyncImagePainter.State.Success) lastSuccess = it },
+                filterQuality = FilterQuality.High,
+                onState = { if (it is AsyncImagePainter.State.Success) lastSuccess = it },
             ) {
                 val imageState by painter.state.collectAsState()
                 // 升级解码或窗口变化时保留旧图；失败也不打断已经可以阅读的页面。
-                val displayState = if (imageQuality != null && imageState !is AsyncImagePainter.State.Success)
+                val displayState = if (imageState !is AsyncImagePainter.State.Success)
                     lastSuccess ?: imageState else imageState
                 when (val result = displayState) {
                     is AsyncImagePainter.State.Loading -> {
@@ -347,7 +348,7 @@ internal fun ReaderImageItem(
                             return@SubcomposeAsyncImage
                         }
                         val currentPainter = readerRestorePainter(
-                            original = if (imageQuality != null) result.painter else painter,
+                            original = result.painter,
                             source = result.result.image, pageKey = enhancementPageKey, active = isActivePage)
                         val sharpness = if (isActivePage) LocalReaderSharpness.current else 0f
                         if (enableZoom) {

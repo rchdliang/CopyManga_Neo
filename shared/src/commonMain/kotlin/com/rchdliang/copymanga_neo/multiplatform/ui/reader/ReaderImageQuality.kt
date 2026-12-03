@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import coil3.size.Precision
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,10 +15,11 @@ import kotlin.math.ceil
 /** 由平台显式启用；独立缓存标记避免复用旧采样算法或预加载的小图。 */
 class ReaderImageQuality(val decoderFactory: Decoder.Factory, val cacheKey: String)
 
-internal data class ReaderImageDecodeOptions(val quality: ReaderImageQuality, val size: Size) {
+internal data class ReaderImageDecodeOptions(val quality: ReaderImageQuality?, val size: Size) {
     fun applyTo(builder: ImageRequest.Builder) {
-        builder.size(size).decoderFactory(quality.decoderFactory)
-            .memoryCacheKeyExtra("reader_sampling", quality.cacheKey)
+        builder.size(size).precision(Precision.INEXACT)
+            .memoryCacheKeyExtra("reader_sampling", quality?.cacheKey ?: "viewport-v1")
+        if (quality != null) builder.decoderFactory(quality.decoderFactory)
     }
 }
 
@@ -34,20 +36,21 @@ internal fun ReaderImageRequestLayout(
     quality: ReaderImageQuality?,
     zoom: Float,
     modifier: Modifier,
-    content: @Composable (ReaderImageDecodeOptions?) -> Unit,
+    content: @Composable (ReaderImageDecodeOptions) -> Unit,
 ) {
-    if (quality == null) {
-        content(null)
-        return
-    }
     BoxWithConstraints(modifier, propagateMinConstraints = true) {
-        val zoomBucket = ceil(zoom.coerceIn(1f, 5f) * 2f) / 2f
-        var settledZoom by remember { mutableFloatStateOf(zoomBucket) }
-        LaunchedEffect(zoomBucket) {
-            delay(120)
-            settledZoom = zoomBucket
-        }
-        val size = readerDecodeSize(constraints, settledZoom)
+        val size = rememberReaderDecodeSize(constraints, zoom)
         content(remember(quality, size) { ReaderImageDecodeOptions(quality, size) })
     }
+}
+
+@Composable
+internal fun rememberReaderDecodeSize(constraints: Constraints, zoom: Float): Size {
+    val zoomBucket = ceil(zoom.coerceIn(1f, 5f) * 2f) / 2f
+    var settledZoom by remember { mutableFloatStateOf(zoomBucket) }
+    LaunchedEffect(zoomBucket) {
+        delay(120)
+        settledZoom = zoomBucket
+    }
+    return readerDecodeSize(constraints, settledZoom)
 }

@@ -31,10 +31,12 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalCoroutinesApi::class)
 class WindowsReaderImageQualityTest {
-    private fun page(width: Int = 836, height: Int = 1200): ByteArray {
+    private fun page(width: Int = 836, height: Int = 1200, verticalStripes: Boolean = false): ByteArray {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
         for (y in 0 until height) for (x in 0 until width)
-            image.setRGB(x, y, if ((x + y) % 2 == 0) 0xffffff else 0)
+            image.setRGB(x, y, if (verticalStripes) {
+                if (x % 8 == 0) 0 else 0xffffff
+            } else if ((x + y) % 2 == 0) 0xffffff else 0)
         return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
     }
 
@@ -53,6 +55,14 @@ class WindowsReaderImageQualityTest {
                 }
             }
             assertTrue(midtones > 400, "细线缩小应产生过渡灰度，最近邻只会留下黑白跳变")
+        }
+    }
+
+    @Test
+    fun deeplyReducedPageRetainsThinLines() {
+        val result = decodeWindowsReaderImage(page(576, 576, verticalStripes = true), options(72, 72))
+        (result.image as BitmapImage).bitmap.use { bitmap ->
+            assertTrue((bitmap.getColor(36, 36) and 255) in 222..224)
         }
     }
 
@@ -92,7 +102,13 @@ class WindowsReaderImageQualityTest {
     }
 
     @Test
-    fun realReaderReloadsOnZoomAndResizeWithoutChangingDiskIdentity() = runTest {
+    fun realReaderReloadsOnZoomAndResizeWithoutChangingDiskIdentity() =
+        verifyReaderReload(windowsReaderImageQuality)
+
+    @Test
+    fun platformDecoderAlsoReloadsOnZoomAndResize() = verifyReaderReload(null)
+
+    private fun verifyReaderReload(quality: ReaderImageQuality?) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val file = Files.createTempFile("reader-quality-", ".png")
@@ -115,7 +131,7 @@ class WindowsReaderImageQualityTest {
                     ReaderImageItem(
                         0, file.toString(), ContentScale.Fit, false, true, true,
                         zoomState = zoom, imageLoader = loader, tools = ReaderToolsSettings(),
-                        imageQuality = windowsReaderImageQuality
+                        imageQuality = quality
                     )
                 }
             }
@@ -136,7 +152,7 @@ class WindowsReaderImageQualityTest {
             assertEquals(1200, loaded.last().image.height)
             assertFalse(loaded.last().isSampled)
             assertEquals(1, loaded.map { it.request.data }.distinct().size)
-            assertTrue(loaded.all { it.memoryCacheKey?.extras?.get("reader_sampling") == "windows-cubic-v1" })
+            assertTrue(loaded.all { it.memoryCacheKey?.extras?.get("reader_sampling") == (quality?.cacheKey ?: "viewport-v1") })
         } finally {
             scene?.close(); loader.shutdown(); Dispatchers.resetMain(); Files.deleteIfExists(file)
         }
