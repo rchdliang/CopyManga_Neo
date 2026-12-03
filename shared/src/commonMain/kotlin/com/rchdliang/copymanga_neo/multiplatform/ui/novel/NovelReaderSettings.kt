@@ -4,11 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -333,43 +335,49 @@ internal fun ColumnScope.NovelReaderSettings(
 ) {
     val display = LocalNovelDisplay.current
     val sample = remember(volume, currentLine, display) { excerpt(volume, currentLine, display) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val typeScroll = rememberLazyListState();
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
+    val typeScroll = rememberLazyListState()
     val readScroll = rememberLazyListState()
-    PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-        listOf("排版", "阅读").forEachIndexed { i, n ->
+    PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = Color.Transparent) {
+        listOf("排版", "阅读").forEachIndexed { index, title ->
             Tab(
-                selected = tab == i,
-                onClick = { tab = i },
-                text = { Text(n, color = MaterialTheme.colorScheme.onSurface) })
+                selected = pager.currentPage == index,
+                onClick = { scope.launch { pager.scrollToPage(index) } },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(title) }
+            )
         }
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
-        val pin = tab == 0 && maxHeight >= 460.dp * scale && preferences.fontSize * scale <= 29f
-        val sampleAfterOptions = tab == 1 && (maxWidth < 360.dp || maxHeight < 440.dp * scale)
-        Column(Modifier.fillMaxSize()) {
-            if (pin) Box(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp)
-            ) { NovelReadingSample(preferences, sample) }
-            MouseDragLazyColumn(
-                Modifier.weight(1f).fillMaxWidth(), state = if (tab == 0) typeScroll else readScroll,
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = if (pin) 8.dp else 12.dp,
-                    bottom = 16.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (!pin && !sampleAfterOptions) item(key = "sample") { NovelReadingSample(preferences, sample) }
-                if (tab == 0) {
-                    item(key = "font") { NovelTextSettings(preferences, onPreferences) }
-                    item(key = "spacing") { NovelSpacingSettings(preferences, onPreferences) }
-                } else {
-                    item(key = "mode") { NovelPageModeSettings(preferences, onPreferences) }
-                    item(key = "appearance") { NovelAppearanceSettings(preferences, onPreferences) }
-                    if (sampleAfterOptions) item(key = "sample") { NovelReadingSample(preferences, sample) }
+        TabContentPager(pager, Modifier.fillMaxSize()) { page ->
+            val pin = page == 0 && maxHeight >= 460.dp * scale && preferences.fontSize * scale <= 29f
+            val sampleAfterOptions = page == 1 && (maxWidth < 360.dp || maxHeight < 440.dp * scale)
+            Column(Modifier.fillMaxSize()) {
+                if (pin) Box(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp)
+                ) { NovelReadingSample(preferences, sample) }
+                MouseDragLazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(), state = if (page == 0) typeScroll else readScroll,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (pin) 8.dp else 12.dp,
+                        bottom = 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!pin && !sampleAfterOptions) item(key = "sample") { NovelReadingSample(preferences, sample) }
+                    if (page == 0) {
+                        item(key = "font") { NovelTextSettings(preferences, onPreferences) }
+                        item(key = "spacing") { NovelSpacingSettings(preferences, onPreferences) }
+                    } else {
+                        item(key = "mode") { NovelPageModeSettings(preferences, onPreferences) }
+                        item(key = "appearance") { NovelAppearanceSettings(preferences, onPreferences) }
+                        if (sampleAfterOptions) item(key = "sample") { NovelReadingSample(preferences, sample) }
+                    }
                 }
             }
         }

@@ -5,6 +5,10 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,7 +99,8 @@ fun LocalLibraryContent(
 ) {
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         (state.history + state.bookmarks).filter { it.kind == "comic" }.map { it.path })
-    var marks by rememberSaveable { mutableStateOf(false) }
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
     var kind by rememberSaveable { mutableStateOf("") }
     var clear by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<Pair<LocalReadingRecord, Boolean>?>(null) }
@@ -103,8 +108,6 @@ fun LocalLibraryContent(
         ConfirmRemovalDialog(if (bookmark) "删除书签？" else "删除阅读记录？", "仅移除此条本地记录，不影响下载和云端历史。",
             onConfirm = { pendingRemoval = null; onRemove(record, bookmark) }, onDismiss = { pendingRemoval = null })
     }
-    val records =
-        (if (marks) state.bookmarks else state.history).filter { kind.isEmpty() || it.kind == kind }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("本地书库", color = MaterialTheme.colorScheme.onSurface) },
@@ -127,113 +130,119 @@ fun LocalLibraryContent(
                 Modifier
                     .widthIn(max = 960.dp)
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp)
             ) {
 //                Text(
 //                    if (state.owner == "guest") "游客书库 · 保存在本机" else if (state.owner == null) "正在读取本地书库…" else "当前账号的本地书库",
 //                    style = MaterialTheme.typography.labelLarge,
 //                    color = MaterialTheme.colorScheme.onSurfaceVariant
 //                )
-                PrimaryTabRow(selectedTabIndex = if (marks) 1 else 0) {
+                PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.padding(horizontal = 16.dp)) {
                     listOf(
                         "阅读历史" to state.history.size,
                         "我的书签" to state.bookmarks.size
                     ).forEachIndexed { index, entry ->
+                        val selected = pager.currentPage == index
                         Tab(
-                            selected = marks == (index == 1), onClick = { marks = index == 1 },
+                            selected = selected, onClick = { scope.launch { pager.scrollToPage(index) } },
                             text = {
                                 LabelWithPill(entry.first, entry.second.toString(),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (marks == (index == 1)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     compact = true)
                             })
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        "" to "全部",
-                        "comic" to "漫画",
-                        "novel" to "小说"
-                    ).forEach { (value, label) ->
-                        FilterChip(selected = kind == value, onClick = { kind = value }, label = {
-                            Text(
-                                label,
-                                color = if (kind == value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        })
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (!marks) IconButton(
-                        onClick = { clear = true },
-                        enabled = state.history.isNotEmpty()
-                    ) {
-                        Icon(Icons.Outlined.DeleteSweep, "清空当前账号本地历史")
-                    }
-                }
-                state.error?.let { error ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                            TextButton(onClick = onRetry) {
-                                Text(
-                                    "重试读取",
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                TabContentPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+                    val marks = page == 1
+                    val records = (if (marks) state.bookmarks else state.history).filter { kind.isEmpty() || it.kind == kind }
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                "" to "全部",
+                                "comic" to "漫画",
+                                "novel" to "小说"
+                            ).forEach { (value, label) ->
+                                FilterChip(selected = kind == value, onClick = { kind = value }, label = {
+                                    Text(
+                                        label,
+                                        color = if (kind == value) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                })
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (!marks) IconButton(
+                                onClick = { clear = true },
+                                enabled = state.history.isNotEmpty()
+                            ) {
+                                Icon(Icons.Outlined.DeleteSweep, "清空当前账号本地历史")
                             }
                         }
-                    }
-                }
-                if (state.owner == null && state.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                MouseDragLazyVerticalGrid(
-                    columns = if (marks) GridCells.Fixed(1) else GridCells.Adaptive(360.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (records.isEmpty() && state.owner != null && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                if (marks) Icons.Outlined.Bookmarks else Icons.Outlined.History,
-                                null,
-                                Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                if (marks) "把喜欢的地方留在这里" else "从下一次阅读开始",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                if (marks) "阅读时添加书签，就能直接回到那一页。" else "漫画和小说的阅读位置会自动保存在本机。",
-                                Modifier.padding(top = 8.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        state.error?.let { error ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    TextButton(onClick = onRetry) {
+                                        Text(
+                                            "重试读取",
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                    items(
-                        records,
-                        key = { if (marks) "${it.key}:${it.section}:${it.line}:${it.character}:${it.page}" else it.bookKey }) { record ->
-                        ReadingRecordCard(
-                            record,
-                            marks,
-                            { onOpen(record) },
-                            { pendingRemoval = record to marks })
+                        if (state.owner == null && state.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        MouseDragLazyVerticalGrid(
+                            columns = if (marks) GridCells.Fixed(1) else GridCells.Adaptive(360.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (records.isEmpty() && state.owner != null && state.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 48.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        if (marks) Icons.Outlined.Bookmarks else Icons.Outlined.History,
+                                        null,
+                                        Modifier.size(48.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                    Text(
+                                        if (marks) "把喜欢的地方留在这里" else "从下一次阅读开始",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        if (marks) "阅读时添加书签，就能直接回到那一页。" else "漫画和小说的阅读位置会自动保存在本机。",
+                                        Modifier.padding(top = 8.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            items(
+                                records,
+                                key = { if (marks) "${it.key}:${it.section}:${it.line}:${it.character}:${it.page}" else it.bookKey }) { record ->
+                                ReadingRecordCard(
+                                    record,
+                                    marks,
+                                    { onOpen(record) },
+                                    { pendingRemoval = record to marks })
+                            }
+                        }
                     }
                 }
             }

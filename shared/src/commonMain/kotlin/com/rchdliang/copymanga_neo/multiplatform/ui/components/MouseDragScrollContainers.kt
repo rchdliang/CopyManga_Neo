@@ -17,11 +17,25 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun TabContentPager(state: PagerState, modifier: Modifier = Modifier, content: @Composable (Int) -> Unit) {
+    val fling = PagerDefaults.flingBehavior(state)
+    HorizontalPager(
+        state = state,
+        modifier = modifier.mouseDragScroll(state, Orientation.Horizontal, flingBehavior = fling),
+        flingBehavior = fling,
+        verticalAlignment = Alignment.Top
+    ) { page -> content(page) }
+}
 
 /** 普通列表统一补齐鼠标拖动；触摸、滚轮、选字和子控件仍交给 Compose 原有处理。 */
 @Composable

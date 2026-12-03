@@ -3,6 +3,9 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.rememberPagerState
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
@@ -41,18 +44,21 @@ import org.jetbrains.compose.resources.painterResource
 internal fun ReaderInfoOptions(
     settings: ReaderInfoSettings, onToolsChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit
 ) {
-    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ReaderInfoItem.PAGES) }
-    val item = selected
-    val style = settings[item]
-    var draftSize by remember(item, style.fontSizeSp) { mutableStateOf<Int?>(null) }
-    var draftOutline by remember(item, style.outlineDp) { mutableStateOf<Int?>(null) }
-    var draftGray by remember(item, style.resolvedGray) { mutableStateOf<Int?>(null) }
-    val preview = if (draftSize == null && draftOutline == null && draftGray == null) settings else settings.update(item) {
-        val appearance = it.copy(fontSizeSp = draftSize ?: it.fontSizeSp, outlineDp = draftOutline ?: it.outlineDp)
-        draftGray?.let(appearance::withGray) ?: appearance
+    val items = ReaderInfoItem.entries
+    val pager = rememberPagerState(initialPage = ReaderInfoItem.PAGES.ordinal) { items.size }
+    val scope = rememberCoroutineScope()
+    val item = items[pager.currentPage]
+    val drafts = items.map { entry ->
+        val style = settings[entry]
+        remember(entry, style.fontSizeSp, style.outlineDp, style.resolvedGray) { ReaderInfoDraft() }
     }
-    fun edit(change: (ReaderInfoStyle) -> ReaderInfoStyle) {
-        onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(item, change)) }
+    val draft = drafts[pager.currentPage]
+    val preview = if (draft.gray == null && draft.size == null && draft.outline == null) settings else settings.update(item) {
+        val appearance = it.copy(fontSizeSp = draft.size ?: it.fontSizeSp, outlineDp = draft.outline ?: it.outlineDp)
+        draft.gray?.let(appearance::withGray) ?: appearance
+    }
+    fun select(target: ReaderInfoItem) {
+        scope.launch { pager.scrollToPage(target.ordinal) }
     }
 
     var freeArea by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -71,38 +77,64 @@ internal fun ReaderInfoOptions(
         ReaderInfoOverlay("示例章节", "7 / 24", "09:41", ReaderBatteryStatus(85), preview,
             freeAreaModifier = Modifier.onGloballyPositioned { freeArea = it }) { target ->
             val isSelected = target == item
-            readerInfoDragModifier(target, { freeArea }, onSelect = { selected = target }) { x, y ->
+            readerInfoDragModifier(target, { freeArea }, onSelect = { select(target) }) { x, y ->
                 onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(target) {
                     it.copy(position = ReaderInfoPosition.CUSTOM, horizontalFraction = x, verticalFraction = y)
                 }) }
             }.then(if (isSelected) selectionFrame else Modifier).semantics { this.selected = isSelected }
         }
     }
-    ReaderInfoTabs(item) { selected = it }
-    val visible = style.position != ReaderInfoPosition.HIDDEN
+    ReaderInfoTabs(item, ::select)
+    TabContentPager(pager, Modifier.fillMaxWidth()) { page ->
+        val target = items[page]
+        val pageDraft = drafts[page]
+        DisposableEffect(pageDraft) {
+            onDispose {
+                pageDraft.gray = null
+                pageDraft.size = null
+                pageDraft.outline = null
+            }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ReaderInfoStylePage(settings[target], pageDraft) { change ->
+                onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(target, change)) }
+            }
+        }
+    }
+}
+
+private class ReaderInfoDraft {
+    var gray by mutableStateOf<Int?>(null)
+    var size by mutableStateOf<Int?>(null)
+    var outline by mutableStateOf<Int?>(null)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReaderInfoStylePage(style: ReaderInfoStyle, draft: ReaderInfoDraft, edit: ((ReaderInfoStyle) -> ReaderInfoStyle) -> Unit) {
     AnchoredSelectionMenu(
         choices = ReaderInfoPosition.entries, selected = style.position, label = { it.label },
         onSelect = { position -> edit { it.copy(position = position) } }, tagPrefix = "reader-option-显示位置-"
     ) { openMenu ->
         ReaderInfoPositionRow(style.position.label, openMenu)
     }
-    if (visible) {
+    if (style.position != ReaderInfoPosition.HIDDEN) {
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            ReaderInfoAdjustmentItem(Icons.Outlined.Palette, "文字颜色", 0, draftGray ?: style.resolvedGray, 0..255,
+            ReaderInfoAdjustmentItem(Icons.Outlined.Palette, "文字颜色", 0, draft.gray ?: style.resolvedGray, 0..255,
                 { when (it) { 0 -> "黑色"; 255 -> "白色"; else -> "灰度 $it" } }, steps = 0,
-                onChange = { draftGray = it }, onFinished = {
-                    draftGray?.let { gray -> if (gray != style.resolvedGray) edit { it.withGray(gray) } }
-                    draftGray = null
+                onChange = { draft.gray = it }, onFinished = {
+                    draft.gray?.let { gray -> if (gray != style.resolvedGray) edit { it.withGray(gray) } }
+                    draft.gray = null
                 })
-            ReaderInfoAdjustmentItem(Icons.Outlined.FormatSize, "字号", 1, draftSize ?: style.fontSizeSp, 10..28,
-                { "$it sp" }, onChange = { draftSize = it }, onFinished = {
-                    draftSize?.let { size -> if (size != style.fontSizeSp) edit { it.copy(fontSizeSp = size) } }
-                    draftSize = null
+            ReaderInfoAdjustmentItem(Icons.Outlined.FormatSize, "字号", 1, draft.size ?: style.fontSizeSp, 10..28,
+                { "$it sp" }, onChange = { draft.size = it }, onFinished = {
+                    draft.size?.let { size -> if (size != style.fontSizeSp) edit { it.copy(fontSizeSp = size) } }
+                    draft.size = null
                 })
-            ReaderInfoAdjustmentItem(Icons.Outlined.BorderColor, "描边宽度", 2, draftOutline ?: style.outlineDp, 0..4,
-                { if (it == 0) "无描边" else "$it dp" }, onChange = { draftOutline = it }, onFinished = {
-                    draftOutline?.let { width -> if (width != style.outlineDp) edit { it.copy(outlineDp = width) } }
-                    draftOutline = null
+            ReaderInfoAdjustmentItem(Icons.Outlined.BorderColor, "描边宽度", 2, draft.outline ?: style.outlineDp, 0..4,
+                { if (it == 0) "无描边" else "$it dp" }, onChange = { draft.outline = it }, onFinished = {
+                    draft.outline?.let { width -> if (width != style.outlineDp) edit { it.copy(outlineDp = width) } }
+                    draft.outline = null
                 })
         }
     }
