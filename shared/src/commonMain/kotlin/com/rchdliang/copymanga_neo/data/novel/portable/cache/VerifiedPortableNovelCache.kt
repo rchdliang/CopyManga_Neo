@@ -167,7 +167,8 @@ class VerifiedPortableNovelCache(
                     loaded.manifest.mode, loaded.manifest.owner, loaded.reading.book, loaded.reading.volume,
                     storage.list(directory).sumOf { storage.size(it) }, loaded.reading.cachedImages.size,
                     loaded.reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.distinct().size,
-                    loaded.manifest.lastAccessed, loaded.manifest.downloadRequested
+                    loaded.manifest.lastAccessed, loaded.manifest.downloadRequested,
+                    chapterCount = loaded.reading.directoryChapters().size
                 )
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { null } // Never delete a manifest-backed volume because reading failed.

@@ -5,6 +5,9 @@
  */
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -49,7 +52,6 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -83,6 +85,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -104,6 +108,7 @@ import kotlin.math.roundToInt
 internal fun NovelReaderDirectoryOverlay(
     state: NovelUiState,
     currentLine: Int,
+    volumeProgress: Float,
     bookmarks: List<LocalReadingRecord>,
     showBookmarks: Boolean,
     onSection: (NovelSection) -> Unit,
@@ -148,7 +153,7 @@ internal fun NovelReaderDirectoryOverlay(
                 shadowElevation = 8.dp
             ) {
                 NovelReaderDirectory(
-                    state, currentLine, bookmarks, showBookmarks, onSection, onVolume, onReload,
+                    state, currentLine, volumeProgress, bookmarks, showBookmarks, onSection, onVolume, onReload,
                     onBookmark, onDeleteBookmark, onDismiss,
                     annotations = annotations, onAnnotation = onAnnotation,
                     onEditAnnotation = onEditAnnotation, onDeleteAnnotation = onDeleteAnnotation
@@ -174,12 +179,13 @@ private sealed interface NovelDirectoryRow {
     }
 }
 
-/** 分卷与章节合并展示；只有当前卷已获取正文，因此其他分卷直接打开，不伪造章节目录。 */
+/** 当前卷可展开章节，其他卷仅展示本地已有的章数。 */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NovelReaderDirectory(
     state: NovelUiState,
     currentLine: Int,
+    volumeProgress: Float,
     bookmarks: List<LocalReadingRecord>,
     showBookmarks: Boolean = false,
     onSection: (NovelSection) -> Unit,
@@ -195,10 +201,8 @@ internal fun NovelReaderDirectory(
 ) {
     val reading = state.reader ?: return
     val volume = reading.volume
-    val sections = remember(reading.sections, reading.document) {
-        reading.sections.filter { it.type == 1 && it.start in reading.document.lines.indices }
-            .distinctBy { it.key }.sortedBy { it.start }
-    }
+    val sections = remember(reading.sections, reading.document) { reading.directoryChapters() }
+    val cachedChapterCounts = remember(state.cachedVolumes) { state.cachedVolumes.associate { it.volume.id to it.chapterCount } }
     val volumes = remember(state.volumes, volume) {
         (state.volumes + volume).distinctBy { it.id }.sortedBy { it.index }
     }
@@ -277,25 +281,25 @@ internal fun NovelReaderDirectory(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (state.volumes.isNotEmpty()) MetadataPill("${volumes.size} 卷")
             IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭目录") }
         }
-        SingleChoiceSegmentedButtonRow(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            listOf(
-                "章节" to Icons.AutoMirrored.Outlined.FormatListBulleted,
-                "书签 · ${bookmarks.size}" to Icons.Outlined.Bookmarks,
-                "标注 · ${annotations.size}" to Icons.Outlined.FormatColorFill
-            )
-                .forEachIndexed { index, (title, icon) ->
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            val showIcons = maxWidth >= 330.dp * LocalDensity.current.fontScale
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(
+                    Triple("章节", Icons.AutoMirrored.Outlined.FormatListBulleted, null),
+                    Triple("书签", Icons.Outlined.Bookmarks, bookmarks.size),
+                    Triple("标注", Icons.Outlined.FormatColorFill, annotations.size)
+                ).forEachIndexed { index, (title, icon, count) ->
                     SegmentedButton(
                         selected = tab == index, onClick = { tab = index },
                         shape = SegmentedButtonDefaults.itemShape(index, 3),
-                        icon = { Icon(icon, null, Modifier.size(18.dp)) }
-                    ) { Text(title, color = LocalContentColor.current) }
+                        contentPadding = PaddingValues(horizontal = if (showIcons) 8.dp else 3.dp),
+                        icon = { if (showIcons) Icon(icon, null, Modifier.size(18.dp)) }
+                    ) { LabelWithPill(title, count?.toString(), style = MaterialTheme.typography.labelLarge, compact = true) }
                 }
+            }
         }
         if (tab == 0) {
             Row(
@@ -304,12 +308,9 @@ internal fun NovelReaderDirectory(
                     .padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "${volumes.size} 卷 · 本卷 ${sections.size} 章",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("本卷进度 ${(volumeProgress.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = ::locate) {
                     Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -354,7 +355,8 @@ internal fun NovelReaderDirectory(
                         if (row is NovelDirectoryRow.Volume) stickyHeader(key = row.key) {
                             val current = row.volume.id == volume.id
                             NovelDirectoryVolume(
-                                row.volume, current, expanded, sections.size,
+                                row.volume, current, expanded,
+                                if (current) sections.size else cachedChapterCounts[row.volume.id],
                                 row.volume.id in bookmarkedVolumes,
                                 onExpand = { expanded = !expanded },
                                 onOpen = {
@@ -380,18 +382,13 @@ internal fun NovelReaderDirectory(
                                         ?: "卷首 / 完整正文",
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 },
                                 leadingContent = {
                                     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                                        if (selected) Icon(
-                                            Icons.Outlined.PlayArrow,
-                                            "正在阅读",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        else Text(
+                                        Text(
                                             if (row is NovelDirectoryRow.Chapter) "${row.index + 1}" else "·",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                     }
@@ -412,6 +409,7 @@ internal fun NovelReaderDirectory(
                                         bottom = 2.dp
                                     )
                                     .clip(MaterialTheme.shapes.large)
+                                    .semantics { this.selected = selected }
                                     .clickable(role = Role.Button) {
                                         onSection(
                                             section ?: NovelSection(
@@ -448,7 +446,7 @@ internal fun NovelReaderDirectory(
 @Composable
 private fun NovelDirectoryVolume(
     volume: NovelVolume, current: Boolean, expanded: Boolean,
-    chapterCount: Int, bookmarked: Boolean, onExpand: () -> Unit, onOpen: () -> Unit
+    chapterCount: Int?, bookmarked: Boolean, onExpand: () -> Unit, onOpen: () -> Unit
 ) {
     Surface(
         Modifier
@@ -470,22 +468,17 @@ private fun NovelDirectoryVolume(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clickable(role = Role.Button, onClick = onOpen)
-                    .padding(vertical = 12.dp)
+            Row(
+                Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen)
+                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    volume.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    volume.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    if (current) "正在阅读 · ${chapterCount} 章" else "点击打开分卷",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (chapterCount != null) MetadataPill("$chapterCount 章", Modifier.padding(start = 8.dp), compact = true)
             }
             if (bookmarked) Icon(
                 Icons.Filled.Bookmark,
@@ -603,6 +596,7 @@ private fun NovelReaderDirectoryPreview() {
                     )
                 ),
                 currentLine = 17,
+                volumeProgress = 17f / volume.document.lines.size,
                 bookmarks = listOf(
                     LocalReadingRecord(
                         "preview",

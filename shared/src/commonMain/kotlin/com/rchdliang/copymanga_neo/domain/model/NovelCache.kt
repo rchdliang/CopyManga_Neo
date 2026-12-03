@@ -24,7 +24,8 @@ data class NovelCachedVolume(
     val totalImages: Int,
     val lastAccessedAt: Long,
     /** Only an explicit download request makes a reading cache appear in Downloads. */
-    val downloadRequested: Boolean = false
+    val downloadRequested: Boolean = false,
+    val chapterCount: Int? = null
 ) {
     val visibleInDownloads: Boolean get() = downloadRequested
     val offlineReady: Boolean get() = cachedImages == totalImages

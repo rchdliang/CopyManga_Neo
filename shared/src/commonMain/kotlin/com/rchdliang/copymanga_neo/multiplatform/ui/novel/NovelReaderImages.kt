@@ -1,5 +1,13 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
+import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
@@ -181,13 +189,8 @@ internal fun NovelReaderImageHeader(
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            "本卷插图 · $count 张", Modifier
-                .weight(1f)
-                .padding(vertical = 12.dp),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        LabelWithPill("本卷插图", "$count 张", Modifier.weight(1f).padding(vertical = 8.dp),
+            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
         IconToggleButton(
             checked = blurred == true,
             enabled = blurred != null,
@@ -212,35 +215,33 @@ internal fun ColumnScope.NovelReaderImageGrid(
     blurred: Boolean = false,
     onOpen: (String) -> Unit
 ) {
+    if (images.isEmpty()) {
+        EmptyContent(Icons.Outlined.Collections, "本卷暂无插图", Modifier.weight(1f).fillMaxWidth())
+        return
+    }
     MouseDragLazyVerticalGrid(
         columns = GridCells.Adaptive(128.dp),
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth(),
-        contentPadding = PaddingValues(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         itemsIndexed(images, key = { _, image -> image.key }) { index, image ->
-            Surface(
-                onClick = { onOpen(image.key) }, shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
+            Surface(onClick = { onOpen(image.key) }, shape = MaterialTheme.shapes.large,
+                modifier = Modifier.semantics { if (blurred) stateDescription = "预览已模糊" },
+                color = MaterialTheme.colorScheme.surfaceBright) {
                 Column {
-                    NovelReaderImage(
-                        volume, image, Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth()
-                            .aspectRatio(.75f)
-                            .clip(MaterialTheme.shapes.medium),
-                        blurred = blurred
-                    )
-                    Text(
-                        image.name.ifBlank { "插图 ${index + 1}" },
-                        Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Box(Modifier.fillMaxWidth().aspectRatio(.75f).clipToBounds()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                        NovelReaderImage(volume, image, Modifier.fillMaxSize(), blurred = blurred)
+                        if (blurred) Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = .88f)) {
+                            Icon(Icons.Outlined.VisibilityOff, null, Modifier.padding(6.dp).size(20.dp))
+                        }
+                    }
+                    Text(image.name.ifBlank { "插图 ${index + 1}" }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -278,7 +279,8 @@ internal fun NovelReaderGallery(
                 TopAppBar(
                     title = {
                         Text(
-                            images[pager.currentPage].name,
+                            images[pager.currentPage].name.ifBlank { "插图 ${pager.currentPage + 1}" },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },

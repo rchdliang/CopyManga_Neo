@@ -86,4 +86,7 @@ data class NovelReadingVolume(
     val document: NovelTextDocument,
     val cachedImages: Map<String, String>,
     val offlineReady: Boolean
-)
+) {
+    fun directoryChapters(): List<NovelSection> = sections.filter { it.type == 1 && it.start in document.lines.indices }
+        .distinctBy { it.key }.sortedBy { it.start }
+}

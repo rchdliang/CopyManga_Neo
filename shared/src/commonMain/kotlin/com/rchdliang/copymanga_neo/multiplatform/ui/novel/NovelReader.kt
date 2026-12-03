@@ -630,7 +630,7 @@ private fun NovelReaderBody(
         search, actions.search, actions.cancelSearch, actions.searchMatch, actions.closeSearch
     )
     if (sheet == "directory" || sheet == "bookmarks") NovelReaderDirectoryOverlay(
-        state = state, currentLine = location.line, bookmarks = bookmarks,
+        state = state, currentLine = location.line, volumeProgress = fraction, bookmarks = bookmarks,
         annotations = annotations,
         onAnnotation = { sheet = null; actions.openAnnotation(it) },
         onEditAnnotation = { item ->
@@ -660,14 +660,7 @@ private fun NovelReaderBody(
             if (sheet == "images") NovelReaderImageHeader(
                 document.images.size, actions.illustrationBlur, actions.setIllustrationBlur,
                 actions.illustrationExportBusy, actions.exportIllustrations
-            ) else NovelSheetHeader(
-                when (sheet) {
-                    "directory" -> "目录"
-                    "images" -> "本卷插图 · ${document.images.size} 张"
-                    "bookmarks" -> "本书书签"
-                    else -> "阅读设置"
-                }
-            ) { sheet = null }
+            ) else NovelSheetHeader("阅读设置") { sheet = null }
             when (sheet) {
                 "images" -> NovelReaderImageGrid(volume, document.images, blurred = actions.illustrationBlur != false) {
                     galleryKey = it; sheet = null
@@ -675,6 +668,8 @@ private fun NovelReaderBody(
 
                 else -> NovelReaderSettings(
                     preferences = preferences,
+                    volume = volume,
+                    currentLine = location.line,
                     onPreferences = actions.preferences
                 )
             }
@@ -913,6 +908,7 @@ private fun NovelReaderSettingsPreview() {
                 NovelSheetHeader("阅读设置") {}
                 NovelReaderSettings(
                     preferences = preferences,
+                    volume = remember { previewNovelVolume() },
                     onPreferences = { preferences = it }
                 )
             }
@@ -927,8 +923,9 @@ private fun NovelReaderImagesPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         Surface {
             Column(Modifier.fillMaxSize()) {
-                NovelSheetHeader("本卷插图") {}
-                NovelReaderImageGrid(volume, volume.sections.filter { it.type == 2 }) {}
+                val illustrations = volume.sections.filter { it.type == 2 }
+                NovelReaderImageHeader(illustrations.size, false, {}, false, {})
+                NovelReaderImageGrid(volume, illustrations) {}
             }
         }
     }

@@ -32,6 +32,24 @@ class NovelIllustrationUiTest {
         NovelVolume("volume", "第一卷", 1, null, null), listOf(image),
         NovelTextDocument.decode("text".encodeToByteArray(), "utf-8"), emptyMap(), false)
 
+    @Test fun gridOpensTheChosenImageAndRepresentsAnEmptyVolume() = runSkikoComposeUiTest(size = Size(320f, 580f)) {
+        var images by mutableStateOf(listOf(image, image.copy(key = "image-b", name = "")))
+        var opened: String? = null
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                MaterialTheme { Column(Modifier.fillMaxSize()) {
+                    NovelReaderImageHeader(images.size, false, {}, false, {})
+                    NovelReaderImageGrid(volume, images) { opened = it }
+                } }
+            }
+        }
+        onNodeWithText("插图 2").performClick()
+        runOnIdle { assertEquals("image-b", opened); images = emptyList() }
+        onNodeWithText("本卷暂无插图").assertIsDisplayed()
+        onNodeWithText("0 张").assertIsDisplayed()
+        onNodeWithContentDescription("打包导出本卷全部插图").assertIsNotEnabled()
+    }
+
     @Test fun blurChangesOnlyImagePixelsAndLeavesCaptionClear() = runSkikoComposeUiTest(size = Size(400f, 500f)) {
         var blurred by mutableStateOf(false)
         var exported = false
@@ -48,6 +66,8 @@ class NovelIllustrationUiTest {
             }
         }
         val clear = onRoot().captureToImage().toPixelMap()
+        onNodeWithText("本卷插图").assertIsDisplayed()
+        onNodeWithText("1 张").assertIsDisplayed()
         val caption = onNodeWithText("插图 A", useUnmergedTree = true).getBoundsInRoot()
         onNodeWithContentDescription("模糊本书插图预览").performClick()
         onNodeWithContentDescription("关闭本书插图预览模糊").assertIsDisplayed()

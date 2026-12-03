@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
+import androidx.compose.material.icons.outlined.SearchOff
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
@@ -195,50 +198,52 @@ internal fun NovelReaderSearchPanel(
                 ) { choice -> scope = choice; submit() }
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val text = when {
-                dirty -> "点“搜索”查找新关键词"
-                state.query.isBlank() -> "输入文字，或从长按菜单搜索"
-                state.running && state.progress.totalVolumes == 0 -> "正在获取分卷目录…"
-                state.progress.totalHits == 0 && !state.running && state.progress.complete -> "没有匹配的文字"
-                else -> state.progress.paragraphs.toString() + " 段 · " + state.progress.totalHits + " 处"
+        val progress = state.progress
+        val emptyResult = !state.running && progress.complete && progress.totalHits == 0 && progress.error == null
+        if (query.isBlank() || dirty || emptyResult) {
+            val title = when {
+                query.isBlank() -> "搜索正文"
+                dirty -> "准备搜索"
+                else -> "没有匹配的文字"
             }
-            Text(
-                text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            EmptyContent(
+                if (emptyResult && !dirty && query.isNotBlank()) Icons.Outlined.SearchOff else Icons.Outlined.Search,
+                title = title, modifier = Modifier.weight(1f),
+                description = when {
+                    query.isBlank() -> "输入关键词，或长按正文中的文字搜索。"
+                    dirty -> "点搜索箭头查看结果。"
+                    else -> "试试其他关键词。"
+                }
             )
-            if (state.running) TextButton(onClick = onCancel) {
-                Text("停止", color = MaterialTheme.colorScheme.primary)
-            } else if (!dirty && state.query.isNotBlank() && !state.progress.complete) TextButton(
-                onClick = ::submit
-            ) {
-                Text(
-                    if (state.progress.error == null) "继续" else "重试",
-                    color = MaterialTheme.colorScheme.primary
-                )
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val summary = when {
+                progress.totalHits > 0 -> "${progress.totalHits} 处匹配"
+                state.running -> "正在搜索…"
+                progress.error != null -> "搜索中断"
+                else -> "搜索已暂停"
+            }
+            Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (state.running) TextButton(onClick = onCancel) { Text("停止") }
+            else if (!progress.complete) TextButton(onClick = ::submit) {
+                Text(if (progress.error == null) "继续" else "重试")
             }
         }
-        if (!dirty && state.scope == NovelSearchScope.BOOK && state.progress.totalVolumes > 0) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                if (state.running) LinearProgressIndicator(
-                    progress = { state.progress.completedVolumes.toFloat() / state.progress.totalVolumes },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    if (state.running) "已检索 " + state.progress.completedVolumes + " / " + state.progress.totalVolumes +
-                            " 卷 · " + state.progress.currentVolume
-                    else "已检索 " + state.progress.completedVolumes + " / " + state.progress.totalVolumes + " 卷",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+        if (state.running) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (state.scope == NovelSearchScope.BOOK && progress.totalVolumes > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.completedVolumes.toFloat() / progress.totalVolumes },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("已搜 ${progress.completedVolumes} / ${progress.totalVolumes} 卷",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-        } else if (!dirty && state.running) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         if (!dirty) state.progress.error?.let { error ->
             Text(
                 error, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

@@ -58,7 +58,9 @@ class VerifiedPortableNovelCacheTest {
         val shared = cache.read(RequestMode.OFFICIAL_APP, "another-account", "book", "v1")!!
         assertEquals(cached.cachedImages, shared.cachedImages)
         cache.markDownloadRequested(RequestMode.OFFICIAL_APP, "another-account", "book", "v1")
-        assertTrue(cache.list().single().downloadRequested)
+        val entry = cache.list().single()
+        assertTrue(entry.downloadRequested)
+        assertEquals(1, entry.chapterCount)
         assertTrue(cached.cachedImages.values.single().startsWith("memory://"))
         val image = files.data.keys.single { it.endsWith(".img") }
         files.data[image] = byteArrayOf(9)
