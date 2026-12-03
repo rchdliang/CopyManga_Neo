@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.LocalPlatformContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -54,6 +55,7 @@ fun TopicCoverImage(
             model = routeImageModel(request),
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.Medium,
             modifier = modifier,
             onError = {
                 if (routeActive && !useOriginalUrl && !originalUrl.isNullOrBlank() && imageUrl != originalUrl) {

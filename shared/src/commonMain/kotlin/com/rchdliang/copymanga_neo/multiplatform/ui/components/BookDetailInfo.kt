@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.ui.graphics.FilterQuality
+import coil3.compose.rememberConstraintsSizeResolver
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import androidx.compose.animation.animateContentSize
@@ -109,11 +111,13 @@ fun BookDetailHeader(
         } else if (cover.isNullOrBlank()) {
             BookCoverUnavailable("暂无封面", imageModifier)
         } else {
+            val bounds = rememberConstraintsSizeResolver()
             RouteImageScope {
                 SubcomposeAsyncImage(
                     imageLoader = requireAppImageLoader(),
-                    model = routeImageModel(cover), contentDescription = metadataText(title),
-                    contentScale = ContentScale.Crop, modifier = imageModifier
+                    model = routeImageModel(coverImageModel(cover, bounds)), contentDescription = metadataText(title),
+                    contentScale = ContentScale.Crop, modifier = imageModifier.then(bounds),
+                    filterQuality = FilterQuality.Medium
                 ) {
                     when (painter.state.collectAsState().value) {
                         is AsyncImagePainter.State.Loading -> Box(

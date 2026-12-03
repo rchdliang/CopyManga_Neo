@@ -2,6 +2,7 @@
 
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.skiaCoverImageQuality
 import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +49,7 @@ class IosPlatformHost(
 ) : UiPlatform, ReaderPlatform, NovelReaderPlatform, ComicExportPlatform,
     ProfilePlatform, DownloadNotificationPlatform, AutoCloseable {
     override val notificationSettingsUnavailableReason: String? = null
+    override val coverImageQuality = skiaCoverImageQuality
     override val backDispatcher = UiBackDispatcher()
     @Composable override fun isPhone(): Boolean =
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone

@@ -14,19 +14,44 @@ import coil3.util.component1
 import coil3.util.component2
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import okio.use
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.impl.use
 
-internal val windowsCoverImageQuality = CoverImageQuality(
-    WindowsCoverImageDecoder.Factory,
-    "windows-bilinear-v1",
+internal val skiaCoverImageQuality = CoverImageQuality(
+    SkiaCoverImageDecoder.Factory,
+    "skia-mipmap-v2",
 )
 
-/** Windows 封面专用：沿用 Coil 的目标尺寸计算，解码缩放改为单次双线性插值。 */
+// 大幅缩小时先从相邻 mip 层取样，避免单次双线性插值跳过整条细线。
+private val downsampling = FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR)
+
+internal fun skiaImageSampling(
+    image: Image,
+    width: Int,
+    height: Int,
+    nearOriginal: SamplingMode = downsampling,
+): SamplingMode {
+    val twiceWidth = width * 2L
+    val twiceHeight = height * 2L
+    return when {
+        width >= image.width && height >= image.height -> SamplingMode.LINEAR
+        // Exactly half size: bilinear already averages every 2 x 2 source block.
+        twiceWidth == image.width.toLong() && twiceHeight == image.height.toLong() -> SamplingMode.LINEAR
+        twiceWidth < image.width || twiceHeight < image.height -> downsampling
+        else -> nearOriginal
+    }
+}
+
+/** 桌面和 iOS 的默认 Skia 解码会以最近邻缩小图片。 */
 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
-internal class WindowsCoverImageDecoder(
+internal class SkiaCoverImageDecoder(
     private val source: ImageSource,
     private val options: Options,
 ) : Decoder {
@@ -50,7 +75,7 @@ internal class WindowsCoverImageDecoder(
                 Canvas(bitmap).use { canvas ->
                     canvas.drawImageRect(
                         image, 0f, 0f, image.width.toFloat(), image.height.toFloat(),
-                        0f, 0f, outWidth.toFloat(), outHeight.toFloat(), SamplingMode.LINEAR, null, false,
+                        0f, 0f, outWidth.toFloat(), outHeight.toFloat(), skiaImageSampling(image, outWidth, outHeight), null, false,
                     )
                 }
                 currentCoroutineContext().ensureActive()
@@ -65,6 +90,6 @@ internal class WindowsCoverImageDecoder(
 
     object Factory : Decoder.Factory {
         override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder =
-            WindowsCoverImageDecoder(result.source, options)
+            SkiaCoverImageDecoder(result.source, options)
     }
 }

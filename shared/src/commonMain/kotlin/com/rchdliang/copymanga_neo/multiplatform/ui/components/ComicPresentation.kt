@@ -260,7 +260,7 @@ internal fun ComicCoverImage(
         )
         else {
             PreviewAwareAsyncImage(
-                coverImageModel(model), contentDescription, Modifier
+                model, contentDescription, Modifier
                     .matchParentSize()
                     .then(
                         if (visibility == ComicCoverVisibility.BLURRED) Modifier.blur(18.dp) else Modifier

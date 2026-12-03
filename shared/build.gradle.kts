@@ -161,6 +161,9 @@ kotlin {
         }
         getByName("androidMain").kotlin.srcDir("src/jvmMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmMain/kotlin")
+        // Desktop and iOS decode raster images with Skia. The browser uses its native image decoder.
+        getByName("desktopMain").kotlin.srcDir("src/skiaMain/kotlin")
+        getByName("iosMain").kotlin.srcDir("src/skiaMain/kotlin")
         androidMain.dependencies {
             // Compile shared Android UI against the same Material3 ABI packaged by :app.
             // CMP's transitive alpha22 has experimental methods removed in beta01 (ToggleButton).

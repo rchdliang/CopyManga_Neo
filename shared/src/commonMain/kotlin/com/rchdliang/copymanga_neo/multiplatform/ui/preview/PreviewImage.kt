@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.preview
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.coverImageModel
+import androidx.compose.ui.graphics.FilterQuality
+import coil3.compose.rememberConstraintsSizeResolver
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import androidx.compose.foundation.Image
@@ -49,12 +52,14 @@ fun PreviewAwareAsyncImage(
     if (LocalInspectionMode.current) {
         PreviewImage(contentDescription, modifier, contentScale, previewDrawable)
     } else {
+        val bounds = rememberConstraintsSizeResolver()
         RouteImageScope {
             AsyncImage(
                 imageLoader = requireAppImageLoader(),
-                model = routeImageModel(model),
+                model = routeImageModel(coverImageModel(model, bounds)),
                 contentDescription = contentDescription,
-                modifier = modifier,
+                modifier = modifier.then(bounds),
+                filterQuality = FilterQuality.Medium,
                 contentScale = contentScale,
                 placeholder = placeholder,
                 error = error,

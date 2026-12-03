@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.skiaCoverImageQuality
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -85,8 +86,7 @@ class DesktopPlatformHost(
     override val ctrlWheelPinchStepsPerDoubling = desktopCtrlWheelPinchStepsPerDoubling(
         System.getProperty("os.name"), nativeWindowHandle != null)
 
-    override val coverImageQuality = if (System.getProperty("os.name").startsWith("Windows", true))
-        com.rchdliang.copymanga_neo.multiplatform.ui.components.windowsCoverImageQuality else null
+    override val coverImageQuality = skiaCoverImageQuality
 
     override val notificationSettingsUnavailableReason: String?
         get() = desktopNotificationSettingsUnavailableReason(
