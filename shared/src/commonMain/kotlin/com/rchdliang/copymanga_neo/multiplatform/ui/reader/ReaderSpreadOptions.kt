@@ -63,7 +63,7 @@ internal fun ReaderPairingOption(tools: ReaderToolsSettings, onChange: ((ReaderT
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
                 GroupedListHeading("整部漫画", FontWeight.Normal)
-                ReaderSettingSwitch(Icons.Outlined.ViewWeek, "每章首张单页", firstPageSingle(), change = onFirstPageSingleChange)
+                ReaderSettingSwitch(Icons.Outlined.ViewWeek, "每章首张单页", firstPageSingle(), useReadingSettingsRow = false, change = onFirstPageSingleChange)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupedListHeading(chapterName?.takeIf { it.isNotBlank() }?.let { "仅本章 · ${metadataText(it)}" } ?: "仅本章", FontWeight.Normal)
@@ -172,10 +172,11 @@ internal fun ReaderOperationHelp() {
                 Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
                     GroupedListHeading("键盘与鼠标")
                     bindings.forEachIndexed { index, (action, keys) ->
-                        GroupedListRow(Icons.Outlined.Keyboard, action, supporting = keys.takeUnless { wide },
+                        ReaderSettingsRow(Icons.Outlined.Keyboard, action, supporting = keys.takeUnless { wide },
                             first = index == 0, last = index == bindings.lastIndex,
                             trailing = if (!wide) null else {
-                                { Text(keys, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge) }
+                                { Text(keys, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             })
                     }
                 }

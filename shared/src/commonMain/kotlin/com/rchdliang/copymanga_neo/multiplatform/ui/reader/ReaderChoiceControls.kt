@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 
 @Composable
@@ -16,7 +15,7 @@ internal fun <T> ReaderDisplayChoice(
     first: Boolean = true, last: Boolean = true, onSelect: (T) -> Unit
 ) {
     AnchoredSelectionMenu(choices, selected, title, onSelect, tagPrefix = "reader-option-$label-") { openMenu ->
-        GroupedListRow(icon, label, first = first, last = last,
+        ReaderSettingsRow(icon, label, first = first, last = last,
             modifier = Modifier.testTag("reader-menu-$label"), onClick = openMenu) {
             SelectionMenuValue(title(selected), enabled = true)
         }
@@ -29,7 +28,7 @@ internal fun <T> ReaderGroupedChoice(
     first: Boolean = true, last: Boolean = true, onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    GroupedListRow(icon, label, first = first, last = last,
+    ReaderSettingsRow(icon, label, first = first, last = last,
         modifier = Modifier.testTag("reader-menu-$label"), onClick = { expanded = true }) {
         Box {
             SelectionMenuValue(title(selected), enabled = true)

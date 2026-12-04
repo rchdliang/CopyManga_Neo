@@ -293,14 +293,18 @@ fun ReaderLoadingOptions(settings: ReaderToolsSettings, onChange: ((ReaderToolsS
 
 @Composable
 internal fun ReaderSettingSwitch(icon: ImageVector, label: String, checked: Boolean,
-    first: Boolean = true, last: Boolean = true, change: (Boolean) -> Unit) {
-    GroupedListRow(icon, label, first = first, last = last, labelWeight = FontWeight.Normal,
-        modifier = Modifier.testTag("reader-setting-$label").semantics {
-            role = Role.Switch
-            toggleableState = ToggleableState(checked)
-        },
-        onClick = { change(!checked) },
-        trailing = { Switch(checked = checked, onCheckedChange = null) })
+    first: Boolean = true, last: Boolean = true, useReadingSettingsRow: Boolean = true, change: (Boolean) -> Unit) {
+    val modifier = Modifier.testTag("reader-setting-$label").semantics {
+        role = Role.Switch
+        toggleableState = ToggleableState(checked)
+    }
+    val toggle = { change(!checked) }
+    val control: @Composable () -> Unit = { Switch(checked = checked, onCheckedChange = null) }
+    if (useReadingSettingsRow) {
+        ReaderSettingsRow(icon, label, modifier, first, last, onClick = toggle, trailing = control)
+    } else {
+        GroupedListRow(icon, label, first = first, last = last, modifier = modifier, onClick = toggle, trailing = control)
+    }
 }
 
 @Composable

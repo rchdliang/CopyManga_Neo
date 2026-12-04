@@ -100,7 +100,7 @@ fun ReaderSettingsDialog(
                     display = { navigate(ReaderSettingsPage("显示设置", grouped = true) { displayContent() }) },
                     turns = { navigate(ReaderSettingsPage("翻页设置", grouped = true, titleWeight = FontWeight.Normal) { turns() }) },
                     quality = { if (onQualitySelected != null) onQualitySelected() else navigate(ReaderSettingsPage("画质增强") { quality?.invoke() }) },
-                    loading = { navigate(ReaderSettingsPage("图片加载") { loading() }) },
+                    loading = { navigate(ReaderSettingsPage("图片加载", grouped = true) { loading() }) },
                     pairing = pairingSettings, help = helpSettings, qualityEnabled = qualityEnabled,
                     displaySummary = "$layoutLabel · ${pageScale.choiceLabel}",
                     info = if (infoSettings == null) null else {
