@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 package com.rchdliang.copymanga_neo.data.remote.portable
 
 import coil3.ImageLoader

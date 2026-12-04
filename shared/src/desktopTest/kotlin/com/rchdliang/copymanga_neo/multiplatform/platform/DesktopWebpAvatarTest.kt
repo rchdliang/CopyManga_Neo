@@ -68,8 +68,8 @@ class DesktopWebpAvatarTest {
     }
 
     @Test fun unsupportedScaledCodecCannotFallBackToUnboundedDecode() {
-        val png = java.io.ByteArrayOutputStream().use { output ->
-            val image = java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val png = ByteArrayOutputStream().use { output ->
+            val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
             try { ImageIO.write(image, "png", output); output.toByteArray() }
             finally { image.flush() }
         }

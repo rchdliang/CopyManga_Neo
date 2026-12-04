@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.UnsafeNumber::class, kotlinx.cinterop.BetaInteropApi::class)
+@file:OptIn(ExperimentalForeignApi::class, UnsafeNumber::class, BetaInteropApi::class)
 
 package com.rchdliang.copymanga_neo.multiplatform.platform
 

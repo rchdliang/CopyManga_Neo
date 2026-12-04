@@ -50,7 +50,7 @@ class DownloadManagerTest {
         override suspend fun searchComics(query: String, page: Int, queryType: QueryType?): Nothing = error("unused")
         override suspend fun getRecComics(limit: Int, offset: Int): Nothing = error("unused")
         override suspend fun getThemeComics(theme: String, offset: Int): Nothing = error("unused")
-        override suspend fun getFavoriteComics(sort: com.rchdliang.copymanga_neo.domain.model.FavoritesSort): Nothing = error("unused")
+        override suspend fun getFavoriteComics(sort: FavoritesSort): Nothing = error("unused")
         override suspend fun getBrowseHistory(offset: Int): Nothing = error("unused")
         override suspend fun clearBrowseHistory(): Nothing = error("unused")
         override suspend fun queryComicStatus(pathWord: String): Nothing = error("unused")
@@ -80,7 +80,7 @@ class DownloadManagerTest {
         override fun isLoggedInSync() = false
     }
     private object NetworkSettings : NetworkSettingsRepository {
-        override val settings = MutableStateFlow(com.rchdliang.copymanga_neo.domain.model.NetworkSettings())
+        override val settings = MutableStateFlow(NetworkSettings())
         override val officialAppDefaults = OfficialAppSettings()
         override fun generatePseudoId(): Nothing = error("unused")
         override fun generateUmString(): Nothing = error("unused")
@@ -249,7 +249,7 @@ class DownloadManagerTest {
     }
 
     @Test fun themeLoadingChangesDoNotPauseQueuedNovelButHostChangesStillDo() = runTest {
-        val config = MutableStateFlow(com.rchdliang.copymanga_neo.domain.model.NetworkSettings())
+        val config = MutableStateFlow(NetworkSettings())
         val network = object : NetworkSettingsRepository by NetworkSettings {
             override val settings = config
         }

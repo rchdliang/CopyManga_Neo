@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class NetworkLogViewModel constructor(
+class NetworkLogViewModel(
     private val repository: NetworkLogRepository,
     private val platform: ProfilePlatform,
     private val savedState: SavedStateHandle = SavedStateHandle()

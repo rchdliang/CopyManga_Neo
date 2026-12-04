@@ -51,21 +51,21 @@ internal fun ReaderSharpnessControls(available: Boolean, strength: Float, restor
     onChange: (Float) -> Unit, enabled: Boolean = true, supportingText: String? = null) {
     val interactive = available && enabled
     val labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (interactive) 1f else .38f)
-    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.material3.Icon(Icons.Outlined.Tune, null,
-            modifier = Modifier.padding(end = 12.dp), tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Tune, null,
+            modifier = Modifier.padding(end = 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text("锐化", style = MaterialTheme.typography.titleMedium, color = labelColor)
             val message = supportingText ?: if (!available) "当前系统或渲染环境不支持锐化，显示原图" else null
             message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         }
-        androidx.compose.material3.Switch(checked = strength > 0f,
+        Switch(checked = strength > 0f,
             onCheckedChange = { onChange(if (it) restore else 0f) }, enabled = interactive, modifier = Modifier.testTag("reader-sharpen-switch"))
     }
     if (available && strength > 0f) {
-        androidx.compose.material3.Text("强度 ${(strength / READER_SHARPNESS_MAX * 100).roundToInt()}%", color = labelColor)
+        Text("强度 ${(strength / READER_SHARPNESS_MAX * 100).roundToInt()}%", color = labelColor)
         androidx.compose.material3.Slider(value = strength, onValueChange = { onChange(normalizedReaderSharpness(it)) }, valueRange = 0f..READER_SHARPNESS_MAX, steps = 19, enabled = interactive, modifier = Modifier.testTag("reader-sharpen-strength"))
-        androidx.compose.material3.TextButton(onClick = onReset, enabled = interactive) { androidx.compose.material3.Text("恢复默认", color = if (interactive) MaterialTheme.colorScheme.primary else labelColor) }
+        TextButton(onClick = onReset, enabled = interactive) { Text("恢复默认", color = if (interactive) MaterialTheme.colorScheme.primary else labelColor) }
     }
 }
 

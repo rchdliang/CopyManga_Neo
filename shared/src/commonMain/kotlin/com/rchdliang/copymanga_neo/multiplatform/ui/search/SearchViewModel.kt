@@ -50,7 +50,7 @@ data class SearchUiState(
     val isKeywordSearch: Boolean get() = submittedQuery.isNotBlank()
 }
 
-class SearchViewModel constructor(
+class SearchViewModel(
     private val mangaRepository: MangaRepository,
     private val comicDiscoveryRepository: ComicDiscoveryRepository,
     private val savedStateHandle: SavedStateHandle,

@@ -70,7 +70,7 @@ sealed interface ProfileEvent {
 /**
  * 账号页面 ViewModel
  */
-class ProfileViewModel constructor(
+class ProfileViewModel(
     private val userRepository: UserRepository,
     private val themeBlacklistRepository: ThemeBlacklistRepository,
     private val networkSettings: com.rchdliang.copymanga_neo.domain.repository.NetworkSettingsRepository,
@@ -607,7 +607,7 @@ class ProfileViewModel constructor(
                         return@fold
                     }
                     val info = result.memberInfo
-                    fun label(mode: com.rchdliang.copymanga_neo.domain.model.RequestMode) =
+                    fun label(mode: RequestMode) =
                         mode.profileLabel
 
                     val message = "${label(result.currentMode)}凭据导入成功" +

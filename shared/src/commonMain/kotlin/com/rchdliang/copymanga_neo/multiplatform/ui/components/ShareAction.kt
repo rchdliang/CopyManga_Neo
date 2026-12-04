@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 
-class ShareViewModel constructor(private val repository: ShareLinkRepository) :
+class ShareViewModel(private val repository: ShareLinkRepository) :
     ViewModel() {
     suspend fun link(target: ShareTarget): Result<String> =
         repository.baseUrl().mapCatching { base ->

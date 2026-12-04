@@ -53,7 +53,7 @@ data class ComicExploreUiState(
 )
 
 /** 漫画发现页面的分页、筛选及专题状态。 */
-class ComicExploreViewModel constructor(
+class ComicExploreViewModel(
     private val repository: ComicDiscoveryRepository,
     savedStateHandle: SavedStateHandle,
     autoStart: Boolean = true

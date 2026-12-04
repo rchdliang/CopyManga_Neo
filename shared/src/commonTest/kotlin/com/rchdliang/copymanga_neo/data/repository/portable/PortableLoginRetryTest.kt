@@ -28,7 +28,7 @@ class PortableLoginRetryTest {
     private fun password(request: io.ktor.client.request.HttpRequestData): String {
         val form = parseQueryString((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
         val salt = requireNotNull(form["salt"])
-        return Base64.Default.decode(requireNotNull(form["password"])).decodeToString().removeSuffix("-$salt")
+        return Base64.decode(requireNotNull(form["password"])).decodeToString().removeSuffix("-$salt")
     }
     private val headers = headersOf(HttpHeaders.ContentType, "application/json")
     private val success = """{"code":200,"results":{"token":"synthetic-new-token","username":"dummy-user"}}"""

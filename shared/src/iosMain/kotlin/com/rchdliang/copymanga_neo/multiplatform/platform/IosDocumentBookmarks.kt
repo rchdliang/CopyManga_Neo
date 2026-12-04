@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
 import kotlinx.cinterop.*

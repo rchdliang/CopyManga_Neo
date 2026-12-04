@@ -38,7 +38,7 @@ data class SettingsUiState(
     val message: String? = null
 )
 
-class SettingsViewModel constructor(
+class SettingsViewModel(
     private val repository: AppSettingsRepository,
     private val readerPreferences: ReaderPreferencesRepository,
     private val storage: StorageRepository,

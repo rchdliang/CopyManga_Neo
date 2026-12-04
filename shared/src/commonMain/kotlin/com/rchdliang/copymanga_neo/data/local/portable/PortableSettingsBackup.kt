@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class PortableSettingsBackup constructor(
+class PortableSettingsBackup(
     private val settings: AppSettingsRepository,
     private val reader: ReaderPreferencesRepository,
     private val localReading: PortableLocalReading,

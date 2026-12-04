@@ -32,7 +32,7 @@ data class HistoryUiState(
     val toastMessage: String? = null
 )
 
-class HistoryViewModel constructor(
+class HistoryViewModel(
     private val mangaRepository: MangaRepository,
     private val userRepository: UserRepository,
     private val readingProgress: ReadingProgressRepository

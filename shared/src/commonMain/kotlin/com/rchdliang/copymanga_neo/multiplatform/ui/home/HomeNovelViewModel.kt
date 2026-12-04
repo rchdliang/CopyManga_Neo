@@ -29,7 +29,7 @@ data class HomeNovelUiState(
 )
 
 /** 小说预览独立加载，失败不影响漫画首页；会话变化取消旧请求。 */
-class HomeNovelViewModel constructor(
+class HomeNovelViewModel(
     private val repository: NovelRepository,
     private val auth: ReadingSessionRepository,
     autoStart: Boolean = true,

@@ -14,7 +14,7 @@ class MemberWriteApiService(private val client: CopyMangaClient, private val www
         path: String,
         authorization: String,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<ComicQueryResponse> = client.call(ApiRequest(path = "/api/v3/book/${path.encodeURLPathPart()}/query", method = "GET", query = emptyList(), form = null, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<ComicQueryResponse>())
 
     suspend fun addNovelFavorite(
@@ -22,7 +22,7 @@ class MemberWriteApiService(private val client: CopyMangaClient, private val www
         authorization: String,
         isCollect: Int = 1,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<SimpleResponse> = client.call(ApiRequest(path = "/api/v3/member/collect/book", method = "POST", query = emptyList(), form = listOfNotNull("book_id" to bookId, "is_collect" to isCollect.toString()), headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<SimpleResponse>())
 
     suspend fun novelFavorites(
@@ -33,21 +33,21 @@ class MemberWriteApiService(private val client: CopyMangaClient, private val www
         ordering: String = "-datetime_modifier",
         update: Boolean? = null,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<JsonObject> = client.call(ApiRequest(path = "/api/v3/member/collect/books", method = "GET", query = listOfNotNull("offset" to offset.toString(), "limit" to limit.toString(), "free_type" to freeType.toString(), "ordering" to ordering, update?.let { "_update" to it.toString() }), form = null, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<JsonObject>())
 
     suspend fun removeNovelFavoritesWeb(
         collectIds: Map<String, Int>,
         authorization: String,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<JsonObject> = client.call(ApiRequest(path = "/api/v3/member/collect/books", method = "DELETE", query = emptyList(), form = collectIds.map { it.key to it.value.toString() }, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<JsonObject>())
 
     suspend fun removeNovelFavoritesApp(
         collectIds: List<Int>,
         authorization: String,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<JsonObject> = client.call(ApiRequest(path = "/api/v3/member/collect/books", method = "DELETE", query = emptyList(), form = collectIds.map { "ids" to it.toString() }, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<JsonObject>())
 
     suspend fun addFavorite(
@@ -72,6 +72,6 @@ class MemberWriteApiService(private val client: CopyMangaClient, private val www
     suspend fun logout(
         authorization: String,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<SimpleResponse> = client.call(ApiRequest(path = "/api/v3/logout", method = "POST", query = emptyList(), form = null, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<SimpleResponse>())
 }

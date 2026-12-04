@@ -30,7 +30,7 @@ data class ReaderChapterCommentsUiState(
 )
 
 /** 底栏与章末评论共用状态，首次显示任一入口时加载；禁评响应移除章末评论页。 */
-class ReaderChapterCommentsViewModel constructor(private val repository: CommentRepository) :
+class ReaderChapterCommentsViewModel(private val repository: CommentRepository) :
     ViewModel() {
     private val state = MutableStateFlow(ReaderChapterCommentsUiState())
     val uiState = state.asStateFlow()

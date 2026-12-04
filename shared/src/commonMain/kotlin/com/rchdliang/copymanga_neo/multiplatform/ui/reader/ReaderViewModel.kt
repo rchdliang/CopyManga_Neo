@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class ReaderViewModel constructor(
+class ReaderViewModel(
     private val repository: MangaRepository,
     private val prefs: ReaderPreferencesRepository,
     private val downloadRepository: DownloadRepository,
@@ -458,7 +458,7 @@ class ReaderViewModel constructor(
         val request = viewModelScope.launch(
             NetworkTrace(if (previous) "reader.preload_previous" else "reader.preload_next",
                 if (retry) "explicit_adjacent_request" else "reader_boundary"),
-            start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            start = CoroutineStart.LAZY) {
             try {
                 val downloaded = downloadRepository.getDownloadedChapter(next)
                 val result = if (downloaded != null && downloaded.comicPathWord == comic) {
@@ -572,7 +572,7 @@ class ReaderViewModel constructor(
                     })
                     return@launch
                 }
-                if (catalogResult.exceptionOrNull() is com.rchdliang.copymanga_neo.domain.repository.RiskControlException) {
+                if (catalogResult.exceptionOrNull() is RiskControlException) {
                     mutableCatalog.value = ReaderCatalogUiState(
                         chapters = local,
                         downloadedOnly = true,

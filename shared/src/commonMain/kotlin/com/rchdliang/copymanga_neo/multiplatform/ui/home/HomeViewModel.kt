@@ -74,7 +74,7 @@ data class HomeUiState(
  * 首页 ViewModel
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class HomeViewModel constructor(
+class HomeViewModel(
     private val mangaRepository: MangaRepository,
     private val discoveryRepository: ComicDiscoveryRepository,
     private val riskControl: RiskControlRepository,

@@ -87,7 +87,7 @@ data class DetailUiState(
     val resumePosition: com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord? = null
 )
 
-class DetailViewModel constructor(
+class DetailViewModel(
     private val mangaRepository: MangaRepository,
     private val userRepository: UserRepository,
     private val downloadRepository: DownloadRepository,

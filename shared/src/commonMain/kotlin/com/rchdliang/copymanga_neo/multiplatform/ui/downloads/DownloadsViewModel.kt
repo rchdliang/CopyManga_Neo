@@ -62,7 +62,7 @@ data class DownloadsUiState(
             .filter { it.key in selectedKeys }.map { it.info.pathWord }.toSet()
 }
 
-class DownloadsViewModel constructor(
+class DownloadsViewModel(
     private val downloadRepository: DownloadRepository,
     private val novels: NovelRepository,
     private val sessions: ReadingSessionRepository

@@ -27,7 +27,7 @@ data class ReaderImageActionsUiState(
 )
 
 /** 操作固定到长按时选中的原图；旋转屏幕后系统选择器结果仍可继续处理。 */
-class ReaderImageActionsViewModel constructor(
+class ReaderImageActionsViewModel(
     private val repository: ReaderImageRepository,
     private val savedState: SavedStateHandle
 ) : ViewModel() {

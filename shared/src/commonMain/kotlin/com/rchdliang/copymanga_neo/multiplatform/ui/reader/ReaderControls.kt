@@ -240,7 +240,7 @@ fun ReaderBottomBar(
 
 @Composable
 private fun ReaderControlButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     action: () -> Unit
 ) {

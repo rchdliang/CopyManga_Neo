@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.update
 /** Debug 样本仅驻留内存，供前台展示后台请求发现的插图行号。 */
 data class NovelImagePositionDebugSample(val id: String, val json: String)
 
-class NovelImagePositionDebugStore constructor() {
+class NovelImagePositionDebugStore {
     private val pending = MutableStateFlow<List<NovelImagePositionDebugSample>>(emptyList())
     val samples = pending.asStateFlow()
 

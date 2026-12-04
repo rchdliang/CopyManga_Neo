@@ -167,9 +167,9 @@ class PortableAppGraphTest {
         val readingSession = graph.repositories.sessions.getReadingSessionSync()!!
         val localRecords = MutableStateFlow(LocalReadingSnapshot(records = listOf(
             LocalReadingRecord(readingSession.owner!!, "novel", "novel-1", "old", "Old", group = readingSession.mode.name, updatedAt = 1),
-            LocalReadingRecord(readingSession.owner!!, "novel", "novel-2", "old", "Old", group = readingSession.mode.name, updatedAt = 1),
+            LocalReadingRecord(readingSession.owner, "novel", "novel-2", "old", "Old", group = readingSession.mode.name, updatedAt = 1),
             LocalReadingRecord("different-owner", "novel", "novel-1", "latest", "Latest", group = readingSession.mode.name, updatedAt = 2),
-            LocalReadingRecord(readingSession.owner!!, "novel", "novel-1", "latest", "Latest", group = RequestMode.WEB.name, updatedAt = 3)
+            LocalReadingRecord(readingSession.owner, "novel", "novel-1", "latest", "Latest", group = RequestMode.WEB.name, updatedAt = 3)
         )))
         val localReading = object : com.rchdliang.copymanga_neo.domain.repository.LocalReadingRepository by graph.repositories.localReading {
             override val snapshot = localRecords
@@ -256,7 +256,7 @@ class PortableAppGraphTest {
             assertFalse(model.uiState.value.novelsHaveMore)
             assertEquals(com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesKind.COMIC, model.uiState.value.selectedKind)
             localRecords.value = localRecords.value.copy(records = localRecords.value.records +
-                LocalReadingRecord(readingSession.owner!!, "novel", "novel-1", "latest", "Latest", group = readingSession.mode.name, updatedAt = 4))
+                LocalReadingRecord(readingSession.owner, "novel", "novel-1", "latest", "Latest", group = readingSession.mode.name, updatedAt = 4))
             runCurrent()
             assertEquals(0, model.uiState.value.updatedNovelCount)
             assertTrue(model.uiState.value.novelReadingStates.isEmpty())

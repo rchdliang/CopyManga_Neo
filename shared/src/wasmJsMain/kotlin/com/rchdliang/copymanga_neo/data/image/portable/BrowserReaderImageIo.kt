@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 package com.rchdliang.copymanga_neo.data.image.portable
 
 import com.rchdliang.copymanga_neo.domain.model.UserActionCancelled

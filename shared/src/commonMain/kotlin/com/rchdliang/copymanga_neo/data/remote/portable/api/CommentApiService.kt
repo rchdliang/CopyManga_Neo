@@ -52,7 +52,7 @@ class CommentApiService(private val client: CopyMangaClient, private val www: Bo
         authorization: String,
         update: Boolean = true,
         headers: Map<String, String> = postHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<CommentPostResponseDto> = client.call(ApiRequest(path = "/api/v3/member/bookcomment/report", method = "POST", query = emptyList(), form = listOfNotNull("book_id" to bookId, "comment_id" to commentId, "report_type" to type.toString(), "report_reason" to reason, "_update" to update.toString()), headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<CommentPostResponseDto>())
 
     suspend fun chapterReportConfig(

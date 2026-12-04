@@ -389,7 +389,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                         if (phase.flushing) StartupSurface() else if (phase == DesktopWindowPhase.BACKGROUND) {
                             // Deliberately dispose reading effects while retaining window, graph and saveables.
                         } else if (ready != null) appState.SaveableStateProvider("application") {
-                            com.rchdliang.copymanga_neo.multiplatform.platform.DesktopUriHandlerProvider {
+                            DesktopUriHandlerProvider {
                                 CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
                                     openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
                             }

@@ -16,6 +16,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.repository.*
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
@@ -38,7 +39,7 @@ private val BackupScope.icon get() = when (this) {
     BackupScope.BOOKMARKS -> Icons.Outlined.Bookmarks
     BackupScope.HISTORY -> Icons.Outlined.History
     BackupScope.COMICS -> Icons.Outlined.Collections
-    BackupScope.NOVELS -> Icons.Outlined.LibraryBooks
+    BackupScope.NOVELS -> Icons.AutoMirrored.Outlined.LibraryBooks
     BackupScope.ACCOUNTS -> Icons.Outlined.Key
 }
 private val BackupScope.detail get() = when (this) {

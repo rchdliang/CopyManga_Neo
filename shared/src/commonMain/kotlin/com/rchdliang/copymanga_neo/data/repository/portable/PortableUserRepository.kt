@@ -101,7 +101,7 @@ class PortableUserRepository(
         require(username.isNotBlank()&&rawPassword.isNotEmpty()){"请输入账号和密码"}
         val snapshot=active();check(snapshot.generation==expectedGeneration){"登录期间会话或网络设置已改变"}
         val mode=snapshot.settings.requestMode;val salt=Random.nextInt(1000,10000).toString()
-        val response=api.login(username=username,password=Base64.Default.encode("$rawPassword-$salt".encodeToByteArray()),salt=salt,requestMode=mode)
+        val response=api.login(username=username,password= Base64.encode("$rawPassword-$salt".encodeToByteArray()),salt=salt,requestMode=mode)
         client.state.requireCurrent(snapshot.generation)
         check(response.isSuccessful){"登录请求失败（HTTP ${response.code()}）"}
         val info=response.body()?.results?:error("登录响应为空")
@@ -264,7 +264,7 @@ class PortableUserRepository(
         return out
     }
 
-    internal suspend fun applyBackupSessions(incoming: Map<RequestMode, StoredCredential>, mode: com.rchdliang.copymanga_neo.domain.repository.RestoreMode) {
+    internal suspend fun applyBackupSessions(incoming: Map<RequestMode, StoredCredential>, mode: RestoreMode) {
         awaitReady()
         mutex.withLock {
             val snapshot = active()

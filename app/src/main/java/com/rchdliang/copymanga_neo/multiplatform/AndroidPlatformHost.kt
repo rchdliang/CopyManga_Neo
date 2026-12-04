@@ -58,6 +58,7 @@ import java.nio.ByteBuffer
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.resume
+import androidx.core.net.toUri
 
 /**
  * Real Android boundary for the shared UI. Retain this model in the Activity's ViewModelStore,
@@ -207,7 +208,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     override suspend fun readDocument(reference: String, maxBytes: Int): Result<ByteArray> = nativeResult {
         require(maxBytes >= 0)
         withContext(Dispatchers.IO) {
-            app.contentResolver.openInputStream(Uri.parse(reference))?.use { input ->
+            app.contentResolver.openInputStream(reference.toUri())?.use { input ->
                 ByteArrayOutputStream(minOf(maxBytes, 8192)).use { output ->
                     val buffer = ByteArray(8192)
                     while (true) {
@@ -224,7 +225,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override suspend fun writeDocument(reference: String, bytes: ByteArray): Result<Unit> = nativeResult {
         withContext(Dispatchers.IO) {
-            app.contentResolver.openOutputStream(Uri.parse(reference), "wt")?.use { output ->
+            app.contentResolver.openOutputStream(reference.toUri(), "wt")?.use { output ->
                 output.write(bytes)
                 output.flush()
             } ?: error("无法写入所选文件")
@@ -233,7 +234,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T =
         withContext(Dispatchers.IO) {
-            val source = app.contentResolver.openInputStream(Uri.parse(reference)) ?: error("无法打开备份文件")
+            val source = app.contentResolver.openInputStream(reference.toUri()) ?: error("无法打开备份文件")
             source.buffered().use { input -> consume(BackupInput { size ->
                 val bytes = ByteArray(size)
                 val count = input.read(bytes)
@@ -243,7 +244,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit) {
         withContext(Dispatchers.IO) {
-            val uri = Uri.parse(reference)
+            val uri = reference.toUri()
             val resolver = app.contentResolver
             fun output() = resolver.openOutputStream(uri, "wt") ?: error("无法写入备份文件")
             val newFile = try {
@@ -259,7 +260,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
                     throw failure
                 }
             } else {
-                val staged = java.io.File.createTempFile("backup-", ".tmp", app.cacheDir)
+                val staged = File.createTempFile("backup-", ".tmp", app.cacheDir)
                 try {
                     staged.outputStream().buffered().use { out -> produce { out.write(it) } }
                     output().use { out -> staged.inputStream().use { it.copyTo(out, 65536) } }
@@ -270,7 +271,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = nativeResult {
         withContext(Dispatchers.IO) {
-            app.contentResolver.openOutputStream(Uri.parse(reference), "wt")?.use { output ->
+            app.contentResolver.openOutputStream(reference.toUri(), "wt")?.use { output ->
                 repository.export(output).getOrThrow()
             } ?: error("无法写入网络记录")
         }
@@ -335,6 +336,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
         }
     }
 
+    @Suppress("UsePropertyAccessSyntax")
     override suspend fun copySensitiveText(label: String, text: String): Result<Unit> = nativeResult {
         withContext(Dispatchers.Main.immediate) {
             val clip = ClipData.newPlainText(label, text).apply {
@@ -352,7 +354,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
             val current = requireActivity()
             val candidates = listOf(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName),
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${app.packageName}".toUri())
             )
             var last: Exception? = null
             for (intent in candidates) {

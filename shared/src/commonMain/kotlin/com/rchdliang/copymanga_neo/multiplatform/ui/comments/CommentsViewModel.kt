@@ -72,7 +72,7 @@ data class CommentsUiState(
 )
 
 /** 一个打开的评论窗口只有一个活动请求上下文，切章、退出和切账号都会失效旧请求。 */
-class CommentsViewModel constructor(
+class CommentsViewModel(
     private val repository: CommentRepository,
     private val users: UserRepository,
     private val manga: MangaRepository

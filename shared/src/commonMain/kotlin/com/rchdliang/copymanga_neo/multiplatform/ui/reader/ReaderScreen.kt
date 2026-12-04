@@ -526,7 +526,7 @@ fun ReaderSuccessContent(
         val leafIndex = leaves.indexOfFirst { pages[it].key == current.key }
         val focal = if ((!qualityAdjustment.active || !qualityAdjustment.isAttachedTo(zoom)) && zoom != null && !zoom.zoomed && !isContinuous && leaves.size == 2 && leafIndex >= 0) {
             val center = zoom.viewportCenter()
-            androidx.compose.ui.geometry.Offset(center.x * (leafIndex + .5f), center.y)
+            Offset(center.x * (leafIndex + .5f), center.y)
         } else null
         automatic = false
         showSettings = false

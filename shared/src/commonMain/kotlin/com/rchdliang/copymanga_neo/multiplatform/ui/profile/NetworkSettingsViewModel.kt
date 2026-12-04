@@ -32,7 +32,7 @@ data class NetworkSettingsUiState(
     }.getOrDefault(true)
 }
 
-class NetworkSettingsViewModel constructor(private val repository: NetworkSettingsRepository) :
+class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository) :
     ViewModel() {
     val officialAppDefaults = repository.officialAppDefaults
     val canChooseRequestMode = repository.supportedRequestModes.size > 1

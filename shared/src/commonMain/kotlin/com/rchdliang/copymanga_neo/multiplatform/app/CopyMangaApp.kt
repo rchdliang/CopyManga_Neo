@@ -603,7 +603,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 onNavigateToDownloads = { nav.select(MainTab.DOWNLOADS) },
                 onNavigateToTopic = { path, title -> nav.openTopic(ComicTopic(path, title, null, null)) },
                 onNavigateToNovel = { nav.novel(it) })
-            MainTab.FAVORITES -> FavoritesScreen(favorites, nav::comic, profile, onDiscover = { if (favorites.uiState.value.selectedKind == com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesKind.NOVEL) nav.novel() else nav.open(AppRoute("search")) }) { nav.novel(it) }
+            MainTab.FAVORITES -> FavoritesScreen(favorites, nav::comic, profile, onDiscover = { if (favorites.uiState.value.selectedKind == FavoritesKind.NOVEL) nav.novel() else nav.open(AppRoute("search")) }) { nav.novel(it) }
             MainTab.DOWNLOADS -> DownloadsScreen(onComicClick = nav::comic, onDiscover = { nav.open(AppRoute("search")) },
                 viewModel = models.get(route.id) { DownloadsViewModel(r.downloads, r.novels, r.sessions) }, exportViewModel = export(),
                 onExportChapters = { comics -> nav.open(AppRoute("export-chapters", arguments = mapOf("comics" to Json.encodeToString(comics)))) },

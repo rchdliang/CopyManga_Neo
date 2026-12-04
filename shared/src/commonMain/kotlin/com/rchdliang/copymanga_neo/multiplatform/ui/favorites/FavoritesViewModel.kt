@@ -67,7 +67,7 @@ data class FavoritesUiState(
         get() = updatedComicCount + updatedNovelCount
 }
 
-class FavoritesViewModel constructor(
+class FavoritesViewModel(
     private val mangaRepository: MangaRepository,
     private val userRepository: UserRepository,
     private val readingProgress: ReadingProgressRepository,

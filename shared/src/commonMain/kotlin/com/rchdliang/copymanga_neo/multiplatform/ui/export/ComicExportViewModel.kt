@@ -25,7 +25,7 @@ data class ComicExportUiState(
     val started: Boolean = false
 )
 
-class ComicExportViewModel constructor(
+class ComicExportViewModel(
     private val repository: ComicExportRepository,
     private val savedState: SavedStateHandle
 ) : ViewModel() {

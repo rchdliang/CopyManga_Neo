@@ -91,7 +91,8 @@ class OriginalWorkViewModel(
                 isLoading = !append, isRefreshing = refresh, isLoadingMore = append,
                 error = null, loadMoreError = null,
                 nextOffset = if (append) it.nextOffset else null,
-                hasMore = if (append) it.hasMore else false)
+                hasMore = append && it.hasMore
+            )
         }
         request = viewModelScope.launch(handler) {
             try {

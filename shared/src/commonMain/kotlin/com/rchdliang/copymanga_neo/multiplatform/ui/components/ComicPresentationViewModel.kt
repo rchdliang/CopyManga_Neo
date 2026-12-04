@@ -19,7 +19,7 @@ data class ComicPresentationUiState(
         else comicCoverVisibility(ready, blocked, metadata[path])
 }
 
-class ComicPresentationViewModel constructor(
+class ComicPresentationViewModel(
     private val repository: ComicMetadataRepository,
     blacklist: ThemeBlacklistRepository
 ) : ViewModel() {

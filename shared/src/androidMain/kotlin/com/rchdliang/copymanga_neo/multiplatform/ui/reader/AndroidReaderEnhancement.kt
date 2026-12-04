@@ -75,4 +75,4 @@ half4 main(float2 p) {
 """
 
 @Composable
-internal actual fun readerSharpnessAvailable(): Boolean = android.os.Build.VERSION.SDK_INT >= 33 && androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
+internal actual fun readerSharpnessAvailable(): Boolean = Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated

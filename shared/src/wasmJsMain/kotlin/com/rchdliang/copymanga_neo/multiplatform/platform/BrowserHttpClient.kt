@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
 import com.rchdliang.copymanga_neo.data.remote.portable.PortableProxyPolicy
@@ -47,7 +47,7 @@ private object BrowserEngine : HttpClientEngineFactory<JsClientEngineConfig> {
 internal fun browserTransportEngine(delegate: HttpClientEngine): HttpClientEngine =
     object : HttpClientEngine by delegate {
         // 使用包装器的 execute；默认委托 install 会绕过这里的浏览器适配。
-        override fun install(client: HttpClient) = super<HttpClientEngine>.install(client)
+        override fun install(client: HttpClient) = super.install(client)
 
         override suspend fun execute(data: HttpRequestData): HttpResponseData {
             val proxyAddress = if (data.method == HttpMethod.Get) browserImageProxyAddress(data.url.toString()) else ""

@@ -1,4 +1,4 @@
-@file:OptIn(io.ktor.utils.io.InternalAPI::class, kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(io.ktor.utils.io.InternalAPI::class, ExperimentalWasmJsInterop::class)
 
 package com.rchdliang.copymanga_neo.multiplatform.platform
 

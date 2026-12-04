@@ -41,7 +41,7 @@ class ErrorLogViewModelTest {
         override suspend fun copySensitiveText(label: String, text: String): Result<Unit> = error("unused")
         override suspend fun openDocument(mimeTypes: List<String>): Result<String?> = error("unused")
         override suspend fun readDocument(reference: String, maxBytes: Int): Result<ByteArray> = error("unused")
-        override suspend fun <T> readBackup(reference: String, consume: suspend (com.rchdliang.copymanga_neo.domain.repository.BackupInput) -> T): T = error("unused")
+        override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T = error("unused")
         override suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit): Unit = error("unused")
         override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = error("unused")
         override suspend fun pickAvatarJpeg(): Result<ByteArray?> = error("unused")

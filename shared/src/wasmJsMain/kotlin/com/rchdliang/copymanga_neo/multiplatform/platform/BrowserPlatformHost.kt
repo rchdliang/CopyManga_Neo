@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
 import com.rchdliang.copymanga_neo.domain.repository.BackupInput
@@ -97,7 +97,7 @@ class BrowserPlatformHost : UiPlatform, ReaderPlatform, NovelReaderPlatform, Com
         }
     }
     override suspend fun writeDocument(reference: String, bytes: ByteArray) = operation("write",
-        "reference" to reference, "base64" to Base64.encode(bytes)).map { Unit }
+        "reference" to reference, "base64" to Base64.encode(bytes)).map { }
     override suspend fun pickAvatarJpeg(): Result<ByteArray?> = operation("avatar").mapCatching { it?.let(Base64::decode) }
     override suspend fun <T> readBackup(reference: String, consume: suspend (BackupInput) -> T): T {
         var offset = 0L

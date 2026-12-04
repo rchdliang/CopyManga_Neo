@@ -25,7 +25,7 @@ data class NovelIllustrationExportState(
 )
 
 /** 作品偏好独立于分卷；保存操作固定到点击时的原图，系统选择器返回后仍可继续。 */
-class NovelIllustrationsViewModel constructor(
+class NovelIllustrationsViewModel(
     private val preferences: NovelReaderPreferencesRepository,
     private val appSettings: AppSettingsRepository,
     private val exports: NovelIllustrationExportRepository,

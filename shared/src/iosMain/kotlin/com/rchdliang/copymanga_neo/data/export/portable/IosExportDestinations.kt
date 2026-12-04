@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 package com.rchdliang.copymanga_neo.data.export.portable
 
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException

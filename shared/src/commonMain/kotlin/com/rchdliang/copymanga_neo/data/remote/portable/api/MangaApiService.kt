@@ -188,8 +188,8 @@ class MangaApiService(private val client: CopyMangaClient, private val www: Bool
     suspend fun getMemberInfoWithCredential(
         authorization: String,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null,
-        appIdentity: com.rchdliang.copymanga_neo.domain.model.AppCredentialIdentity? = null
+        requestMode: RequestMode? = null,
+        appIdentity: AppCredentialIdentity? = null
     ): PortableResponse<MemberInfoResponse> = client.call(ApiRequest(path = "/api/v3/member/info", method = "GET", query = listOfNotNull("_update" to "true"), form = null, headers = headers + mapOf("Authorization" to authorization), www = www, mode = requestMode, appIdentity = appIdentity), serializer<MemberInfoResponse>())
 
     suspend fun getTrialContent(
@@ -214,7 +214,7 @@ class MangaApiService(private val client: CopyMangaClient, private val www: Bool
         version: String = CopyMangaNetworkConfig.WEB_VERSION,
         platform: Int = CopyMangaNetworkConfig.WEB_PLATFORM,
         headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
-        requestMode: com.rchdliang.copymanga_neo.domain.model.RequestMode? = null
+        requestMode: RequestMode? = null
     ): PortableResponse<LoginResponse> = client.call(ApiRequest(path = "/api/v3/login", method = "POST", query = emptyList(), form = listOfNotNull("username" to username, "password" to password, "salt" to salt, "source" to source, "version" to version, "platform" to platform.toString()), headers = headers, www = www, mode = requestMode, appIdentity = null), serializer<LoginResponse>())
 
     suspend fun queryComicStatus(

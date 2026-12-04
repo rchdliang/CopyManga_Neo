@@ -16,7 +16,7 @@ data class LocalLibraryState(
     val bookmarks: List<LocalReadingRecord> = emptyList(), val error: String? = null
 )
 
-class LocalLibraryViewModel constructor(
+class LocalLibraryViewModel(
     private val store: LocalReadingRepository,
     private val progress: ReadingProgressRepository
 ) : ViewModel() {

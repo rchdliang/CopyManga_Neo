@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 package com.rchdliang.copymanga_neo.data.export.portable
 
 import com.rchdliang.copymanga_neo.domain.model.*
@@ -32,7 +32,8 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
     private fun uri(path: String) = requireNotNull(NSURL.fileURLWithPath(path).absoluteString)
     private fun read(fd: Int, buffer: ByteArray): Int = buffer.usePinned {
         var count: Long
-        do { count = platform.posix.read(fd, it.addressOf(0), buffer.size.toULong()) } while (count < 0 && errno == EINTR)
+        do { count = read(fd, it.addressOf(0), buffer.size.toULong())
+        } while (count < 0 && errno == EINTR)
         if (count < 0) error("图片读取失败")
         count.toInt()
     }
@@ -63,7 +64,7 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         if (files.fileExistsAtPath(path)) {
             if (files.attributesOfItemAtPath(path, null)?.get(NSFileType) != NSFileTypeDirectory)
                 throw PlatformIOException("目标不是目录")
-        } else if (platform.posix.mkdir(path, 0x1c0u) != 0) error("无法创建导出目录")
+        } else if (mkdir(path, 0x1c0u) != 0) error("无法创建导出目录")
     }
     private fun createFile(path: String): Int = open(path, O_WRONLY or O_CREAT or O_EXCL, 0x180u)
     private fun unique(parent: String, name: String, directory: Boolean): Pair<String, Int?> {
@@ -74,7 +75,7 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
             val child = if (number == 1) name else "$stem ($number)" + if (extension.isEmpty()) "" else ".$extension"
             val path = "$parent/$child"
             if (directory) {
-                if (platform.posix.mkdir(path, 0x1c0u) == 0) return path to null
+                if (mkdir(path, 0x1c0u) == 0) return path to null
             } else {
                 val fd = createFile(path); if (fd >= 0) return path to fd
             }
@@ -87,7 +88,7 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         bytes.usePinned { pinned ->
             var offset = 0
             while (offset < bytes.size) {
-                val count = platform.posix.write(fd, pinned.addressOf(offset), (bytes.size - offset).toULong())
+                val count = write(fd, pinned.addressOf(offset), (bytes.size - offset).toULong())
                 if (count < 0 && errno == EINTR) continue
                 if (count <= 0) error("导出写入失败")
                 offset += count.toInt()

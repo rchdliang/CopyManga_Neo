@@ -173,7 +173,7 @@ class ComicArchiveWriterTest {
     @Test
     fun changedSourceFailsInsteadOfProducingSuccessfulArchive() {
         val page = page("one.jpg", byteArrayOf(-1, -40, -1, 0))
-        java.io.File(page.source).appendBytes(byteArrayOf(1))
+        File(page.source).appendBytes(byteArrayOf(1))
         assertFailsWith<IOException> {
             archive(
                 exportUnits(plan(listOf(page)), ComicExportFormat.ZIP).single(),
