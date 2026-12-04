@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.domain.model.DownloadedChapterComments
 import com.rchdliang.copymanga_neo.domain.model.DownloadedChapterInfo
 import com.rchdliang.copymanga_neo.domain.model.DownloadedComicInfo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -55,6 +56,13 @@ class DownloadRecords(storage: DocumentStorage, private val cache: CacheStorage)
     internal fun getAllChapters(): Flow<List<DownloadedChapterRecord>> = flow {
         ensureReady(); emitAll(document.state.map { it.chapters.values.toList() })
     }
+    internal fun observeVerifiedChapterUuids(path: String): Flow<Set<String>> =
+        getAllChapters()
+            .map { chapters -> chapters.filter { it.comicPathWord == path } }
+            .distinctUntilChanged()
+            .map { chapters -> chapters.filter { hasCompleteFiles(it) }.mapTo(mutableSetOf()) { it.uuid } }
+            .distinctUntilChanged()
+
     internal suspend fun getComic(path: String): DownloadedComicInfo? {
         ensureReady(); return document.state.value.comics[path]
     }

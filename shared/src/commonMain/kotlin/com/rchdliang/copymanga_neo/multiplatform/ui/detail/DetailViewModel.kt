@@ -14,6 +14,7 @@ import com.rchdliang.copymanga_neo.domain.model.ChapterInfo
 import com.rchdliang.copymanga_neo.domain.model.ComicDetail
 import com.rchdliang.copymanga_neo.domain.model.ComicDownloadTask
 import com.rchdliang.copymanga_neo.domain.model.ComicInfo
+import com.rchdliang.copymanga_neo.domain.model.comicDownloadKey
 import com.rchdliang.copymanga_neo.domain.model.DisplayValue
 import com.rchdliang.copymanga_neo.domain.model.DownloadedComicInfo
 import com.rchdliang.copymanga_neo.domain.model.LastChapter
@@ -34,8 +35,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -265,12 +269,15 @@ class DetailViewModel(
         }
 
         val preferredGroup = _uiState.value.selectedGroup.takeIf { currentPathWord == pathWord }
-        if (currentPathWord != pathWord) hasManuallySelectedGroup = false
+        if (currentPathWord != pathWord) {
+            hasManuallySelectedGroup = false
+            _uiState.update { it.copy(downloadedChapterUuids = emptySet(),
+                chapterDownloadStatuses = emptyMap(), chapterDownloadProgresses = emptyMap()) }
+        }
         currentPathWord = pathWord
         queryStatusJob?.cancel()
         loadChaptersJob?.cancel()
-        observeDownloadJob?.cancel()
-        observeDownloadJob = viewModelScope.launch(exceptionHandler) { observeDownload(pathWord) }
+        observeDownloads(pathWord)
 
         loadDetailJob?.cancel()
         loadDetailJob = viewModelScope.launch(exceptionHandler) {
@@ -303,7 +310,6 @@ class DetailViewModel(
 
             refreshReadingStatus()
             loadLocalCache(pathWord)
-            refreshDownloadStatus(pathWord)
 
             val (detailResult, catalog) = loadRemoteDetail(pathWord)
             detailResult.fold(
@@ -333,6 +339,7 @@ class DetailViewModel(
 
     fun refreshDetail() {
         val pathWord = currentPathWord ?: return
+        observeDownloads(pathWord)
         refreshReadingStatus()
         loadDetailJob?.cancel()
         loadChaptersJob?.cancel()
@@ -460,59 +467,37 @@ class DetailViewModel(
         downloadRepository.saveComicCache(entity)
     }
 
-    private suspend fun refreshDownloadStatus(pathWord: String) {
-        val downloadedUuids = downloadRepository.getDownloadedChapterUuids(pathWord)
-        val task =
-            (downloadRepository.getActiveTask().value as? ComicDownloadTask)?.takeIf { it.pathWord == pathWord }
-        val statuses = mutableMapOf<String, ChapterDownloadStatus>()
-        val progresses = mutableMapOf<String, Float>()
-
-        UiLog.d(
-            "DetailViewModel",
-            "refreshDownloadStatus: pathWord=$pathWord, downloadedUuids=${downloadedUuids.size}, taskPathWord=${task?.pathWord}"
-        )
-
-        downloadedUuids.forEach { uuid ->
-            statuses[uuid] = ChapterDownloadStatus.DOWNLOADED
-        }
-
-        _uiState.value.chapters.forEach { chapter ->
-            downloadRepository.getChapterStatus(pathWord, chapter.uuid)?.let { status ->
-                if (chapter.uuid !in downloadedUuids && status != ChapterDownloadStatus.DOWNLOADED) {
-                    statuses[chapter.uuid] = status
+    private fun observeDownloads(pathWord: String) {
+        observeDownloadJob?.cancel()
+        observeDownloadJob = viewModelScope.launch(exceptionHandler) {
+            val taskKey = comicDownloadKey(pathWord)
+            val task = downloadRepository.getTasks().map { tasks ->
+                tasks.firstOrNull { it.taskKey == taskKey } as? ComicDownloadTask
+            }.distinctUntilChanged()
+            val progress = downloadRepository.getDownloadProgress()
+                .map { it[taskKey] }.distinctUntilChanged()
+            combine(downloadRepository.observeDownloadedChapterUuids(pathWord), task, progress) { downloaded, queued, active ->
+                val statuses = downloaded.associateWith { ChapterDownloadStatus.DOWNLOADED }.toMutableMap()
+                val fractions = mutableMapOf<String, Float>()
+                queued?.chapters?.forEachIndexed { index, item ->
+                    val uuid = item.chapter.uuid
+                    if (uuid !in downloaded && item.status != ChapterDownloadStatus.DOWNLOADED) {
+                        statuses[uuid] = item.status
+                    }
+                    fractions[uuid] = if (active?.taskId == queued.taskId && active.currentChapterIndex == index + 1)
+                        active.currentChapterProgress else item.progress
                 }
+                Triple(downloaded, statuses, fractions)
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                UiLog.e("DetailViewModel", "无法读取 $pathWord 的下载状态", error)
+            }.collect { (downloaded, statuses, fractions) ->
+                _uiState.update { it.copy(
+                    downloadedChapterUuids = downloaded,
+                    chapterDownloadStatuses = statuses,
+                    chapterDownloadProgresses = fractions
+                ) }
             }
-        }
-        task?.let {
-            it.chapters.forEach { item ->
-                if (item.chapter.uuid !in downloadedUuids && item.status != ChapterDownloadStatus.DOWNLOADED) {
-                    statuses[item.chapter.uuid] = item.status
-                }
-                progresses[item.chapter.uuid] = item.progress
-            }
-        }
-
-        _uiState.update {
-            it.copy(
-                downloadedChapterUuids = downloadedUuids,
-                chapterDownloadStatuses = statuses,
-                chapterDownloadProgresses = progresses
-            )
-        }
-    }
-
-    private suspend fun observeDownload(pathWord: String) {
-        try {
-            combine(
-                downloadRepository.getDownloadProgress(),
-                downloadRepository.getAllDownloadedComics()
-            ) { _, _ -> }.collect {
-                refreshDownloadStatus(pathWord)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            UiLog.e("DetailViewModel", "observeDownload error for $pathWord", e)
         }
     }
 
@@ -869,7 +854,6 @@ class DetailViewModel(
                     managedChapters.values.filter { it.uuid in toDownloadUuids }
                 enqueueChaptersDownload(detail, chaptersToDownload)
             }
-            refreshDownloadStatus(pathWord)
         }
     }
 
@@ -913,7 +897,6 @@ class DetailViewModel(
             )
 
             downloadRepository.enqueueDownload(task)
-            refreshDownloadStatus(detail.pathWord)
         }
     }
 
@@ -932,7 +915,6 @@ class DetailViewModel(
                     )
                 }
                 downloadRepository.updateChapterMetadata(pathWord, group, chapters)
-                refreshDownloadStatus(pathWord)
                 return@launch
             }
 
@@ -998,7 +980,6 @@ class DetailViewModel(
             }
 
             downloadRepository.updateChapterMetadata(pathWord, group, allChapters)
-            refreshDownloadStatus(pathWord)
         }
     }
 }

@@ -29,11 +29,15 @@ class DownloadPersistenceTest {
     }
     private class Files : CacheStorage {
         val files = mutableMapOf<String, ByteArray>()
+        val sizeReads = mutableListOf<String>()
         override suspend fun read(path: String, limit: Int) = files[path]?.also { require(it.size <= limit) }
         override suspend fun write(path: String, bytes: ByteArray) { files[path] = bytes }
         override suspend fun list(prefix: String) = files.keys.filter { it.startsWith(prefix) }
         override suspend fun remove(path: String) { files.remove(path) }
-        override suspend fun size(path: String) = files[path]?.size?.toLong() ?: throw PlatformIOException("missing")
+        override suspend fun size(path: String): Long {
+            sizeReads += path
+            return files[path]?.size?.toLong() ?: throw PlatformIOException("missing")
+        }
         override suspend fun availableBytes() = 1_000_000L
         override suspend fun imageLocation(path: String) = "file:///cache/$path"
     }
@@ -54,6 +58,28 @@ class DownloadPersistenceTest {
         assertEquals(listOf("file:///cache/one.jpg", "file:///cache/two.jpg"), records.toInfo(chapter).imagePaths)
         files.remove("two.jpg")
         assertFalse(records.hasCompleteFiles(chapter))
+    }
+
+    @Test fun observingOneComicDoesNotInspectItsFilesAgainWhenAnotherComicChanges() = runTest {
+        val files = Files()
+        val records = DownloadRecords(Documents(), files)
+        val seen = mutableListOf<Set<String>>()
+        val collector = backgroundScope.launch { records.observeVerifiedChapterUuids("book").collect { seen += it } }
+        testScheduler.runCurrent()
+        for (path in chapter.imagePaths) files.write(path, byteArrayOf(1))
+        records.insertChapter(chapter)
+        testScheduler.runCurrent()
+        assertEquals(listOf(emptySet(), setOf("chapter")), seen)
+        files.sizeReads.clear()
+        files.write("other.jpg", byteArrayOf(1))
+        records.insertChapter(chapter.copy(uuid = "other", comicPathWord = "other-book",
+            imageCount = 1, imagePaths = listOf("other.jpg")))
+        testScheduler.runCurrent()
+        assertEquals(listOf("other.jpg"), files.sizeReads)
+        records.deleteChaptersByUuids(listOf("chapter"))
+        testScheduler.runCurrent()
+        assertEquals(emptySet(), seen.last())
+        collector.cancelAndJoin()
     }
 
     @Test fun metadataFailureDoesNotPublishAndCorruptDocumentIsPreserved() = runTest {

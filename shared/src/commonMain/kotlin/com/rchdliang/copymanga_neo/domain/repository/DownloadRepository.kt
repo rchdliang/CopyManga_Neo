@@ -18,6 +18,7 @@ interface DownloadRepository {
     suspend fun getDownloadedChapters(comicPathWord: String): List<DownloadedChapterInfo>
     suspend fun getDownloadedChapter(uuid: String): DownloadedChapterInfo?
     suspend fun getDownloadedChapterUuids(comicPathWord: String): Set<String>
+    fun observeDownloadedChapterUuids(comicPathWord: String): Flow<Set<String>>
     suspend fun saveComicCache(info: DownloadedComicInfo)
     suspend fun updateChapterMetadata(
         comicPathWord: String,

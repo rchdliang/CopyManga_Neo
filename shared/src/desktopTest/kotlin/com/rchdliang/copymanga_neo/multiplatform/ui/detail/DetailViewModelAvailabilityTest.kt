@@ -76,7 +76,8 @@ class DetailViewModelAvailabilityTest {
                 DownloadedComicInfo("offline", "本地漫画", null, "", "", null, null, null, 1, 1, 1) else null
             override suspend fun getDownloadedChapters(comicPathWord: String) =
                 listOf(DownloadedChapterInfo("downloaded", comicPathWord, "已下载章节", 1, 1, listOf("local.png"), "default"))
-            override suspend fun getDownloadedChapterUuids(comicPathWord: String) = if (comicPathWord == "offline") setOf("downloaded") else emptySet()
+            override fun observeDownloadedChapterUuids(comicPathWord: String) =
+                flowOf(if (comicPathWord == "offline") setOf("downloaded") else emptySet())
         }
         val model = DetailViewModel(manga, users, downloads, r.blacklist, r.readingProgress, r.localReading)
         val store = ViewModelStore().apply { put("detail", model) }

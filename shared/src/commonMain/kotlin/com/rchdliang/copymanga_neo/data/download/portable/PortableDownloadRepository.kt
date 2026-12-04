@@ -65,6 +65,9 @@ class PortableDownloadRepository(
         return getDownloadedChapters(comicPathWord).map { it.uuid }.toSet()
     }
 
+    override fun observeDownloadedChapterUuids(comicPathWord: String): Flow<Set<String>> =
+        records.observeVerifiedChapterUuids(comicPathWord).flowOn(Dispatchers.Default)
+
     override suspend fun isComicDownloaded(pathWord: String): Boolean {
         return getDownloadedChapters(pathWord).isNotEmpty()
     }
