@@ -372,23 +372,27 @@ internal fun MainNavigationShell(
     BoxWithConstraints(Modifier.fillMaxSize().startupLayout(trace, "navigation_shell")) {
         val finishSubcompose = trace.begin("navigation_shell_subcompose")
         val expanded = maxWidth >= 840.dp
-        if (expanded) {
-            val landscapePhone = isPhone && maxWidth > maxHeight
-            Row(Modifier.fillMaxSize()) {
+        val landscapePhone = isPhone && maxWidth > maxHeight
+        // A tab's saveable keys must keep the same composition position on both sides of the breakpoint.
+        Row(Modifier.fillMaxSize()) {
+            if (expanded) {
                 MainNavigationRail(current, onSelect, loggedIn, avatar, updates, landscapePhone, railWindowInsets)
-                Box(Modifier.weight(1f).fillMaxSize().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surface)) { content() }
             }
-        } else Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.weight(1f).fillMaxWidth()
-                    .consumeWindowInsets(bottomNavigationInsets.only(WindowInsetsSides.Bottom))
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(MaterialTheme.colorScheme.surface)
-            ) { content() }
-            NavigationBar(windowInsets = bottomNavigationInsets, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                MainTab.entries.forEach { tab ->
-                    NavigationBarItem(selected = current == tab, onClick = { onSelect(tab) },
-                        icon = { TabIcon(tab, current == tab, updates) }, label = { Text(tab.title) })
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                val contentInsets = if (expanded) Modifier
+                    else Modifier.consumeWindowInsets(bottomNavigationInsets.only(WindowInsetsSides.Bottom))
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().then(contentInsets)
+                        .clip(if (expanded) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.surface)
+                ) { content() }
+                if (!expanded) {
+                    NavigationBar(windowInsets = bottomNavigationInsets, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        MainTab.entries.forEach { tab ->
+                            NavigationBarItem(selected = current == tab, onClick = { onSelect(tab) },
+                                icon = { TabIcon(tab, current == tab, updates) }, label = { Text(tab.title) })
+                        }
+                    }
                 }
             }
         }
