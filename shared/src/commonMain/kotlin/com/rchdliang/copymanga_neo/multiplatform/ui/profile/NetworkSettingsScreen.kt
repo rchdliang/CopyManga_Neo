@@ -23,6 +23,7 @@ import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
@@ -43,7 +44,6 @@ internal fun NetworkSettingsScreen(
     var routePresent by remember { mutableStateOf(active) }
     DisposableEffect(viewModel, active) { routePresent = active; onDispose { routePresent = false; if (active) viewModel.cancelWork() } }
     var discard by rememberSaveable { mutableStateOf(false) }
-    var showPreload by rememberSaveable { mutableStateOf(false) }
     var rollback by rememberSaveable { mutableStateOf(false) }
     var reset by rememberSaveable { mutableStateOf(false) }
     val goBack = {
@@ -78,14 +78,20 @@ internal fun NetworkSettingsScreen(
                     NetworkAdvancedSettings(state, viewModel, onRollback = { rollback = true }, onReset = { reset = true })
                 } else {
                     AppliedConnection(state.saved, Modifier.padding(horizontal = if (wide) 24.dp else 16.dp), wide, state.dirty)
+                    val preload: @Composable () -> Unit = {
+                        NetworkPanel("漫画详情预加载", Icons.Outlined.Speed) {
+                            Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
+                                ThemeLoadingControls(state.draft, enabled,
+                                    onConcurrency = { count -> viewModel.edit { it.copy(themeFetchConcurrency = count) } },
+                                    onInterval = { interval -> viewModel.edit { it.copy(themeFetchIntervalMillis = interval) } }
+                                )
+                            }
+                        }
+                    }
                     NetworkColumns(groupSpacing = ProfileListDefaults.NavigationGroupGap,
                         primary = {
                             ConnectionChoices(state, viewModel)
-                            ProfileListItem(
-                                Icons.Outlined.Speed, "漫画详情预加载",
-                                "并发 ${state.draft.themeFetchConcurrency} 部 · 间隔 ${state.draft.themeFetchIntervalMillis / 1000.0} 秒",
-                                index = 0, count = 1, enabled = enabled, onClick = { showPreload = true }
-                            )
+                            if (wide) preload()
                         },
                         secondary = {
                             NetworkDiagnostics(state, viewModel)
@@ -93,6 +99,7 @@ internal fun NetworkSettingsScreen(
                                 Icons.Outlined.Tune, "高级连接配置", null,
                                 index = 0, count = 1, enabled = enabled, onClick = onOpenAdvanced
                             )
+                            if (!wide) preload()
                         }
                     )
                 }
@@ -138,19 +145,6 @@ internal fun NetworkSettingsScreen(
         onConfirm = { rollback = false; viewModel.rollback() },
         onDismiss = { rollback = false },
         confirmEnabled = enabled
-    )
-    if (showPreload && active) AlertDialog(
-        onDismissRequest = { showPreload = false },
-        title = { Text("漫画详情预加载") },
-        text = {
-            Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeLoadingControls(state.draft, enabled,
-                    onConcurrency = { count -> viewModel.edit { it.copy(themeFetchConcurrency = count) } },
-                    onInterval = { interval -> viewModel.edit { it.copy(themeFetchIntervalMillis = interval) } }
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { showPreload = false }) { Text("完成") } }
     )
     if (reset && active) ConfirmationDialog(
         title = "恢复默认网络设置？",

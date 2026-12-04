@@ -97,7 +97,7 @@ internal fun DataSettingsPage(
         ProfileListItem(
             Icons.Outlined.Download, "管理已下载作品", "查看漫画、小说和下载任务",
             index = 0, count = 3, onClick = onManageDownloads,
-            badge = state.storageUsage?.let { "漫画占用 ${formatStorageBytes(it.downloadBytes)}" }
+            badge = state.storageUsage?.let { formatStorageBytes(it.downloadBytes) }
         )
         ProfileListItem(
             Icons.Outlined.DeleteSweep, "清理图片缓存",

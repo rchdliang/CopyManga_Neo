@@ -91,8 +91,8 @@ internal fun ErrorLogCard(viewModel: ErrorLogViewModel) {
     ActiveRouteLaunchedEffect(message) {
         message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
-    DiagnosticLogCard("错误与崩溃日志", "错误日志", state.bytes, busy, state.error,
-        onExport = viewModel::chooseExport, onClear = { confirmClear = true }, automatic = true)
+    DiagnosticLogCard("错误与崩溃日志", state.bytes, busy, state.error,
+        onExport = viewModel::chooseExport, onClear = { confirmClear = true })
     if (confirmClear) ConfirmationDialog(
         title = "清空错误与崩溃日志？",
         description = "历史记录将被删除，之后发生的错误仍会自动记录。",

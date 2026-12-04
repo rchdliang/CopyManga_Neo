@@ -3,19 +3,24 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.groupedListShape
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingAdjustmentRow
 import kotlin.math.roundToInt
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +33,8 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Storage
@@ -36,7 +43,6 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
@@ -51,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -159,7 +166,6 @@ internal fun SettingsPage(
     onOpenDestination: (SettingsDestination) -> Unit = {}
 ) {
     var resetReader by rememberSaveable { mutableStateOf(false) }
-    var downloadNumber by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.isLoading && !state.isSaving
     val reader = state.readerDefaults
     val content: @Composable ColumnScope.() -> Unit = {
@@ -328,25 +334,27 @@ internal fun SettingsPage(
                 ProfileSwitchItem(Icons.Outlined.Wifi, "仅 Wi-Fi 下载",
                     if (state.settings.wifiOnlyDownloads) "等待 Wi-Fi 连接后继续任务" else "允许使用当前网络下载",
                     0, 3, checked = state.settings.wifiOnlyDownloads, enabled = enabled, onChange = onWifiOnlyChange)
-                ProfileListItem(
-                    Icons.Outlined.Download, "漫画图片并发数",
-                    "${state.settings.comicImageConcurrency} 张",
-                    index = 1, count = 3, enabled = enabled,
-                    onClick = { downloadNumber = "concurrency" }
+                val concurrency = state.settings.comicImageConcurrency
+                var draft by remember(concurrency) { mutableStateOf<Int?>(null) }
+                ReadingAdjustmentRow(
+                    icon = Icons.Outlined.PhotoLibrary, label = "图片并发数", valueLabel = "${draft ?: concurrency} 张",
+                    value = (draft ?: concurrency).toFloat(), range = 1f..10f, steps = 8,
+                    shape = groupedListShape(first = false, last = false), enabled = enabled,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+//                    supportingText = "下一章节或暂停后继续时生效。",
+                    onValueChange = { draft = it.roundToInt() },
+                    onValueChangeFinished = {
+                        draft?.takeIf { it != concurrency }?.let(onImageConcurrencyChange)
+                        draft = null
+                    }
                 )
-                ProfileListItem(
-                    Icons.Outlined.Download, "漫画下载总限速",
-                    if (state.settings.comicDownloadLimitKiB == 0) "不限速" else
-                        "${formatDownloadLimitMiB(state.settings.comicDownloadLimitKiB)} MiB/s",
-                    index = 2, count = 3, enabled = enabled,
-                    onClick = { downloadNumber = "bandwidth" }
-                )
-                Text(
-                    "所有图片下载共用此上限。",
-                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                DownloadLimitMenu(state.settings.comicDownloadLimitKiB, enabled, onDownloadLimitChange)
+//                Text(
+//                    "所有图片下载共用此上限。",
+//                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+//                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                    style = MaterialTheme.typography.bodyMedium
+//                )
             }
         }
         if (destination != SettingsDestination.OVERVIEW) {
@@ -373,29 +381,6 @@ internal fun SettingsPage(
         )
     }
 
-    downloadNumber?.let { kind ->
-        if (kind == "concurrency") {
-            DownloadConcurrencyDialog(
-                initialValue = state.settings.comicImageConcurrency,
-                enabled = enabled,
-                onDismiss = { downloadNumber = null },
-                onSave = {
-                    onImageConcurrencyChange(it)
-                    downloadNumber = null
-                }
-            )
-        } else {
-            DownloadLimitDialog(
-                initialValue = state.settings.comicDownloadLimitKiB,
-                enabled = enabled,
-                onDismiss = { downloadNumber = null },
-                onSave = {
-                    onDownloadLimitChange(it)
-                    downloadNumber = null
-                }
-            )
-        }
-    }
     if (resetReader) ConfirmationDialog(
         title = "恢复阅读默认值？",
         description = "已阅读漫画的设置不变。",
@@ -432,108 +417,61 @@ private fun <T : Enum<T>> ReadingDefaultMenu(
     }
 }
 
-@Composable
-private fun DownloadLimitDialog(
-    initialValue: Int,
-    enabled: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (Int) -> Unit
-) {
-    var input by rememberSaveable {
-        mutableStateOf(
-            if (initialValue == 0) "" else formatDownloadLimitMiB(
-                initialValue
-            )
-        )
-    }
-    val value = parseDownloadLimitKiB(input, initialValue)
-    val valid = value != null
-    if (LocalRouteActive.current) AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("漫画下载总限速", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
-                    enabled = enabled,
-                    isError = !valid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    label = {
-                        Text(
-                            "MiB/s",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            "不限速",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                )
-                Text(
-                    if (valid) "留空不限速，保存后生效。" else "请输入有效的正数，或留空。",
-                    Modifier.padding(top = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        },
-        confirmButton = { DialogActionButton("保存", { value?.let(onSave) }, enabled = enabled && valid) },
-        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
-    )
+private val downloadLimitChoicesKiB = listOf(0, 512, 1024, 5 * 1024, 10 * 1024, null)
+
+private fun downloadLimitLabel(limitKiB: Int?): String = when (limitKiB) {
+    null -> "自定义"
+    0 -> "不限速"
+    else -> "${formatDownloadLimitMiB(limitKiB)} MiB/s"
 }
 
 @Composable
-private fun DownloadConcurrencyDialog(
-    initialValue: Int,
-    enabled: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (Int) -> Unit
-) {
-    var value by rememberSaveable { mutableStateOf(initialValue.coerceIn(1, 10).toFloat()) }
-    if (LocalRouteActive.current) AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("漫画图片并发数", color = MaterialTheme.colorScheme.onSurface) },
+private fun DownloadLimitMenu(limitKiB: Int, enabled: Boolean, onSave: (Int) -> Unit) {
+    var customInput by rememberSaveable { mutableStateOf<String?>(null) }
+    AnchoredSelectionMenu(
+        choices = downloadLimitChoicesKiB, selected = limitKiB.takeIf { it in downloadLimitChoicesKiB },
+        label = ::downloadLimitLabel, enabled = enabled,
+        onSelect = { choice ->
+            if (choice == null) customInput = if (limitKiB == 0) "" else formatDownloadLimitMiB(limitKiB)
+            else if (choice != limitKiB) onSave(choice)
+        }
+    ) { openMenu ->
+        ProfileListItem(
+            Icons.Outlined.Speed, "漫画下载总限速", supportingText = null,
+            index = 2, count = 3, enabled = enabled, onClick = openMenu,
+            trailingContent = { SelectionMenuValue(downloadLimitLabel(limitKiB), enabled) }
+        )
+    }
+
+    val input = customInput ?: return
+    if (!LocalRouteActive.current) return
+    val value = parseDownloadLimitKiB(input, limitKiB)
+    val dismiss = { customInput = null }
+    val save = {
+        if (enabled && value != null) {
+            if (value != limitKiB) onSave(value)
+            dismiss()
+        }
+    }
+    GroupedListDialog(
+        title = "自定义下载限速", onDismissRequest = dismiss,
         text = {
-            Column {
-                Text(
-                    "${value.roundToInt()} 张",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
-                    value = value, valueRange = 1f..10f, steps = 8,
-                    onValueChange = { value = it.roundToInt().toFloat() },
-                    enabled = enabled
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    (1..10).forEach { tick ->
-                        Text(
-                            tick.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Text(
-                    "下一章节或暂停后继续时生效。",
-                    Modifier.padding(top = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+            Column(Modifier.verticalScrollWithMouse(rememberScrollState())) {
+                OutlinedTextField(
+                    value = input, onValueChange = { customInput = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = enabled,
+                    isError = value == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    label = { Text("速度上限（MiB/s）") }, placeholder = { Text("不限速") },
+                    supportingText = if (value == null) {
+                        { Text("请输入有效的正数，最多保留三位小数。") }
+                    } else null
                 )
             }
         },
-        confirmButton = { DialogActionButton("保存", { onSave(value.roundToInt()) }, enabled = enabled) },
-        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
+        confirmButton = { DialogActionButton("保存", save, enabled = enabled && value != null) },
+        dismissButton = { DialogActionButton("取消", dismiss, DialogActionRole.Dismiss) }
     )
 }
 

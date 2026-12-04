@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -26,11 +27,14 @@ internal fun ReadingAdjustmentRow(
     steps: Int,
     shape: Shape,
     onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    sliderModifier: Modifier = Modifier
+    sliderModifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
+    supportingText: String? = null
 ) {
-    Surface(modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceBright) {
+    Surface(modifier.fillMaxWidth(), shape = shape, color = containerColor) {
         Column(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -52,6 +56,7 @@ internal fun ReadingAdjustmentRow(
                 value = value,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
+                enabled = enabled,
                 valueRange = range,
                 steps = steps,
                 modifier = sliderModifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
@@ -59,6 +64,7 @@ internal fun ReadingAdjustmentRow(
                     stateDescription = valueLabel
                 }
             )
+            supportingText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

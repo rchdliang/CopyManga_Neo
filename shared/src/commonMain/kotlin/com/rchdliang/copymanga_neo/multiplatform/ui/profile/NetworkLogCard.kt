@@ -4,7 +4,6 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.time.Clock
@@ -12,9 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,11 +103,9 @@ internal fun NetworkLogCard(viewModel: NetworkLogViewModel) {
     ActiveRouteLaunchedEffect(message) {
         message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
-    DiagnosticLogCard("网络请求日志", "网络日志", state.bytes, busy, state.error,
-        onExport = viewModel::chooseExport, onClear = { confirmClear = true }) {
-        Switch(state.enabled, viewModel::setEnabled, enabled = !busy,
-            modifier = Modifier.semantics { contentDescription = "记录网络请求" })
-    }
+    DiagnosticLogCard("网络请求日志", state.bytes, busy, state.error,
+        onExport = viewModel::chooseExport, onClear = { confirmClear = true },
+        recording = state.enabled, onRecordingChange = viewModel::setEnabled)
     if (confirmClear) ConfirmationDialog(
         title = "清空本地网络日志？",
         confirmLabel = "清空",

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,7 @@ class NetworkScreenUiTest {
         onNodeWithText("高级连接配置").performScrollTo()
         assertEquals(saveBounds, onNodeWithText("保存").getUnclippedBoundsInRoot(), "滚动概览不能移走保存栏")
         onNodeWithText("高级连接配置").performClick()
+        runOnIdle { assertTrue(advanced, "点击高级连接配置应进入高级设置") }
         onNodeWithText("服务地址与版本").assertExists()
         onNodeWithText("配置管理").assertExists()
         for (label in listOf("连接测试", "测试", "测试草稿", "重测", "选择最快项")) {
@@ -154,12 +156,15 @@ class NetworkScreenUiTest {
             assertEquals(listOf(repo.settings.value, repo.settings.value), repo.testedDrafts)
             assertEquals(0, repo.saves)
         }
-        onNodeWithText("漫画详情预加载").performScrollTo().performClick()
-        onNodeWithText("完成").performClick()
+        onNodeWithContentDescription("同时预加载").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        onNodeWithContentDescription("请求间隔").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1200f) }
+        runOnIdle { assertEquals(0, repo.saves) }
         onNodeWithText("直连").performScrollTo().performClick()
         onNodeWithText("保存").performClick()
         runOnIdle {
             assertEquals(ProxyMode.DIRECT, repo.settings.value.proxyMode)
+            assertEquals(5, repo.settings.value.themeFetchConcurrency)
+            assertEquals(1200, repo.settings.value.themeFetchIntervalMillis)
             assertEquals(1, repo.saves)
             assertEquals(0, exits)
         }
