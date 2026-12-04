@@ -157,6 +157,8 @@ class PortableDownloadRepository(
 
     override suspend fun cancelDownload(taskKey: String) = downloadManager.cancelDownload(taskKey)
     override suspend fun cancelAllNovels() = downloadManager.cancelAllNovels()
+    override suspend fun removeNovelBook(mode: RequestMode, owner: String, path: String): Result<Unit> =
+        downloadManager.removeNovelBook(mode, owner, path)
     override suspend fun removeNovelVolumes(
         mode: RequestMode,
         owner: String,

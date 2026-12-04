@@ -192,7 +192,6 @@ class PortableNovelRepository(
     override suspend fun removeVolume(mode:RequestMode,owner:String,path:String,id:String):Result<Unit> = result {
         withBook(path) {
             indexMutex.withLock {
-                session(mode, owner)
                 cache.removeVolume(mode, owner, path, id)
                 mutableCached.value = mutableCached.value.filterNot { it.book.path == path && it.volume.id == id }
             }
@@ -201,7 +200,6 @@ class PortableNovelRepository(
     override suspend fun removeBook(mode:RequestMode,owner:String,path:String):Result<Unit> = result {
         withBook(path) {
             indexMutex.withLock {
-                session(mode, owner)
                 cache.removeBook(mode, owner, path)
                 mutableCached.value = mutableCached.value.filterNot { it.book.path == path }
             }

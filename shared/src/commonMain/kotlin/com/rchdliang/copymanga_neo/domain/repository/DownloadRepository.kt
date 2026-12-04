@@ -39,6 +39,7 @@ interface DownloadRepository {
     fun resumeDownload(taskKey: String)
     suspend fun cancelDownload(taskKey: String)
     suspend fun cancelAllNovels()
+    suspend fun removeNovelBook(mode: RequestMode, owner: String, path: String): Result<Unit>
     suspend fun removeNovelVolumes(
         mode: RequestMode,
         owner: String,

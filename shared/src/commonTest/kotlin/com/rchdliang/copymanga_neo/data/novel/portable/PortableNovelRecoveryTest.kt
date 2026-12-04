@@ -134,6 +134,24 @@ class PortableNovelRecoveryTest {
         }
     }
 
+    @Test fun publicDownloadCanBeDeletedAfterChangingAccount() = runTest {
+        val cache = VerifiedPortableNovelCache(Files())
+        cache.publish(mode, "guest", "book", "v1", metadata(), "text".encodeToByteArray())
+        cache.markDownloadRequested(mode, "guest", "book", "v1")
+        val engine = HttpClient(MockEngine { error("no requests expected") })
+        val account = PortableSession("new-token", "user:new")
+        val state = PortableNetworkState(NetworkSnapshot(settings = NetworkSettings(requestMode = RequestMode.OFFICIAL_APP), appSession = account))
+        val client = CopyMangaClient(engine, state)
+        try {
+            val repository = PortableNovelRepository(client, cache)
+            repository.refreshCachedVolumes().getOrThrow()
+            val old = repository.cachedVolumes.value.single()
+            repository.removeBook(old.mode, old.owner, old.book.path).getOrThrow()
+            assertTrue(cache.list().isEmpty())
+            assertTrue(repository.cachedVolumes.value.isEmpty())
+        } finally { client.close(); engine.close() }
+    }
+
     @Test fun stalledBookDoesNotBlockAnotherBookAndClearPreventsLatePublication() = runTest {
         val cache = VerifiedPortableNovelCache(Files())
         val pending = CompletableDeferred<Unit>()

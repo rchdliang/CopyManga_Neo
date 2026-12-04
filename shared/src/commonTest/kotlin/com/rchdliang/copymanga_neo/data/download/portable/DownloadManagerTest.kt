@@ -21,10 +21,11 @@ class DownloadManagerTest {
     }
     private class Files : CacheStorage {
         val rows = mutableMapOf<String, ByteArray>()
+        var failRemoval = false
         override suspend fun read(path: String, limit: Int) = rows[path]?.also { require(it.size <= limit) }
         override suspend fun write(path: String, bytes: ByteArray) { rows[path] = bytes }
         override suspend fun list(prefix: String) = rows.keys.filter { it.startsWith(prefix) }
-        override suspend fun remove(path: String) { rows.remove(path) }
+        override suspend fun remove(path: String) { check(!failRemoval) { "read-only" }; rows.remove(path) }
         override suspend fun size(path: String) = rows[path]?.size?.toLong() ?: throw PlatformIOException("missing")
         override suspend fun availableBytes() = 1_000_000L
         override suspend fun imageLocation(path: String) = "file:///cache/$path"
@@ -299,6 +300,28 @@ class DownloadManagerTest {
         assertTrue(f.records.hasCompleteFiles(assertNotNull(f.records.getChapter("chapter"))))
     }
 
+    @Test fun cancellationDiscardsPartialPagesButKeepsCommittedChapters() = runTest {
+        for (all in listOf(false, true)) {
+            val f = Fixture(backgroundScope)
+            val original = task()
+            val another = original.chapters.single().let { it.copy(chapter = it.chapter.copy(uuid = "partial")) }
+            runCurrent()
+            f.manager.enqueue(original)
+            runCurrent()
+            val complete = assertNotNull(f.records.getChapter("chapter"))
+            f.manga.imageUrls = listOf("https://test.invalid/first.jpg", "https://test.invalid/second.jpg")
+            f.images.gateAfterCalls = f.images.calls + 1
+            f.images.gate = CompletableDeferred()
+            f.manager.enqueue(original.copy(chapters = listOf(another)))
+            runCurrent()
+            val partial = downloadChapterPrefix(original.pathWord, "partial")
+            assertTrue(f.files.rows.keys.any { it.startsWith(partial) })
+            if (all) f.manager.cancelAll() else f.manager.cancelDownload(original.taskKey)
+            assertTrue(f.files.rows.keys.none { it.startsWith(partial) })
+            assertTrue(f.records.hasCompleteFiles(complete))
+        }
+    }
+
     @Test fun startupRemovesOnlyRecognizedOrphanPagesFromKnownBooks() = runTest {
         val docs = Documents()
         val files = Files()
@@ -335,6 +358,59 @@ class DownloadManagerTest {
         assertFalse(orphan in files.rows)
         assertFalse("$orphan.complete" in files.rows)
         assertTrue(listOf(completed, paused, foreign, bad, extra, stage).all { it in files.rows })
+    }
+
+    @Test fun failedPartialCleanupKeepsTheQueuePausedForRetry() = runTest {
+        val f = Fixture(backgroundScope)
+        val task = task()
+        f.manga.imageUrls = listOf("https://test.invalid/one.jpg", "https://test.invalid/two.jpg")
+        f.images.gateAfterCalls = 1
+        f.images.gate = CompletableDeferred()
+        runCurrent()
+        f.manager.enqueue(task)
+        runCurrent()
+        f.files.failRemoval = true
+        assertFails { f.manager.cancelDownload(task.taskKey) }
+        assertEquals(task.taskId, f.queue.load().single().taskId)
+        assertEquals(DownloadTaskStatus.PAUSED, f.manager.downloadProgress.value[task.taskKey]?.status)
+        f.files.failRemoval = false
+        f.manager.cancelDownload(task.taskKey)
+        assertTrue(f.queue.load().isEmpty())
+    }
+
+    @Test fun failedNovelBookDeletionRetainsQueueAndSuccessfulDeletionAcceptsLaterEnqueue() = runTest {
+        val book = NovelBook("novel", "Novel", "", emptyList())
+        val volume = NovelVolume("old", "Old", 1, null, null)
+        val old = NovelDownloadTask(RequestMode.WEB, "guest", book, listOf(NovelDownloadItem(volume)))
+        val newer = old.copy(taskId = "new-task", volumes = listOf(NovelDownloadItem(volume.copy(id = "new"))))
+        var fail = true
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val novels = object : NovelRepository by Novels {
+            override suspend fun removeBook(mode: RequestMode, owner: String, path: String): Result<Unit> {
+                if (fail) return Result.failure(PlatformIOException("read-only"))
+                started.complete(Unit)
+                finish.await()
+                return Result.success(Unit)
+            }
+        }
+        val docs = Documents()
+        DownloadQueueStore(docs).save(old)
+        val f = Fixture(backgroundScope, docs, novels = novels)
+        f.manager.awaitRestoration()
+        assertTrue(f.manager.removeNovelBook(old.mode, old.owner, old.pathWord).isFailure)
+        assertEquals(old.taskId, f.queue.load().single().taskId)
+        assertEquals(DownloadTaskStatus.PAUSED, f.manager.downloadProgress.value[old.taskKey]?.status)
+        fail = false
+        f.connection.value = DownloadConnection(false, false)
+        val deletion = async { f.manager.removeNovelBook(old.mode, old.owner, old.pathWord).getOrThrow() }
+        started.await()
+        f.manager.enqueue(newer)
+        runCurrent()
+        finish.complete(Unit)
+        deletion.await()
+        runCurrent()
+        assertEquals(newer.taskId, f.manager.tasks.value.single().taskId)
     }
 
     @Test fun restartReusesReceiptsFromThePreviousDownloadProcess() = runTest {

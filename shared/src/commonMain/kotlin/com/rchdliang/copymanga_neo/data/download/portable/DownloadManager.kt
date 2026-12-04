@@ -119,6 +119,7 @@ class DownloadManager(
 
     /** 对 currentTasks / pausedTasks 写操作的串行化锁。读不持锁，见上注释。 */
     private val stateMutex = Mutex()
+    private val queueChanges = Mutex()
     private val pauseRevisions = mutableMapOf<String, Long>()
     private val cacheRemovals = mutableSetOf<String>()
 
@@ -377,68 +378,55 @@ class DownloadManager(
         scope.launch {
             if (!restoredForBackgroundWork()) return@launch
             networkPolicy.ready.await()
-            val stoppingDownloads = stateMutex.withLock {
-                val existing = currentTasks[task.taskKey]
-                if (existing == null) {
-                    listOfNotNull(activeTaskCompletions[task.taskKey])
-                } else {
-                    val existingUuids = existing.items.map { it.id }.toSet()
-                    task.items.filter { it.id !in existingUuids }
-                        .mapNotNull { activeChapterCompletions[it.id] }
-                }
+            queueChanges.withLock { enqueueRestored(task) }
+        }
+    }
+
+    private suspend fun enqueueRestored(task: BookDownloadTask) {
+        val stoppingDownloads = stateMutex.withLock {
+            val existing = currentTasks[task.taskKey]
+            if (existing == null) {
+                listOfNotNull(activeTaskCompletions[task.taskKey])
+            } else {
+                val existingUuids = existing.items.map { it.id }.toSet()
+                task.items.filter { it.id !in existingUuids }
+                    .mapNotNull { activeChapterCompletions[it.id] }
             }
-            stoppingDownloads.forEach { it.await() }
-            stateMutex.withLock {
-                val existing = currentTasks[task.taskKey]
-                if (existing != null) {
-                    // 合并：将新章节追加到已有任务中，避免覆盖正在下载的任务
-                    val existingUuids = existing.items.map { it.id }.toSet()
-                    val newChapters = task.items.filter { it.id !in existingUuids }
-                    val mergedTask = existing.mergeRequest(task)
-                    if (mergedTask.items != existing.items) {
-                        currentTasks = currentTasks + (task.taskKey to mergedTask)
-                        if (!persistTask(mergedTask)) return@withLock
-                        updateProgressForTask(mergedTask)
-                        if (ensureForeground(mergedTask)) launch { queue.send(mergedTask) }
-                        DownloadLog.d(
-                            TAG,
-                            "enqueue (merged): ${task.name}, added ${newChapters.size} items, total ${mergedTask.items.size}"
-                        )
-                    } else {
-                        DownloadLog.d(TAG, "enqueue: ${task.name} - all chapters already in queue, skipped")
-                    }
+        }
+        stoppingDownloads.forEach { it.await() }
+        stateMutex.withLock {
+            val existing = currentTasks[task.taskKey]
+            if (existing != null) {
+                // 合并：将新章节追加到已有任务中，避免覆盖正在下载的任务
+                val existingUuids = existing.items.map { it.id }.toSet()
+                val newChapters = task.items.filter { it.id !in existingUuids }
+                val mergedTask = existing.mergeRequest(task)
+                if (mergedTask.items != existing.items) {
+                    currentTasks = currentTasks + (task.taskKey to mergedTask)
+                    if (!persistTask(mergedTask)) return@withLock
+                    updateProgressForTask(mergedTask)
+                    if (ensureForeground(mergedTask)) queue.trySend(mergedTask)
+                    DownloadLog.d(
+                        TAG,
+                        "enqueue (merged): ${task.name}, added ${newChapters.size} items, total ${mergedTask.items.size}"
+                    )
                 } else {
-                    currentTasks = currentTasks + (task.taskKey to task)
-                    if (!persistTask(task)) return@withLock
-                    DownloadLog.d(TAG, "enqueue: ${task.name} (${task.totalChapters} chapters)")
-                    updateProgressForTask(task)
-                    if (ensureForeground(task)) launch { queue.send(task) }
+                    DownloadLog.d(TAG, "enqueue: ${task.name} - all chapters already in queue, skipped")
                 }
+            } else {
+                currentTasks = currentTasks + (task.taskKey to task)
+                if (!persistTask(task)) return@withLock
+                DownloadLog.d(TAG, "enqueue: ${task.name} (${task.totalChapters} chapters)")
+                updateProgressForTask(task)
+                if (ensureForeground(task)) queue.trySend(task)
             }
         }
     }
 
-    suspend fun cancelDownload(pathWord: String) {
-        awaitRestoration()
-        val completion = stateMutex.withLock {
-            queueStore.remove(pathWord)
-            networkWaiting = networkWaiting - pathWord
-            pausedTasks = pausedTasks - pathWord
-            currentTasks = currentTasks - pathWord
-            val updated = _downloadProgress.value.toMutableMap()
-            updated.remove(pathWord)
-            _downloadProgress.value = updated
-            activeTaskCompletions[pathWord]
-        }
-        activeCalls.remove(pathWord)?.cancel()
-        activeRequests.remove(pathWord)?.cancel()
-        completion?.await()
-        stateMutex.withLock {
-            if (_activeTask.value?.taskKey == pathWord && pathWord !in activeTaskCompletions) {
-                _activeTask.value = null
-            }
-        }
-        DownloadLog.d(TAG, "cancelComic: $pathWord (background I/O stopped, downloaded chapters preserved)")
+    suspend fun cancelDownload(pathWord: String) = queueChanges.withLock { cancelRestored(pathWord) }
+
+    private suspend fun cancelRestored(key: String) = removeItemsLocked(key, ids = null) { task ->
+        if (task is ComicDownloadTask) discardPartialChapters(task, task.items.map { it.id }.toSet())
     }
 
     fun pauseDownload(pathWord: String, recordIntent: Boolean = true) = scope.launch {
@@ -573,123 +561,108 @@ class DownloadManager(
     fun isPaused(pathWord: String): Boolean = comicDownloadKey(pathWord) in pausedTasks
 
     suspend fun removeChaptersFromTask(comicPathWord: String, chapterUuids: Set<String>) {
-        removeTaskItems(comicDownloadKey(comicPathWord), chapterUuids)
+        removeItems(comicDownloadKey(comicPathWord), chapterUuids) { task ->
+            if (task is ComicDownloadTask) discardPartialChapters(task, chapterUuids)
+        }
     }
 
-    private data class RemovalState(
-        val taskId: String?,
-        val shouldResume: Boolean,
-        val pauseRevision: Long
-    )
+    private data class RemovalState(val taskId: String?, val shouldResume: Boolean, val pauseRevision: Long)
 
-    /** 删除前终止并等待在途写入；小说须等缓存清理完成后才允许剩余分卷恢复。 */
-    private suspend fun removeTaskItems(
-        taskKey: String,
-        ids: Set<String>,
-        resumeRemaining: Boolean = true
-    ): RemovalState {
+    /** Hold the job until cache deletion succeeds. The durable queue remains retryable on I/O failure. */
+    private suspend fun removeItems(
+        key: String,
+        ids: Set<String>?,
+        removeFiles: suspend (BookDownloadTask?) -> Unit
+    ) = queueChanges.withLock { removeItemsLocked(key, ids, removeFiles) }
+
+    private suspend fun removeItemsLocked(
+        key: String,
+        ids: Set<String>?,
+        removeFiles: suspend (BookDownloadTask?) -> Unit
+    ) {
         awaitRestoration()
-        val original = stateMutex.withLock {
-            if (!resumeRemaining) cacheRemovals += taskKey
-            RemovalState(
-                currentTasks[taskKey]?.taskId,
-                taskKey !in pausedTasks,
-                pauseRevisions[taskKey] ?: 0L
-            )
+        val (task, original) = stateMutex.withLock {
+            cacheRemovals += key
+            val task = currentTasks[key]
+            task to RemovalState(task?.taskId, key !in pausedTasks, pauseRevisions[key] ?: 0L)
         }
-        pauseDownload(taskKey, recordIntent = false).join()
-        stateMutex.withLock { activeTaskCompletions[taskKey] }?.await()
-        stateMutex.withLock {
-            val task = currentTasks[taskKey] ?: return@withLock
-            if (task.taskId != original.taskId) return@withLock
-            val items = task.items.filterNot { it.id in ids }.map {
-                if (it.status == ChapterDownloadStatus.DOWNLOADING) it.withState(
-                    ChapterDownloadStatus.WAITING
-                ) else it
+        var succeeded = false
+        try {
+            pauseDownload(key, recordIntent = false).join()
+            stateMutex.withLock { activeTaskCompletions[key] }?.await()
+            removeFiles(task)
+            stateMutex.withLock {
+                val stopped = currentTasks[key]
+                val remaining = if (ids == null) emptyList() else stopped?.items.orEmpty()
+                    .filterNot { it.id in ids }.map {
+                        if (it.status == ChapterDownloadStatus.DOWNLOADING)
+                            it.withState(ChapterDownloadStatus.WAITING, progress = 0f)
+                        else it
+                    }
+                if (remaining.isEmpty()) {
+                    queueStore.remove(key)
+                    currentTasks = currentTasks - key
+                    pausedTasks = pausedTasks - key
+                    networkWaiting = networkWaiting - key
+                    _downloadProgress.value = _downloadProgress.value - key
+                } else {
+                    val changed = requireNotNull(stopped).withItems(remaining)
+                    check(persistTask(changed)) { "下载队列保存失败，已保留暂停" }
+                    currentTasks = currentTasks + (key to changed)
+                    updateProgressForTask(changed)
+                }
+                succeeded = true
             }
-            if (items.isEmpty()) {
-                queueStore.remove(taskKey)
-                currentTasks = currentTasks - taskKey
-                pausedTasks = pausedTasks - taskKey
-                networkWaiting = networkWaiting - taskKey
-                _downloadProgress.value = _downloadProgress.value - taskKey
-            } else {
-                val changed = task.withItems(items)
-                currentTasks = currentTasks + (taskKey to changed)
-                check(persistTask(changed)) { "下载队列保存失败，已保留暂停" }
-                updateProgressForTask(changed)
-            }
-        }
-        if (resumeRemaining) resumeAfterRemoval(taskKey, original)
-        return original
-    }
-
-    private suspend fun resumeAfterRemoval(taskKey: String, original: RemovalState) {
-        if (original.shouldResume && original.taskId != null) {
-            resumeDownload(taskKey, original.taskId, original.pauseRevision).join()
-        }
-    }
-
-    /** 只移除所选分卷任务，已保存的正文与插图保留供离线阅读或继续下载。 */
-    suspend fun cancelNovelVolumes(
-        mode: RequestMode, owner: String, path: String, ids: Set<String>
-    ): Result<Unit> = try {
-        if (ids.isNotEmpty()) removeTaskItems(novelDownloadKey(mode, owner, path), ids)
-        Result.success(Unit)
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        Result.failure(
-            IOException(
-                "取消下载失败，剩余任务已暂停：${error.message ?: "请重试"}",
-                error
-            )
-        )
-    }
-
-    suspend fun removeNovelVolumes(
-        mode: RequestMode,
-        owner: String,
-        path: String,
-        ids: Set<String>
-    ): Result<Unit> {
-        val repository = novels
-        val key = novelDownloadKey(mode, owner, path)
-        var original: RemovalState? = null
-        var removed = false
-        val result = try {
-            original = removeTaskItems(key, ids, resumeRemaining = false)
-            ids.forEach { id ->
-                repository.removeVolume(mode, owner, path, id).fold(
-                    onSuccess = {}, onFailure = { throw it })
-            }
-            removed = true
-            Result.success(Unit)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Result.failure(
-                IOException(
-                    "缓存删除失败，剩余下载已暂停：${error.message ?: "请重试"}",
-                    error
-                )
-            )
         } finally {
             withContext(NonCancellable) {
                 stateMutex.withLock {
                     cacheRemovals -= key
-                    if (!removed && key in currentTasks) {
+                    val remaining = currentTasks[key]
+                    if (!succeeded && remaining != null) {
                         pausedTasks = pausedTasks + key
-                        updateProgress(
-                            key, status = DownloadTaskStatus.PAUSED,
-                            statusText = "缓存删除未完成，剩余下载已暂停"
-                        )
+                        val retry = remaining.withItems(remaining.items.map {
+                            if (ids == null || it.id in ids) it.withState(ChapterDownloadStatus.WAITING, 0f)
+                            else it
+                        })
+                        currentTasks = currentTasks + (key to retry)
+                        updateProgressForTask(retry)
+                        updateProgress(key, status = DownloadTaskStatus.PAUSED,
+                            statusText = "清理未完成，下载已暂停，可重试")
                     }
                 }
             }
         }
-        if (removed) original?.let { resumeAfterRemoval(key, it) }
-        return result
+        if (succeeded && original.shouldResume && original.taskId != null && key in currentTasks) {
+            resumeDownload(key, original.taskId, original.pauseRevision).join()
+        }
+    }
+
+    suspend fun cancelNovelVolumes(mode: RequestMode, owner: String, path: String, ids: Set<String>): Result<Unit> =
+        novelCacheAction("取消下载失败") {
+            if (ids.isNotEmpty()) removeItems(novelDownloadKey(mode, owner, path), ids) {}
+        }
+
+    suspend fun removeNovelVolumes(mode: RequestMode, owner: String, path: String, ids: Set<String>): Result<Unit> =
+        novelCacheAction("缓存删除失败") {
+            if (ids.isNotEmpty()) removeItems(novelDownloadKey(mode, owner, path), ids) {
+                for (id in ids) novels.removeVolume(mode, owner, path, id).getOrThrow()
+            }
+        }
+
+    suspend fun removeNovelBook(mode: RequestMode, owner: String, path: String): Result<Unit> =
+        novelCacheAction("缓存删除失败") {
+            removeItems(novelDownloadKey(mode, owner, path), ids = null) {
+                novels.removeBook(mode, owner, path).getOrThrow()
+            }
+        }
+
+    private suspend fun novelCacheAction(message: String, action: suspend () -> Unit): Result<Unit> = try {
+        action()
+        Result.success(Unit)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: Exception) {
+        Result.failure(IOException("$message：${error.message ?: "请重试"}", error))
     }
 
     suspend fun cancelAllNovels() {
@@ -706,31 +679,27 @@ class DownloadManager(
         }
     }
 
+    private suspend fun discardPartialChapters(task: ComicDownloadTask, ids: Set<String>) {
+        val committed = records.getChapterUuids(task.pathWord).toSet()
+        for (chapter in task.items) {
+            if (chapter.id !in ids || chapter.id in committed) continue
+            localAccess.mutate("${task.pathWord}/${chapter.id}").use {
+                val prefix = downloadChapterPrefix(task.pathWord, chapter.id).trimEnd('/')
+                storage.list(prefix).filter(comicDownloadAssetPattern::matches).forEach { storage.remove(it) }
+            }
+        }
+    }
+
     suspend fun deleteComicFiles(comicPathWord: String) {
         localAccess.mutate("$comicPathWord/").use {
             storage.list(downloadComicPrefix(comicPathWord).trimEnd('/')).forEach { storage.remove(it) }
         }
     }
 
-    suspend fun cancelAll() {
+    suspend fun cancelAll() = queueChanges.withLock {
         awaitRestoration()
-        val completions = stateMutex.withLock {
-            queueStore.clear()
-            networkWaiting = emptySet()
-            currentTasks = emptyMap()
-            pausedTasks = emptySet()
-            _downloadProgress.value = emptyMap()
-            while (queue.tryReceive().isSuccess) {
-                // 排空尚未开始的任务。
-            }
-            activeTaskCompletions.values.toList()
-        }
-        activeCalls.values.forEach { it.cancel() }
-        activeCalls.clear()
-        activeRequests.values.forEach { it.cancel() }
-        activeRequests.clear()
-        completions.forEach { it.await() }
-        stateMutex.withLock { if (activeTaskCompletions.isEmpty()) _activeTask.value = null }
+        pauseAll().join()
+        (currentTasks.keys + _downloadProgress.value.keys).forEach { cancelRestored(it) }
     }
 
     fun getTask(pathWord: String): ComicDownloadTask? =

@@ -181,7 +181,7 @@ class DownloadsViewModel(
         _uiState.update { it.copy(selectedKeys = emptySet()) }
     }
 
-    /** 混合批量删除按各项身份执行，小说账号或模式变化时保留该项数据。 */
+    /** 小说下载按作品共享。删除时终止该作品的下载并清理所有来源的本地卷。 */
     fun deleteSelected() {
         val selected =
             _uiState.value.downloadedBooks.filter { it.key in _uiState.value.selectedKeys }
@@ -198,9 +198,7 @@ class DownloadsViewModel(
                         )
 
                         is DownloadedBookItem.Novel -> {
-                            downloadRepository.cancelDownload(item.key)
-                            novels.removeBook(item.mode, item.owner, item.info.book.path)
-                                .fold(onSuccess = {}, onFailure = { throw it })
+                            downloadRepository.removeNovelBook(item.mode, item.owner, item.info.book.path).getOrThrow()
                         }
                     }
                     removed++
