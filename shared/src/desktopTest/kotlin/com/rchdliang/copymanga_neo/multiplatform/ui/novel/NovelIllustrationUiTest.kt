@@ -21,14 +21,18 @@ import androidx.compose.ui.unit.Density
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import coil3.ImageLoader
+import coil3.decode.DataSource
 import coil3.PlatformContext
 import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppImageLoader
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -161,6 +165,53 @@ class NovelIllustrationUiTest {
             loader.shutdown()
             Dispatchers.resetMain()
             Files.deleteIfExists(file)
+        }
+    }
+
+    @Test fun returningFromGalleryReusesTheFilteredGridThumbnail() = runSkikoComposeUiTest(size = Size(640f, 500f)) {
+        val file = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val cached = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.absolutePath))
+        val loads = CopyOnWriteArrayList<SuccessResult>()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).components {
+            add(Interceptor { chain ->
+                chain.proceed().also { result -> if (result is SuccessResult) loads += result }
+            })
+        }.build()
+        try {
+            setContent {
+                var opened by remember { mutableStateOf<String?>(null) }
+                val host = remember { DesktopPlatformHost() }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalUiPlatform provides host,
+                    LocalAppImageLoader provides loader,
+                ) {
+                    MaterialTheme {
+                        val selected = opened
+                        if (selected == null) {
+                            Column(Modifier.fillMaxSize()) {
+                                NovelReaderImageGrid(cached, cached.sections) { opened = it }
+                            }
+                        } else {
+                            NovelReaderGallery(cached, cached.sections, selected) { opened = null }
+                        }
+                    }
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) { loads.isNotEmpty() }
+            val preview = loads.last()
+            onNodeWithText(image.name).performClick()
+            waitUntil(timeoutMillis = 10_000) { loads.last().image.width > preview.image.width }
+            val fullSize = loads.last()
+            val count = loads.size
+            onNodeWithContentDescription("返回正文").performClick()
+            waitUntil(timeoutMillis = 10_000) { loads.size > count }
+            val returned = loads.last()
+            assertEquals(preview.image.width, returned.image.width, "Gallery width: ${fullSize.image.width}")
+            assertEquals(DataSource.MEMORY_CACHE, returned.dataSource)
+            assertSame(preview.image, returned.image)
+        } finally {
+            loader.shutdown()
         }
     }
 

@@ -70,6 +70,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     private val app = context.applicationContext
     private var activity by mutableStateOf<ComponentActivity?>(null)
     override val backDispatcher = UiBackDispatcher()
+    override val illustrationPreviewQuality = androidIllustrationPreviewQuality
     @Composable override fun isPhone(): Boolean = LocalConfiguration.current.smallestScreenWidthDp in 1 until 600
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())

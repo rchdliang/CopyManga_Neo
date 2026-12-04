@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.rememberReaderDecodeSize
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.coverImageModel
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import coil3.size.Size
 import coil3.compose.rememberConstraintsSizeResolver
 import androidx.compose.ui.graphics.painter.Painter
@@ -119,6 +120,7 @@ internal fun NovelReaderImage(
     translation: Offset = Offset.Zero,
     blurred: Boolean = false,
     decodeSize: Size? = null,
+    isGridPreview: Boolean = false,
     onDecodedSize: (IntSize) -> Unit = {}
 ) {
     if (LocalInspectionMode.current) {
@@ -130,21 +132,27 @@ internal fun NovelReaderImage(
         return
     }
     val context = LocalPlatformContext.current
+    val platform = LocalUiPlatform.current
+    val imageQuality = if (isGridPreview) platform?.illustrationPreviewQuality else platform?.coverImageQuality
     var retry by remember(image.key) { mutableIntStateOf(0) }
     val source = volume.cachedImages[image.image] ?: image.image
     val bounds = rememberConstraintsSizeResolver()
     var previousPainter by remember(source, retry) { mutableStateOf<Painter?>(null) }
-    val request = remember(context, source, retry, decodeSize) {
+    val request = remember(context, source, retry, decodeSize, isGridPreview) {
         ImageRequest.Builder(context)
             .data(source?.let(::readerImageData))
-            .apply { if (decodeSize != null) size(decodeSize) }
+            .apply {
+                if (decodeSize != null) size(decodeSize)
+                // Keep the prefiltered thumbnail when the gallery caches a larger decode of the same source.
+                if (isGridPreview) memoryCacheKeyExtra("novel_illustration_grid", "true")
+            }
             .memoryCacheKeyExtra("novel_reader_retry", retry.toString())
             .build()
     }
     RouteImageScope {
         SubcomposeAsyncImage(
             imageLoader = requireAppImageLoader(),
-            model = routeImageModel(coverImageModel(request, bounds)), contentDescription = image.name,
+            model = routeImageModel(coverImageModel(request, bounds, imageQuality)), contentDescription = image.name,
             modifier = modifier.then(bounds).graphicsLayer {
                 scaleX = scale; scaleY = scale
                 translationX = translation.x; translationY = translation.y
@@ -252,7 +260,8 @@ internal fun ColumnScope.NovelReaderImageGrid(
                 Column {
                     Box(Modifier.fillMaxWidth().aspectRatio(.75f).clipToBounds()
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                        NovelReaderImage(volume, image, Modifier.fillMaxSize(), blurred = blurred)
+                        NovelReaderImage(volume, image, Modifier.fillMaxSize(), blurred = blurred,
+                            isGridPreview = true)
                         if (blurred) Surface(shape = androidx.compose.foundation.shape.CircleShape,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = .88f)) {
                             Icon(Icons.Outlined.VisibilityOff, null, Modifier.padding(6.dp).size(20.dp))

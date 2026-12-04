@@ -27,8 +27,11 @@ internal fun thumbnailDecodeSize(size: Size): Size {
 
 /** 保留请求选项、显式尺寸及原始磁盘缓存；不同采样策略分开缓存位图。 */
 @Composable
-internal fun coverImageModel(model: Any?, bounds: ConstraintsSizeResolver? = null): Any? {
-    val quality = LocalUiPlatform.current?.coverImageQuality
+internal fun coverImageModel(
+    model: Any?,
+    bounds: ConstraintsSizeResolver? = null,
+    quality: CoverImageQuality? = LocalUiPlatform.current?.coverImageQuality,
+): Any? {
     if (model == null) return null
     val context = LocalPlatformContext.current
     return remember(model, context, quality, bounds) {
