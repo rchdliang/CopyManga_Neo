@@ -310,6 +310,8 @@ jobs:
           key: ios-konan-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Validate IPA packaging checks
         run: python3 -m unittest discover -s tests/ci -p 'test_*.py'
+      - name: Configure Gradle heap for iOS Release linking
+        run: echo 'org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
       - name: Build Kotlin framework, Xcode app and unsigned device IPA
         env:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
