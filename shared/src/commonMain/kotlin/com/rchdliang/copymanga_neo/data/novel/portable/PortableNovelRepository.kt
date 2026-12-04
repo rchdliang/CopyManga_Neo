@@ -27,7 +27,22 @@ class PortableNovelRepository(
     private val themeCatalog:PortableNovelThemeCatalog = MemoryNovelThemeCatalog(),
     private val inspectImage: suspend (ByteArray) -> ReaderImageMetadata = { error("此平台尚未配置小说插图校验") },
 ) : NovelRepository {
-    private val mutex=Mutex()
+    private val indexMutex = Mutex()
+    private class BookAccess {
+        val mutex = Mutex()
+        var users = 0
+    }
+    private val bookAccess = mutableMapOf<String, BookAccess>()
+    private suspend fun <T> withBook(path: String, block: suspend () -> T): T {
+        val access = indexMutex.withLock { bookAccess.getOrPut(path, ::BookAccess).also { it.users++ } }
+        try {
+            return access.mutex.withLock { block() }
+        } finally {
+            withContext(NonCancellable) {
+                indexMutex.withLock { if (--access.users == 0) bookAccess.remove(path) }
+            }
+        }
+    }
     private val mutableCached=MutableStateFlow<List<NovelCachedVolume>>(emptyList())
     override val cachedVolumes=mutableCached.asStateFlow()
     private val bookHints=MutableStateFlow<Map<String,NovelBook>>(emptyMap())
@@ -62,86 +77,155 @@ class PortableNovelRepository(
     override suspend fun volumes(mode:RequestMode,owner:String,path:String,guestOnly:Boolean):Result<List<NovelVolume>> = result {
         requireNotNull(api(mode,owner,listOf("book",path,"volumes"),guestOnly=guestOnly)["list"] as? JsonArray).map{PortableNovelJson.volume(it.jsonObject)}.sortedBy{it.index}
     }
-    override suspend fun readVolume(mode:RequestMode,owner:String,path:String,id:String,allImages:Boolean,refresh:Boolean,onProgress:(NovelCacheProgress)->Unit,forDownload:Boolean,guestOnly:Boolean):Result<NovelReadingVolume> = result {
-        val generation=session(mode,owner)
-        if(!forDownload&&!allImages&&!refresh)readCached(mode,owner,path,id)?.let{client.state.requireCurrent(generation);return@result it}
-        mutex.withLock {
+    override suspend fun readVolume(
+        mode: RequestMode, owner: String, path: String, id: String, allImages: Boolean,
+        refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit, forDownload: Boolean, guestOnly: Boolean
+    ): Result<NovelReadingVolume> = result {
+        val generation = session(mode, owner)
+        val cacheGeneration = cache.generation
+        if (!forDownload && !allImages && !refresh) {
+            readCached(mode, owner, path, id)?.let {
+                client.state.requireCurrent(generation)
+                return@result it
+            }
+        }
+        withBook(path) {
             client.state.requireCurrent(generation)
-            // Fully cached volumes remain available offline; bind a download network only for I/O.
-            var selected:CopyMangaClient?=null
-            suspend fun networkClient():CopyMangaClient {
-                if(forDownload)requireDownloadNetwork()
-                return selected?:((if(forDownload)downloadClient?.invoke()?:error("此平台尚未配置绑定下载网络的客户端") else client).also {
-                    require(it.state===client.state){"下载客户端会话不匹配"}
-                    selected=it
-                })
+            suspend fun <T> commit(block: suspend () -> T): T = indexMutex.withLock {
+                check(cache.generation == cacheGeneration) { "小说缓存已清理，请重新打开" }
+                client.state.requireCurrent(generation)
+                block()
             }
-            var reading=readCached(mode,owner,path,id)
-            if(refresh||reading==null) {
+
+            var selected: CopyMangaClient? = null
+            suspend fun networkClient(): CopyMangaClient {
+                if (!forDownload) return client
+                requireDownloadNetwork()
+                selected?.let { return it }
+                val download = downloadClient?.invoke() ?: error("此平台尚未配置绑定下载网络的客户端")
+                require(download.state === client.state) { "下载客户端会话不匹配" }
+                selected = download
+                return download
+            }
+
+            var reading = readCached(mode, owner, path, id)
+            if (refresh || reading == null) {
                 onProgress(NovelCacheProgress(NovelCacheStage.TEXT))
-                val response=api(mode,owner,listOf("book",path,"volume",id),selected=networkClient(),fallback=false,guestOnly=guestOnly)
-                if(imagePositionDebug != null && imagePositionDebugEnabled()) {
+                val response = api(mode, owner, listOf("book", path, "volume", id), selected = networkClient(),
+                    fallback = false, guestOnly = guestOnly)
+                if (imagePositionDebug != null && imagePositionDebugEnabled()) {
                     try {
-                        NovelImagePositionDebugJson.sample(mode,path,id,response)?.let(imagePositionDebug::offer)
-                    } catch(error:CancellationException) { throw error
-                    } catch(_:Exception) { /* Optional debug capture must not prevent reading. */ }
+                        NovelImagePositionDebugJson.sample(mode, path, id, response)?.let(imagePositionDebug::offer)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) { /* A failed debug sample does not prevent reading. */ }
                 }
-                require((response["is_lock"] as? JsonPrimitive)?.booleanOrNull!=true){"本卷受限，请在当前模式登录或检查官方阅读权限"}
-                val volume=response["volume"] as? JsonObject?:error("官方未返回可读内容")
-                require(PortableNovelJson.text(volume,"id")==id){"官方分卷与请求不一致"}
-                val address=PortableNovelJson.text(volume,"txt_addr");require(address.isNotBlank()){"官方未返回正文地址，请检查阅读权限"}
-                val book=PortableNovelJson.book(requireNotNull(response["book"] as? JsonObject)).withFallback(bookHints.value[path]).withFallback(reading?.book)
-                require(book.path==path){"官方小说与请求不一致"}
-                val metadata=JsonObject(response+mapOf("book" to PortableNovelJson.bookJson(book)))
-                if(forDownload)requireDownloadNetwork()
-                val bytes=resource(address,16*1024*1024,networkClient())
-                client.state.requireCurrent(generation);currentCoroutineContext().ensureActive()
-                onProgress(NovelCacheProgress(NovelCacheStage.TEXT,bytes=bytes.size.toLong()))
-                reading=cache.publish(mode,owner,path,id,metadata.toString(),bytes)
-                publishCached()
+                require((response["is_lock"] as? JsonPrimitive)?.booleanOrNull != true) {
+                    "本卷受限，请在当前模式登录或检查官方阅读权限"
+                }
+                val volume = response["volume"] as? JsonObject ?: error("官方未返回可读内容")
+                require(PortableNovelJson.text(volume, "id") == id) { "官方分卷与请求不一致" }
+                val address = PortableNovelJson.text(volume, "txt_addr")
+                require(address.isNotBlank()) { "官方未返回正文地址，请检查阅读权限" }
+                val book = PortableNovelJson.book(requireNotNull(response["book"] as? JsonObject))
+                    .withFallback(bookHints.value[path]).withFallback(reading?.book)
+                require(book.path == path) { "官方小说与请求不一致" }
+                val metadata = JsonObject(response + ("book" to PortableNovelJson.bookJson(book)))
+                val bytes = resource(address, 16 * 1024 * 1024, networkClient())
+                currentCoroutineContext().ensureActive()
+                onProgress(NovelCacheProgress(NovelCacheStage.TEXT, bytes = bytes.size.toLong()))
+                reading = commit {
+                    cache.publish(mode, owner, path, id, metadata.toString(), bytes).also {
+                        if (!forDownload) updateCachedVolume(path, id)
+                    }
+                }
             }
-            // Cache hits still need promotion; ordinary reads/refreshes never clear this intent.
-            if(forDownload) {
-                client.state.requireCurrent(generation);currentCoroutineContext().ensureActive()
-                cache.markDownloadRequested(mode,owner,path,id)
-                publishCached()
+            if (forDownload) {
+                commit {
+                    cache.markDownloadRequested(mode, owner, path, id)
+                    updateCachedVolume(path, id)
+                }
             }
-            var current=requireNotNull(reading)
-            val urls=current.sections.filter{it.type==2}.map{requireNotNull(it.image)}.distinct()
-            onProgress(NovelCacheProgress(NovelCacheStage.IMAGES,current.cachedImages.size,urls.size))
-            if(allImages)for(url in urls) {
-                currentCoroutineContext().ensureActive();client.state.requireCurrent(generation)
-                if(url in current.cachedImages)continue
-                if(forDownload)requireDownloadNetwork()
-                val bytes=resource(url,16*1024*1024,networkClient())
-                if(forDownload)requireDownloadNetwork()
-                client.state.requireCurrent(generation);currentCoroutineContext().ensureActive()
-                val bounds=inspectImage(bytes)
-                require(bounds.width>0&&bounds.height>0){"官方插图资源无法解码"}
-                client.state.requireCurrent(generation);currentCoroutineContext().ensureActive()
-                current=cache.writeImage(mode,owner,path,id,url,bytes)
-                publishCached();onProgress(NovelCacheProgress(NovelCacheStage.IMAGES,current.cachedImages.size,urls.size,bytes.size.toLong()))
+            var current = requireNotNull(reading)
+            val urls = current.sections.filter { it.type == 2 }.map { requireNotNull(it.image) }.distinct()
+            onProgress(NovelCacheProgress(NovelCacheStage.IMAGES, current.cachedImages.size, urls.size))
+            if (allImages) {
+                val writer = cache.imageWriter(path, id)
+                var savedImage = false
+                try {
+                    for (url in urls) {
+                        currentCoroutineContext().ensureActive()
+                        client.state.requireCurrent(generation)
+                        if (url in current.cachedImages) continue
+                        val bytes = resource(url, 16 * 1024 * 1024, networkClient())
+                        if (forDownload) requireDownloadNetwork()
+                        currentCoroutineContext().ensureActive()
+                        val bounds = inspectImage(bytes)
+                        require(bounds.width > 0 && bounds.height > 0) { "官方插图资源无法解码" }
+                        currentCoroutineContext().ensureActive()
+                        current = commit { writer.write(url, bytes) }
+                        savedImage = true
+                        onProgress(NovelCacheProgress(NovelCacheStage.IMAGES, current.cachedImages.size, urls.size, bytes.size.toLong()))
+                    }
+                } finally {
+                    if (savedImage) withContext(NonCancellable) {
+                        indexMutex.withLock {
+                            if (cache.generation == cacheGeneration) {
+                                current = requireNotNull(updateCachedVolume(path, id)) { "小说缓存已清理" }
+                            }
+                        }
+                    }
+                }
             }
-            client.state.requireCurrent(generation);current
+            check(cache.generation == cacheGeneration) { "小说缓存已清理，请重新打开" }
+            client.state.requireCurrent(generation)
+            current
         }
     }
+
     /** A damaged optional cache must not prevent an online repair; cancellation still stops work. */
     private suspend fun readCached(mode:RequestMode,owner:String,path:String,id:String):NovelReadingVolume? =
         try { cache.read(mode,owner,path,id) }
         catch(cancel:CancellationException) { throw cancel }
         catch(_:Exception) { null }
 
-    override suspend fun removeVolume(mode:RequestMode,owner:String,path:String,id:String):Result<Unit> = result { mutex.withLock { session(mode,owner);cache.removeVolume(mode,owner,path,id);publishCached() } }
-    override suspend fun removeBook(mode:RequestMode,owner:String,path:String):Result<Unit> = result { mutex.withLock { session(mode,owner);cache.removeBook(mode,owner,path);publishCached() } }
+    override suspend fun removeVolume(mode:RequestMode,owner:String,path:String,id:String):Result<Unit> = result {
+        withBook(path) {
+            indexMutex.withLock {
+                session(mode, owner)
+                cache.removeVolume(mode, owner, path, id)
+                mutableCached.value = mutableCached.value.filterNot { it.book.path == path && it.volume.id == id }
+            }
+        }
+    }
+    override suspend fun removeBook(mode:RequestMode,owner:String,path:String):Result<Unit> = result {
+        withBook(path) {
+            indexMutex.withLock {
+                session(mode, owner)
+                cache.removeBook(mode, owner, path)
+                mutableCached.value = mutableCached.value.filterNot { it.book.path == path }
+            }
+        }
+    }
     private var cacheIndexed = false
     override suspend fun awaitCachedVolumes(): Result<Unit> = result {
-        mutex.withLock { if (!cacheIndexed) { publishCached(); cacheIndexed = true } }
+        indexMutex.withLock { if (!cacheIndexed) { publishCached(); cacheIndexed = true } }
     }
     override suspend fun refreshCachedVolumes():Result<Unit> = result {
-        mutex.withLock { publishCached(); cacheIndexed = true }
+        indexMutex.withLock { publishCached(); cacheIndexed = true }
     }
     override suspend fun cacheUsage():Result<NovelCacheUsage> = result { cache.usage() }
-    override suspend fun clearCache():Result<Unit> = result { mutex.withLock { cache.clear();publishCached() } }
+    override suspend fun clearCache():Result<Unit> = result { indexMutex.withLock {
+        cache.clear()
+        mutableCached.value = emptyList()
+        cacheIndexed = true
+    } }
+    private suspend fun updateCachedVolume(path: String, id: String): NovelReadingVolume? {
+        val updated = cache.snapshot(path, id)
+        val others = mutableCached.value.filterNot { it.book.path == path && it.volume.id == id }
+        mutableCached.value = (others + listOfNotNull(updated?.info)).sortedByDescending { it.lastAccessedAt }
+        return updated?.reading
+    }
     private suspend fun publishCached(){mutableCached.value=cache.list().sortedByDescending{it.lastAccessedAt}}
     private fun page(o:JsonObject)=NovelPage(requireNotNull(o["list"] as? JsonArray).map{PortableNovelJson.book(it.jsonObject)},requireNotNull(o["total"]).jsonPrimitive.int,requireNotNull(o["offset"]).jsonPrimitive.int,requireNotNull(o["limit"]).jsonPrimitive.int)
     private fun remember(books:List<NovelBook>) {

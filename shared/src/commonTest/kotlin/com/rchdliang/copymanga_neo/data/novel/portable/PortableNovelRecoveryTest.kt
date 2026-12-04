@@ -12,6 +12,8 @@ import com.rchdliang.copymanga_neo.domain.model.NetworkSettings
 import com.rchdliang.copymanga_neo.domain.model.OfficialAppSettings
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -130,6 +132,35 @@ class PortableNovelRecoveryTest {
                 assertEquals(listOf("repaired"), cache.read(mode, "guest", "book", "v1")!!.document.lines)
             } finally { client.close(); engine.close() }
         }
+    }
+
+    @Test fun stalledBookDoesNotBlockAnotherBookAndClearPreventsLatePublication() = runTest {
+        val cache = VerifiedPortableNovelCache(Files())
+        val pending = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val engine = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v3/book/book/volume/v1" -> {
+                    pending.complete(Unit)
+                    resume.await()
+                    respond("""{"code":200,"results":${metadata()}}""")
+                }
+                "/api/v3/book/other/volume/v1" -> respond("""{"code":200,"results":${metadata().replace("\"path_word\":\"book\"", "\"path_word\":\"other\"")}}""")
+                "/text" -> respond("text")
+                else -> error("Unexpected request")
+            }
+        })
+        val client = CopyMangaClient(engine, PortableNetworkState(NetworkSnapshot(settings = NetworkSettings(requestMode = mode))))
+        try {
+            val repository = PortableNovelRepository(client, cache)
+            val stalled = async { repository.readVolume(mode, "guest", "book", "v1") }
+            pending.await()
+            assertEquals("other", repository.readVolume(mode, "guest", "other", "v1").getOrThrow().book.path)
+            repository.clearCache().getOrThrow()
+            resume.complete(Unit)
+            assertTrue(stalled.await().isFailure)
+            assertTrue(cache.list().isEmpty())
+        } finally { resume.complete(Unit); client.close(); engine.close() }
     }
 
     @Test fun cancelledCacheReadDoesNotStartRepairRequest() = runTest {

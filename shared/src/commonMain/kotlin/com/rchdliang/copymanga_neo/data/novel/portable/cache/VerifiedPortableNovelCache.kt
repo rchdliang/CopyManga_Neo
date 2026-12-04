@@ -1,6 +1,8 @@
 package com.rchdliang.copymanga_neo.data.novel.portable.cache
 
 import com.rchdliang.copymanga_neo.data.novel.portable.PortableNovelCache
+import com.rchdliang.copymanga_neo.data.novel.portable.NovelImageWriter
+import com.rchdliang.copymanga_neo.data.novel.portable.CachedNovelSnapshot
 import com.rchdliang.copymanga_neo.data.novel.portable.PortableNovelJson
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.*
@@ -141,39 +143,67 @@ class VerifiedPortableNovelCache(
         clean(dir, loaded.manifest)
         loaded.reading
     }
-    override suspend fun writeImage(
-        mode: RequestMode, owner: String, path: String, id: String, url: String, bytes: ByteArray
-    ): NovelReadingVolume = mutex.withLock {
-        require(bytes.isNotEmpty() && bytes.size <= IMAGE_LIMIT) { "小说插图资源超过大小限制或为空" }
+    override suspend fun imageWriter(path: String, id: String): NovelImageWriter {
         val dir = directory(path, id)
-        val loaded = load(dir) ?: throw PlatformIOException("请先缓存小说正文")
-        require(loaded.reading.sections.any { it.type == 2 && it.image == url }) { "插图不属于当前分卷" }
-        val key = NovelTextDocument.sha256(url)
-        storage.write("$dir/$key.img", bytes)
-        writeManifest(dir, loaded.manifest.copy(images = loaded.manifest.images + (key to ReadingContentHash.sha256(bytes))))
-        requireNotNull(load(dir)).reading
+        var verified: Loaded? = null
+        return NovelImageWriter { url, bytes ->
+            mutex.withLock {
+                require(bytes.isNotEmpty() && bytes.size <= IMAGE_LIMIT) { "小说插图资源超过大小限制或为空" }
+                val latest = manifest(dir) ?: throw PlatformIOException("请先缓存小说正文")
+                val loaded = verified?.takeIf {
+                    it.manifest.copy(lastAccessed = latest.lastAccessed, downloadRequested = latest.downloadRequested) == latest
+                } ?: load(dir) ?: throw PlatformIOException("请先缓存小说正文")
+                val reading = loaded.reading
+                val urls = reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.toSet()
+                require(url in urls) { "插图不属于当前分卷" }
+                val key = NovelTextDocument.sha256(url)
+                val imagePath = "$dir/$key.img"
+                val manifest = loaded.manifest.copy(lastAccessed = latest.lastAccessed, downloadRequested = latest.downloadRequested,
+                    images = loaded.manifest.images + (key to ReadingContentHash.sha256(bytes)))
+                storage.write(imagePath, bytes)
+                // Verify only the newly persisted resource. Explicit reads, backups and full
+                // refreshes still revalidate all text and image hashes from storage.
+                val persisted = storage.read(imagePath, IMAGE_LIMIT)
+                check(persisted != null && persisted.contentEquals(bytes)) { "小说插图写入校验失败" }
+                writeManifest(dir, manifest)
+                val locations = reading.cachedImages + (url to storage.imageLocation(imagePath))
+                reading.copy(cachedImages = locations, offlineReady = locations.size == urls.size).also {
+                    verified = Loaded(manifest, it)
+                }
+            }
+        }
     }
+
     override suspend fun markDownloadRequested(mode: RequestMode, owner: String, path: String, id: String) = mutex.withLock {
         val dir = directory(path, id)
         val loaded = load(dir) ?: throw PlatformIOException("请先缓存小说正文")
         writeManifest(dir, loaded.manifest.copy(downloadRequested = true))
     }
+    override suspend fun snapshot(path: String, id: String): CachedNovelSnapshot? = mutex.withLock {
+        snapshot(directory(path, id))
+    }
+
     private suspend fun scan(): List<NovelCachedVolume> = storage.list(root)
         .filter { it.endsWith("/manifest.json") && digestPattern.matches(it.removeSuffix("/manifest.json").substringAfterLast('/')) }
         .mapNotNull { path ->
             val directory = path.removeSuffix("/manifest.json")
             try {
-                val loaded = load(directory) ?: return@mapNotNull null
-                NovelCachedVolume(
-                    loaded.manifest.mode, loaded.manifest.owner, loaded.reading.book, loaded.reading.volume,
-                    storage.list(directory).sumOf { storage.size(it) }, loaded.reading.cachedImages.size,
-                    loaded.reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.distinct().size,
-                    loaded.manifest.lastAccessed, loaded.manifest.downloadRequested,
-                    chapterCount = loaded.reading.directoryChapters().size
-                )
+                snapshot(directory)?.info
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { null } // Never delete a manifest-backed volume because reading failed.
         }.sortedByDescending { it.lastAccessedAt }
+
+    private suspend fun snapshot(directory: String): CachedNovelSnapshot? {
+        val loaded = load(directory) ?: return null
+        val info = NovelCachedVolume(
+            loaded.manifest.mode, loaded.manifest.owner, loaded.reading.book, loaded.reading.volume,
+            storage.list(directory).sumOf { storage.size(it) }, loaded.reading.cachedImages.size,
+            loaded.reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.distinct().size,
+            loaded.manifest.lastAccessed, loaded.manifest.downloadRequested,
+            chapterCount = loaded.reading.directoryChapters().size
+        )
+        return CachedNovelSnapshot(info, loaded.reading)
+    }
     /** Holds the existing volume lock from enumeration through the last exported file. */
     internal suspend fun <T> withDownloadFiles(include: Set<String> = emptySet(), block: suspend (Map<String, List<String>>) -> T): T = mutex.withLock {
         val units = linkedMapOf<String, List<String>>()

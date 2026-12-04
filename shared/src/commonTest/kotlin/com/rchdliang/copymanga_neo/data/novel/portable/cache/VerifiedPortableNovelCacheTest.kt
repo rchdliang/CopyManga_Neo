@@ -9,8 +9,10 @@ import kotlin.test.*
 class VerifiedPortableNovelCacheTest {
     private class Files : CacheStorage {
         val data = mutableMapOf<String, ByteArray>()
+        val reads = mutableListOf<String>()
         var rejectManifest = false
         override suspend fun read(path: String, limit: Int): ByteArray? = data[path]?.copyOf()?.also {
+            reads += path
             if (it.size > limit) throw PlatformIOException("too large")
         }
         override suspend fun write(path: String, bytes: ByteArray) {
@@ -49,6 +51,22 @@ class VerifiedPortableNovelCacheTest {
         assertEquals(listOf("正文"), cache.read(RequestMode.OFFICIAL_APP, "owner", "book", "v1")!!.document.lines)
         assertEquals(1, cache.list().size)
     }
+    @Test
+    fun illustrationBatchReadsOnlyNewImagesAfterTheInitialVerification() = runTest {
+        val files = Files()
+        val cache = VerifiedPortableNovelCache(files)
+        val original = metadata(true)
+        val withTwoImages = original.replace("}]}}", "},{\"content_type\":2,\"start_lines\":0,\"end_lines\":1,\"content\":\"https://example.org/second\"}]}}")
+        cache.publish(mode, "guest", "book", "v1", withTwoImages, "正文".encodeToByteArray())
+        val writer = cache.imageWriter("book", "v1")
+        writer.write("https://example.org/image", byteArrayOf(1))
+        files.reads.clear()
+        val complete = writer.write("https://example.org/second", byteArrayOf(2))
+        assertTrue(complete.offlineReady)
+        assertEquals(1, files.reads.count { it.endsWith(".img") })
+        assertFalse(files.reads.any { it.endsWith(".txt") })
+    }
+
     @Test
     fun verifiedOfflineImagesBecomeMissingWhenTamperedWith() = runTest {
         val files = Files(); val cache = VerifiedPortableNovelCache(files)
