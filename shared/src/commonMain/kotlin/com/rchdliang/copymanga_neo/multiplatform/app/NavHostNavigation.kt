@@ -34,8 +34,8 @@ internal class NavHostNavigation(saved: SavedNavigation = SavedNavigation(MainTa
     var homeBackMotion by mutableStateOf<MainTabBackMotion?>(null)
         private set
     private var tabAtGestureStart: MainTab? = null
-    private var seed: List<AppRoute>? = saved.stack
-    private val payloads = mutableStateMapOf<String, AppRoute>().apply { putAll(saved.stack.associateBy { it.id }) }
+    private var seed: List<AppRoute>? = saved.stack.map(AppRoute::restoreNovelRoute)
+    private val payloads = mutableStateMapOf<String, AppRoute>().apply { putAll(seed.orEmpty().associateBy { it.id }) }
     private var controller: NavHostController? = null
     var ready by mutableStateOf(false)
         private set

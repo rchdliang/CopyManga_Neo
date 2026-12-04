@@ -204,8 +204,8 @@ internal fun NovelReaderDirectory(
     val volume = reading.volume
     val sections = remember(reading.sections, reading.document) { reading.directoryChapters() }
     val cachedChapterCounts = remember(state.cachedVolumes) { state.cachedVolumes.associate { it.volume.id to it.chapterCount } }
-    val volumes = remember(state.volumes, volume) {
-        (state.volumes + volume).distinctBy { it.id }.sortedBy { it.index }
+    val volumes = remember(state.volumes, state.cachedVolumes, volume) {
+        (state.volumes + state.cachedVolumes.map { it.volume } + volume).distinctBy { it.id }.sortedBy { it.index }
     }
     val currentChapter = sections.indexOfLast { it.start <= currentLine }
     var tab by rememberSaveable { mutableIntStateOf(if (showBookmarks) 1 else 0) }

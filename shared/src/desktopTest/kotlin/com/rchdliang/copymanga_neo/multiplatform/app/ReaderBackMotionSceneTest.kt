@@ -44,7 +44,7 @@ class ReaderBackMotionSceneTest {
                 CompositionLocalProvider(LocalUiPlatform provides platform, LocalPredictiveBackEnabled provides true,
                     LocalLifecycleOwner provides owner, LocalViewModelStoreOwner provides models) {
                     AppRouteNavHost(nav, back, onRetainRoutes = { nav.retain(it) }) { route ->
-                        Box(Modifier.fillMaxSize().background(if (route.destination == "reader") Color.Red else Color.Blue))
+                        Box(Modifier.fillMaxSize().background(if (route.isReaderDestination) Color.Red else Color.Blue))
                     }
                 }
             }
@@ -57,7 +57,8 @@ class ReaderBackMotionSceneTest {
                 waitForIdle()
                 for ((progress, left) in listOf(.25f to true, .98f to false)) {
                     mainClock.autoAdvance = true
-                    runOnIdle { nav.open(AppRoute("reader", id = "reader-$progress")) }
+                    val destination = if (left) "reader" else NovelReaderRoute
+                    runOnIdle { nav.open(AppRoute(destination, id = "reader-$progress")) }
                     waitForIdle()
                     mainClock.autoAdvance = false
                     fun drag() {
@@ -78,12 +79,12 @@ class ReaderBackMotionSceneTest {
                     runOnUiThread { back.cancelGesture() }
                     mainClock.advanceTimeBy(160)
                     assertTrue(row().all { it.red > .98f })
-                    assertEquals("reader", nav.stack().last().destination)
+                    assertEquals(destination, nav.stack().last().destination)
 
                     drag()
                     runOnUiThread {
                         assertTrue(back.commitGesture())
-                        assertEquals("reader", nav.stack().last().destination, "finish the visible fade before popping")
+                        assertEquals(destination, nav.stack().last().destination, "finish the visible fade before popping")
                         assertTrue(back.dispatchBack(), "another back during the fade is consumed")
                         back.startGesture(UiBackEvent(0f, left))
                         back.progressGesture(UiBackEvent(.5f, left))

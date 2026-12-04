@@ -75,7 +75,7 @@ class NovelIllustrationUiTest {
                 CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
                     LocalAppImageLoader provides loader) {
                     MaterialTheme {
-                        NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                        NovelReaderContent(NovelUiState(reader = reader),
                             initiallyShowControls = true)
                     }
                 }
@@ -116,7 +116,7 @@ class NovelIllustrationUiTest {
             setContent {
                 CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
                     LocalAppImageLoader provides loader) {
-                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                    MaterialTheme { NovelReaderContent(NovelUiState(reader = reader),
                         actions = NovelReaderActions(illustrationBlur = false), initiallyShowControls = true) }
                 }
             }
@@ -171,7 +171,7 @@ class NovelIllustrationUiTest {
             setContent {
                 CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
                     LocalAppImageLoader provides loader) {
-                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                    MaterialTheme { NovelReaderContent(NovelUiState(reader = reader),
                         initiallyShowControls = true) }
                 }
             }
@@ -389,7 +389,7 @@ class NovelIllustrationUiTest {
             setContent {
                 CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
                     LocalAppImageLoader provides loader) {
-                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                    MaterialTheme { NovelReaderContent(NovelUiState(reader = reader),
                         initiallyShowControls = true) }
                 }
             }

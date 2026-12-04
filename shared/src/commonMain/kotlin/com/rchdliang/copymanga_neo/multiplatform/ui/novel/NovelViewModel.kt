@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -57,10 +58,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlin.uuid.Uuid
 import kotlin.time.Clock
 
-enum class NovelView { BROWSE, DETAIL, READER }
 data class NovelUiState(
     val owner: String? = null,
-    val view: NovelView = NovelView.BROWSE,
     val mode: RequestMode = RequestMode.WEB,
     val busy: Boolean = false,
     val caching: Boolean = false,
@@ -79,11 +78,10 @@ data class NovelUiState(
     val browseRevision: Int = 0,
     val query: String = "",
     val searchType: String = "",
-    val ordering: String = "-datetime_updated",
+    val ordering: String = NovelDefaultOrder,
     val theme: String = "",
     val promotedTheme: NovelTag? = null,
     val author: String = "",
-    val browseOriginPath: String? = null,
     val isLoggedIn: Boolean = false,
     val isInShelf: Boolean = false,
     val shelfLoading: Boolean = false,
@@ -107,7 +105,8 @@ data class NovelUiState(
     val anchorRevision: Int = 0
 )
 
-class NovelViewModel(
+class NovelViewModel internal constructor(
+    internal val entry: NovelEntry,
     private val repository: NovelRepository,
     private val shelf: NovelShelfRepository,
     private val reading: LocalReadingRepository, private val progress: ReadingProgressRepository,
@@ -116,14 +115,20 @@ class NovelViewModel(
     private val downloads: DownloadRepository,
     private val readerSettings: NovelReaderPreferencesRepository,
     private val annotationStore: NovelAnnotationRepository,
-    private val shelfReading: com.rchdliang.copymanga_neo.domain.repository.ShelfReadingRepository
+    private val shelfReading: com.rchdliang.copymanga_neo.domain.repository.ShelfReadingRepository,
+    readerSeed: NovelUiState? = null
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(
-        NovelUiState(
-            mode = network.settings.value.requestMode,
-            tags = repository.cachedTags(network.settings.value.requestMode)
-        )
-    )
+    private val mutable = MutableStateFlow(entry.initialState().let { initial ->
+        val session = auth.getReadingSessionSync()
+        val mode = network.settings.value.requestMode
+        val seed = readerSeed?.takeIf {
+            entry is NovelEntry.Reader && it.detailPath == entry.path && it.owner != null &&
+                it.owner == session?.owner && it.mode == mode
+        }
+        initial.copy(mode = mode, owner = seed?.owner, book = seed?.book,
+            volumes = seed?.takeUnless { it.volumesLoading || it.volumesError != null }?.volumes.orEmpty(),
+            tags = discoveryTags(mode, initial.promotedTheme))
+    })
     val state = combine(
         mutable, repository.cachedVolumes, downloads.getTasks(), downloads.getDownloadProgress()
     ) { ui, cached, tasks, progressMap ->
@@ -197,14 +202,11 @@ class NovelViewModel(
     private var readerVolumesKey: Triple<String, RequestMode, String>? = null
     private var tagsJob: Job? = null
     private var downloadChangesJob: Job? = null
-    private var requestedBook: String? = null
+    private val requestedBook = (entry as? NovelEntry.Detail)?.path
     private var requestedVolume: Triple<String, String, LocalReadingRecord?>? = null
     private var offset = 0
 
-    private data class BrowseOrigin(val state: NovelUiState, val nextOffset: Int)
-
-    private val browseOrigins = ArrayDeque<BrowseOrigin>()
-    private val entryGate = NovelEntryGate()
+    private var sessionJob: Job? = null
     private var sessionOwner: String? = null
     private var lastPosition: LocalReadingRecord? = null
     private val errors = CoroutineExceptionHandler { _, e ->
@@ -230,71 +232,6 @@ class NovelViewModel(
                         mutable.update { it.copy(notice = userFacingError(error, "阅读设置保存失败")) }
                     }
                 )
-            }
-        }
-        viewModelScope.launch(errors) {
-            combine(auth.cacheReadyFlow, auth.sessionChanges) { ready, _ ->
-                if (ready) auth.getReadingSessionSync() else null
-            }.distinctUntilChanged().collect { session ->
-                cancelReaderSearch(clear = true)
-                val previous = mutable.value
-                val previousPosition = currentPosition()
-                browseOrigins.clear()
-                downloadChangesJob?.cancel()
-                tagsJob?.cancel()
-                job?.cancel(); cacheJob?.cancel(); shelfJob?.cancel(); metadataJob?.cancel(); readerVolumesJob?.cancel(); lastPosition =
-                null
-                sessionOwner = session?.owner
-                mutable.value = previous.copy(
-                    owner = session?.owner,
-                    isLoggedIn = auth.isLoggedInSync(),
-                    isInShelf = false,
-                    shelfLoading = false,
-                    downloading = false,
-                    downloadProgress = null,
-                    mode = session?.mode ?: network.settings.value.requestMode,
-                    books = previous.books,
-                    total = previous.total,
-                    browseOriginPath = null,
-                    tags = repository.cachedTags(
-                        session?.mode ?: network.settings.value.requestMode
-                    ),
-                    tagsLoading = false,
-                    tagsError = null,
-                    promotedTheme = null,
-                    book = previous.book,
-                    volumes = previous.volumes,
-                    selectedVolumeIds = null,
-                    managedVolumeIds = emptySet(),
-                    applyingDownloads = false,
-                    reader = null,
-                    restore = null,
-                    busy = false,
-                    caching = false,
-                    loadingMore = false,
-                    loadMoreError = null,
-                    hasMore = previous.hasMore,
-                    bookLoading = false,
-                    volumesLoading = false,
-                    bookError = null,
-                    volumesError = null,
-                    refreshing = false,
-                    refreshFailed = false,
-                    error = null
-                )
-                // 首次会话由路由入口初始化；后续账号或请求模式变化才重新加载当前页面。
-                if (session?.owner != null && previous.owner != null) {
-                    when (previous.view) {
-                        NovelView.BROWSE -> refresh()
-                        NovelView.DETAIL -> requestedBook?.let(::openBook) ?: refresh()
-                        NovelView.READER -> requestedVolume?.let {
-                            openVolume(
-                                it.first, it.second,
-                                (previousPosition
-                                    ?: it.third)?.takeIf { record -> record.owner == session.owner })
-                        } ?: refresh()
-                    }
-                }
             }
         }
         viewModelScope.launch {
@@ -336,36 +273,68 @@ class NovelViewModel(
         }
     }
 
-    /** 首页或路由进入时等待全局账号会话，避免首屏详情被初始化列表请求覆盖。 */
-    fun openInitialBook(path: String?, resume: LocalReadingRecord? = null) {
-        // 与漫画 openReader 相同：同一路由重建组合不重开已加载的书、分卷或正文。
-        if (!entryGate.accept(path, resume)) return
-        viewModelScope.launch(errors) {
+    /** 同一返回栈条目只启动一次。重新组合或取消返回手势都不重新载入正文。 */
+    fun start() {
+        if (sessionJob?.isActive == true) return
+        sessionJob = viewModelScope.launch(errors) {
             auth.awaitReady()
-            progress.awaitReady(progress.awaitOwner())
-            val session = auth.getReadingSessionSync() ?: return@launch
-            val targetPath = resume?.path ?: path
-            // 下载列表使用已发布索引；已有目标不能等待后台插图下载持有的扫描锁。
-            if (targetPath != null && repository.cachedVolumes.value.none {
-                    it.book.path == targetPath
-                }) {
-                repository.awaitCachedVolumes().fold(
-                    onSuccess = {}, onFailure = { if (it is CancellationException) throw it }
-                )
+            combine(auth.cacheReadyFlow, auth.sessionChanges) { ready, _ ->
+                if (ready) auth.getReadingSessionSync() else null
+            }.distinctUntilChanged().collectLatest { session ->
+                val saved = currentPosition()
+                cancelReaderSearch(clear = true)
+                downloadChangesJob?.cancel(); tagsJob?.cancel()
+                job?.cancel(); cacheJob?.cancel(); shelfJob?.cancel(); metadataJob?.cancel(); readerVolumesJob?.cancel()
+                lastPosition = null
+                readerVolumesKey = null
+                val owner = session?.owner
+                sessionOwner = owner
+                val mode = session?.mode ?: network.settings.value.requestMode
+                mutable.update {
+                    val sameOwner = owner != null && it.owner == owner && it.mode == mode
+                    val loadingDetail = owner != null && entry is NovelEntry.Detail
+                    it.copy(
+                        owner = owner, mode = mode, isLoggedIn = auth.isLoggedInSync(),
+                        tags = discoveryTags(mode, it.promotedTheme),
+                        tagsLoading = false, tagsError = null, isInShelf = false, shelfLoading = false,
+                        book = it.book.takeIf { sameOwner }, volumes = if (sameOwner) it.volumes else emptyList(),
+                        reader = null, restore = null, busy = owner != null, caching = false, refreshing = false,
+                        refreshFailed = false, loadingMore = false, loadMoreError = null,
+                        bookLoading = loadingDetail, volumesLoading = loadingDetail,
+                        bookError = null, volumesError = it.volumesError.takeIf { sameOwner }, selectedVolumeIds = null,
+                        managedVolumeIds = emptySet(), applyingDownloads = false,
+                        error = if (owner == null) "阅读会话尚未就绪" else null
+                    )
+                }
+                if (owner == null) return@collectLatest
+                progress.awaitReady(owner)
+                // 详情需要本地分卷索引；阅读器已知卷 ID，readVolume 会优先读取该卷缓存。
+                if (entry is NovelEntry.Detail && repository.cachedVolumes.value.none { it.book.path == entry.path }) {
+                    repository.awaitCachedVolumes().onFailure { if (it is CancellationException) throw it }
+                }
+                if (auth.getReadingSessionSync() != session) return@collectLatest
+                when (entry) {
+                    is NovelEntry.Discovery -> refresh()
+                    is NovelEntry.Detail -> openBook(entry.path)
+                    is NovelEntry.Reader -> {
+                        val request = requestedVolume
+                        if (request == null && entry.record != null && entry.record.owner != owner) {
+                            mutable.update { it.copy(busy = false, error = "请先切换到这条记录所属账号") }
+                        } else {
+                            val anchor = if (request == null) entry.record else
+                                saved?.takeIf { it.path == request.first && it.chapter == request.second } ?: request.third
+                            val target = anchor?.takeIf { it.owner == owner }
+                            openVolume(entry.path, request?.second ?: entry.volumeId, target)
+                        }
+                    }
+                }
             }
-            if (auth.getReadingSessionSync() != session) return@launch
-            sessionOwner = session.owner
-            mutable.update {
-                it.copy(
-                    owner = session.owner,
-                    mode = session.mode,
-                    isLoggedIn = auth.isLoggedInSync()
-                )
-            }
-            if (resume != null) this@NovelViewModel.resume(resume)
-            else if (path == null) filter("", "", "-datetime_updated", "") else openBook(path)
         }
     }
+
+    private fun discoveryTags(mode: RequestMode, promoted: NovelTag?): List<NovelTag> =
+        if (entry is NovelEntry.Discovery) (repository.cachedTags(mode) + listOfNotNull(promoted)).distinctBy { it.path }
+        else emptyList()
 
     fun filter(
         query: String, type: String, order: String, theme: String,
@@ -388,27 +357,6 @@ class NovelViewModel(
         refresh()
     }
 
-    /** 作者入口与手动搜索使用同一查询类型，返回时恢复原作品详情。 */
-    fun selectAuthor(author: NovelTag) {
-        rememberBrowseOrigin()
-        filter(author.name, "author", mutable.value.ordering, "")
-    }
-
-    private fun rememberBrowseOrigin() {
-        val selected = mutable.value
-        if (selected.view != NovelView.DETAIL) return
-        browseOrigins.addLast(BrowseOrigin(selected, offset))
-        mutable.update { it.copy(browseOriginPath = selected.detailPath) }
-    }
-
-    /** 详情跳转保留标签名称，并只把这一入口的题材置前；页内筛选维持现有顺序。 */
-    fun selectTheme(tag: NovelTag) {
-        rememberBrowseOrigin()
-        mutable.update {
-            it.copy(promotedTheme = tag, tags = (it.tags + tag).distinctBy { value -> value.path })
-        }
-        filter("", "", mutable.value.ordering, tag.path)
-    }
 
     fun sortDiscovery(order: String) {
         val selected = mutable.value
@@ -423,7 +371,7 @@ class NovelViewModel(
 
     fun loadMore() {
         val state = mutable.value
-        if (state.view == NovelView.BROWSE && state.hasMore && !state.busy &&
+        if (entry is NovelEntry.Discovery && state.hasMore && !state.busy &&
             !state.loadingMore && state.loadMoreError == null
         ) loadPage(true)
     }
@@ -477,7 +425,7 @@ class NovelViewModel(
         mutable.update {
             it.copy(
                 busy = !append, loadingMore = append, loadMoreError = null,
-                error = null, view = NovelView.BROWSE, shelfLoading = false,
+                error = null, shelfLoading = false,
                 hasMore = append && it.hasMore
             )
         }
@@ -521,8 +469,7 @@ class NovelViewModel(
         }
     }
 
-    fun openBook(path: String) {
-        requestedBook = path
+    private fun openBook(path: String) {
         loadBook(path, reloadInfo = true, reloadVolumes = true)
     }
 
@@ -558,7 +505,7 @@ class NovelViewModel(
         }
         mutable.update {
             it.copy(
-                view = NovelView.DETAIL, detailPath = path,
+                detailPath = path,
                 book = it.book.takeIf { value -> value?.path == path } ?: local.firstOrNull()?.book,
                 volumes = it.volumes.takeIf { _ -> it.detailPath == path && it.volumes.isNotEmpty() }
                     ?: local.map { cached -> cached.volume }.sortedBy { volume -> volume.index },
@@ -628,7 +575,7 @@ class NovelViewModel(
         }
     }
 
-    fun resume(record: LocalReadingRecord) {
+    private fun resume(record: LocalReadingRecord) {
         viewModelScope.launch(errors) {
             val ready = progress.awaitReady(progress.awaitOwner())
             if (record.owner != ready.owner) {
@@ -666,7 +613,7 @@ class NovelViewModel(
             auth.getReadingSessionSync()?.takeIf { it.owner == owner && it.mode == mode } ?: return
         mutable.update {
             it.copy(
-                view = NovelView.READER, busy = true, reader = null,
+                busy = true, reader = null,
                 refreshing = false, refreshFailed = false, error = null
             )
         }
@@ -742,7 +689,7 @@ class NovelViewModel(
                     ) return@fold
                     mutable.update {
                         val reader = it.reader
-                        if (it.view == NovelView.READER && reader?.book?.path == path &&
+                        if (reader?.book?.path == path &&
                             reader.volume.id == volumeId && it.owner == owner && it.mode == session.mode
                         ) it.copy(reader = reader.copy(book = book.withFallback(reader.book))) else it
                     }
@@ -751,15 +698,6 @@ class NovelViewModel(
                 onFailure = { if (it is CancellationException) throw it }
             )
         }
-    }
-
-    fun continueBook() {
-        val book = mutable.value.book ?: return
-        val owner = sessionOwner ?: return
-        val saved = reading.latest(owner, "novel", book.path)
-            ?.takeIf { record -> mutable.value.volumes.any { it.id == record.chapter } }
-        if (saved != null) openVolume(book.path, saved.chapter, saved)
-        else mutable.value.volumes.firstOrNull()?.let { openVolume(book.path, it.id) }
     }
 
     fun position(section: String, line: Int, character: Int, fraction: Double, completed: Boolean) {
@@ -1324,7 +1262,7 @@ class NovelViewModel(
 
     /** 从后台返回时同步云端状态；正在提交的收藏操作不被刷新打断。 */
     fun refreshShelfState() {
-        if (mutable.value.view != NovelView.DETAIL || shelfJob?.isActive == true) return
+        if (entry !is NovelEntry.Detail || shelfJob?.isActive == true) return
         mutable.value.book?.let(::refreshShelf)
     }
 
@@ -1542,10 +1480,16 @@ class NovelViewModel(
     }
 
     fun retry() {
-        when (mutable.value.view) {
-            NovelView.BROWSE -> refresh()
-            NovelView.DETAIL -> requestedBook?.let(::openBook)
-            NovelView.READER -> if (mutable.value.refreshFailed) refreshVolume() else if (mutable.value.reader != null) cache() else requestedVolume?.let {
+        if (sessionJob?.isActive != true || sessionOwner == null || (entry is NovelEntry.Reader && requestedVolume == null)) {
+            sessionJob?.cancel()
+            sessionJob = null
+            start()
+            return
+        }
+        when (entry) {
+            is NovelEntry.Discovery -> refresh()
+            is NovelEntry.Detail -> openBook(entry.path)
+            is NovelEntry.Reader -> if (mutable.value.refreshFailed) refreshVolume() else if (mutable.value.reader != null) cache() else requestedVolume?.let {
                 openVolume(
                     it.first,
                     it.second,
@@ -1559,65 +1503,6 @@ class NovelViewModel(
         mutable.update { it.copy(notice = null) }
     }
 
-    fun back(): Boolean {
-        cancelReaderSearch(clear = true)
-        reading.flushAsync()
-        job?.cancel(); cacheJob?.cancel()
-        shelfJob?.cancel()
-        metadataJob?.cancel(); readerVolumesJob?.cancel()
-        val s = mutable.value
-        return when (s.view) {
-            NovelView.READER -> {
-                val detailPath = requestedBook?.takeIf { it == requestedVolume?.first }
-                if (detailPath != null && (s.bookLoading || s.volumesLoading)) {
-                    // 阅读器取消了未完成的详情请求；返回时仅补取尚未完成的部分。
-                    loadBook(
-                        detailPath,
-                        reloadInfo = s.bookLoading,
-                        reloadVolumes = s.volumesLoading
-                    )
-                    return true
-                }
-                mutable.update {
-                    it.copy(
-                        view = if (it.book != null || detailPath != null) NovelView.DETAIL else NovelView.BROWSE,
-                        reader = null,
-                        busy = false,
-                        caching = false,
-                        refreshing = false,
-                        refreshFailed = false,
-                        shelfLoading = false
-                    )
-                }
-                s.book?.let(::refreshShelf)
-                true
-            }
-
-            NovelView.DETAIL -> {
-                mutable.update {
-                    it.copy(
-                        view = NovelView.BROWSE,
-                        busy = false,
-                        loadingMore = false,
-                        error = null,
-                        shelfLoading = false
-                    )
-                }; true
-            }
-
-            NovelView.BROWSE -> {
-                val origin = browseOrigins.removeLastOrNull() ?: return false
-                offset = origin.nextOffset
-                mutable.value = origin.state.copy(
-                    tags = (s.tags + listOfNotNull(origin.state.promotedTheme)).distinctBy { it.path },
-                    tagsLoading = s.tagsLoading, tagsError = s.tagsError,
-                    applyingDownloads = s.applyingDownloads
-                )
-                openBook(origin.state.detailPath)
-                true
-            }
-        }
-    }
 
     private fun current(owner: String, mode: RequestMode) =
         owner == sessionOwner && owner == progress.currentOwner && mode == network.settings.value.requestMode && auth.getReadingSessionSync()

@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeProgressAllowed
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteProgressFlushEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppModalBottomSheet
 import androidx.compose.animation.AnimatedVisibility
@@ -171,6 +172,7 @@ internal fun NovelReader(
     illustrations: NovelIllustrationsViewModel,
     platform: com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
 ) {
+    ActiveRouteProgressFlushEffect(viewModel) { viewModel.flushPosition() }
     val committedActive by rememberUpdatedState(LocalRouteActive.current)
     val reportingLifecycle = LocalLifecycleOwner.current.lifecycle
     val preferences by viewModel.readerPreferences.collectAsStateWithLifecycle()
@@ -816,7 +818,7 @@ private fun NovelReaderHeader(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Outlined.ArrowBack,
-                    "返回小说详情"
+                    "退出阅读器"
                 )
             }
         },
@@ -890,7 +892,7 @@ private fun NovelReaderPreview() {
     var preferences by remember { mutableStateOf(NovelReaderPreferences(mode = if (tablet) "PAGED" else "SCROLL")) }
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         NovelReaderContent(
-            NovelUiState(view = NovelView.READER, reader = previewNovelVolume()),
+            NovelUiState(reader = previewNovelVolume()),
             preferences = preferences,
             actions = NovelReaderActions(preferences = { preferences = it })
         )
@@ -903,7 +905,7 @@ private fun NovelReaderPreview() {
 private fun NovelReaderControlsPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         NovelReaderContent(
-            NovelUiState(view = NovelView.READER, reader = previewNovelVolume()),
+            NovelUiState(reader = previewNovelVolume()),
             initiallyShowControls = true
         )
     }
@@ -913,7 +915,7 @@ private fun NovelReaderControlsPreview() {
 @Composable
 private fun NovelReaderLoadingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
-        NovelReaderContent(NovelUiState(view = NovelView.READER, busy = true))
+        NovelReaderContent(NovelUiState(busy = true))
     }
 }
 

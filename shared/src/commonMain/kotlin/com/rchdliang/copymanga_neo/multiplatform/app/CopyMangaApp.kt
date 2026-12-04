@@ -555,6 +555,10 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
     val back = { nav.back(); Unit }
     fun comments(key: String) = models.get(route.id, "comments:$key") { CommentsViewModel(r.comments, r.users, r.manga) }
     fun export() = models.get(route.id, "export") { ComicExportViewModel(r.export, it) }
+    fun novelModel(target: AppRoute, readerSeed: NovelUiState? = null) = models.get(target.id) {
+        NovelViewModel(target.novelEntry(), r.novels, r.novelShelf, r.localReading, r.readingProgress,
+            r.network, r.sessions, r.downloads, r.novelPreferences, r.annotations, r.shelfReading, readerSeed)
+    }
     when (route.destination) {
         "export-chapters" -> ComicExportSelectionScreen(
             viewModel = models.get(route.id, defaults = route.arguments) { ComicExportSelectionViewModel(r.export, it) },
@@ -582,11 +586,28 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
             viewModel = models.get(route.id, defaults = route.arguments) { SearchViewModel(r.manga, r.discovery, it, r.appSettings, autoStart = false) })
         "explore" -> ComicExploreScreen(nav::comic, back, nav::openTopic,
             models.get(route.id, defaults = route.arguments) { ComicExploreViewModel(r.discovery, it, autoStart = false) })
-        "novel" -> NovelScreen(onBack = back, initialResume = route.resume, initialPath = route.path.takeIf { it.isNotBlank() },
-            viewModel = models.get(route.id) { NovelViewModel(r.novels, r.novelShelf, r.localReading, r.readingProgress, r.network, r.sessions, r.downloads, r.novelPreferences, r.annotations, r.shelfReading) },
-            commentsViewModel = comments("novel"),
-            illustrations = models.get(route.id, "novel-illustrations") { NovelIllustrationsViewModel(r.novelPreferences, r.appSettings, r.novelIllustrations, it) },
-            readerPlatform = p.reader)
+        NovelDiscoveryRoute, NovelDetailRoute, NovelReaderRoute -> {
+            val model = novelModel(route)
+            val state = novelRouteState(model)
+            when (val entry = model.entry) {
+                is NovelEntry.Discovery -> NovelDiscoveryScreen(state, model,
+                    onOpen = { nav.open(NovelEntry.Detail(it, state.ordering).toAppRoute()) }, onBack = back)
+                is NovelEntry.Detail -> NovelDetailScreen(state, model, comments("novel"),
+                    onVolume = { id, record ->
+                        val target = NovelEntry.Reader(entry.path, id, record).toAppRoute()
+                        nav.open(target)
+                        // 复用本次详情已取得的书籍与目录；进程恢复时可单独从阅读路由加载。
+                        novelModel(target, readerSeed = state)
+                    },
+                    onAuthor = { nav.open(NovelEntry.Discovery(entry.ordering, authorName = it.name).toAppRoute()) },
+                    onTheme = { nav.open(NovelEntry.Discovery(entry.ordering, tag = it).toAppRoute()) },
+                    onBack = back)
+                is NovelEntry.Reader -> NovelReader(state, model, back,
+                    models.get(route.id, "novel-illustrations") {
+                        NovelIllustrationsViewModel(r.novelPreferences, r.appSettings, r.novelIllustrations, it)
+                    }, p.reader)
+            }
+        }
         "reader" -> ReaderScreen(chapterPathWord = route.chapter, comicPathWord = route.path, chapterName = route.chapterName,
             groupPathWord = route.group, onNavigateBack = back, initialPage = route.page, initialFraction = route.fraction,
             viewModel = models.get(route.id) { ReaderViewModel(r.manga, r.readerPreferences, r.downloads, r.readingProgress, r.readerTools, r.localReading, r.sessions, r.shelfReading) },

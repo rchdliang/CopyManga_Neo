@@ -63,7 +63,7 @@ internal fun AppRouteNavHost(
     val readerMotion = remember(controller, navigation, scope) {
         ReaderBackMotion(scope) {
             controller.currentBackStackEntry?.takeIf { entry ->
-                navigation.routeId(entry)?.let { navigation.payload(it).destination } == "reader"
+                navigation.routeId(entry)?.let { navigation.payload(it).isReaderDestination } == true
             }?.id
         }
     }
@@ -149,7 +149,7 @@ internal fun AppRouteNavHost(
                     val route = navigation.payload(id)
                     val entryScope = this
                     RouteLifecycleScope(active = entry.id == current?.id) {
-                        if (route.destination == "reader") {
+                        if (route.isReaderDestination) {
                             val motion = if (readerMotion.entryId == entry.id) Modifier.readerBackTransform(readerMotion) else Modifier
                             Box(Modifier.fillMaxSize().then(motion)) { entryScope.content(route) }
                         } else entryScope.content(route)

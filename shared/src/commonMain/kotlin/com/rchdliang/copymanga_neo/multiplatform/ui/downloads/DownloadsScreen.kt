@@ -65,7 +65,6 @@ import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelSharedTransitionProvider
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportDialogs
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportProgress
@@ -332,21 +331,19 @@ internal fun DownloadsContent(
                         is DownloadedBookItem.Novel -> {
                             val downloaded = item.info
                             val book = downloaded.book
-                            NovelSharedTransitionProvider {
-                                ComicCard(
-                                    name = displayBookTitle(book.path, book.name),
-                                    cover = book.cover,
-                                    subtitle = "${downloaded.volumes.size} 卷", coverKind = DownloadKind.NOVEL,
-                                    isSelected = item.key in uiState.selectedKeys,
-                                    sharedTransitionKey = if (uiState.isSelectionMode) null else "novel:downloads:${book.path}",
-                                    comicPathWord = novelTransitionPath(book.path),
-                                    onClick = {
-                                        if (uiState.isSelectionMode) onToggleSelection(item.key)
-                                        else onNovelClick(book.path)
-                                    },
-                                    onLongClick = { onEnterSelectionMode(item.key) }
-                                )
-                            }
+                            ComicCard(
+                                name = displayBookTitle(book.path, book.name),
+                                cover = book.cover,
+                                subtitle = "${downloaded.volumes.size} 卷", coverKind = DownloadKind.NOVEL,
+                                isSelected = item.key in uiState.selectedKeys,
+                                sharedTransitionKey = if (uiState.isSelectionMode) null else "novel:downloads:${book.path}",
+                                comicPathWord = novelTransitionPath(book.path),
+                                onClick = {
+                                    if (uiState.isSelectionMode) onToggleSelection(item.key)
+                                    else onNovelClick(book.path)
+                                },
+                                onLongClick = { onEnterSelectionMode(item.key) }
+                            )
                         }
 
                         is DownloadedBookItem.Comic -> {

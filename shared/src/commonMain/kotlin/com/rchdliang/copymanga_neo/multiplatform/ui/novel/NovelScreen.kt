@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteProgressFlushEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -80,8 +79,6 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadManageBot
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadSelectionTopBar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GridLoadMoreEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelAnimatedContent
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelSharedTransitionProvider
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCoverSharedElement
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
@@ -95,166 +92,79 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchPage
 import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchResultsHeader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NovelScreen(
-    onBack: () -> Unit,
-    initialResume: LocalReadingRecord? = null,
-    initialPath: String? = null,
-    viewModel: NovelViewModel,
-    commentsViewModel: CommentsViewModel,
-    illustrations: NovelIllustrationsViewModel,
-    readerPlatform: com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
-) {
-    val currentState by viewModel.state.collectAsStateWithLifecycle()
-    var awaitingInitialDetail by remember(initialPath, initialResume) {
-        mutableStateOf(
-            initialPath != null && initialResume == null &&
-                    currentState.detailPath != initialPath && currentState.reader == null
-        )
-    }
-    LaunchedEffect(currentState.view, currentState.detailPath) {
-        if (currentState.view == NovelView.DETAIL && currentState.detailPath == initialPath) {
-            awaitingInitialDetail = false
-        }
-    }
-    // 首页卡片点击后立即放置目标封面，不等待登录状态及详情请求完成。
-    val state = if (awaitingInitialDetail) currentState.copy(
-        view = NovelView.DETAIL, detailPath = initialPath.orEmpty(), book = null,
-        volumes = emptyList(), bookLoading = true, volumesLoading = true
-    ) else currentState
-    val local by viewModel.localData.collectAsStateWithLifecycle()
+internal fun novelRouteState(viewModel: NovelViewModel): NovelUiState {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToastHost.current
-    var showTags by rememberSaveable { mutableStateOf(false) }
-    val discoveryStateHolder = rememberSaveableStateHolder()
-    var directDetailEntry by rememberSaveable(initialPath) { mutableStateOf(initialPath != null) }
-    LaunchedEffect(state.view, state.browseOriginPath) {
-        if (state.view == NovelView.BROWSE && state.browseOriginPath == null) directDetailEntry =
-            false
-    }
-    fun back() {
-        if (directDetailEntry && state.view == NovelView.DETAIL && state.browseOriginPath == null) onBack()
-        else if (!viewModel.back()) onBack()
-    }
-    val handlesLocalBack = showTags ||
-        (!(directDetailEntry && state.view == NovelView.DETAIL && state.browseOriginPath == null) &&
-            (state.view != NovelView.BROWSE || state.browseOriginPath != null))
-    BackHandler(enabled = handlesLocalBack) {
-        if (showTags) showTags = false else back()
-    }
-    ActiveRouteProgressFlushEffect(viewModel) { viewModel.flushPosition() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshShelfState() }
-    ActiveRouteLaunchedEffect(initialResume, initialPath) {
-        viewModel.openInitialBook(initialPath, initialResume)
-    }
+    ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
     ActiveRouteLaunchedEffect(state.notice) { state.notice?.let { toast.showToast(it); viewModel.clearNotice() } }
+    return state
+}
+
+@Composable
+internal fun NovelDiscoveryScreen(state: NovelUiState, viewModel: NovelViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+    var showTags by rememberSaveable { mutableStateOf(false) }
+    val resultsState = rememberSaveableStateHolder()
+    BackHandler(enabled = showTags, isTransient = true) { showTags = false }
     if (showTags) {
         AllTagsScreen(
             tags = state.tags.map { ComicFilterOption(it.name, it.path, it.count) },
             selectedPath = state.theme.takeIf { it.isNotBlank() },
             onSelect = { tag ->
-                showTags = false; viewModel.filter(
-                "",
-                "",
-                state.ordering,
-                tag?.pathWord.orEmpty()
-            )
+                showTags = false
+                viewModel.filter("", "", state.ordering, tag?.pathWord.orEmpty())
             },
-            onBack = { showTags = false },
-            isLoading = state.tagsLoading,
-            error = state.tagsError,
-            onRefresh = viewModel::refreshTags
+            onBack = { showTags = false }, isLoading = state.tagsLoading,
+            error = state.tagsError, onRefresh = viewModel::refreshTags
         )
         return
     }
+    resultsState.SaveableStateProvider("results") {
+        NovelPageBody(state, viewModel::retry, Modifier.statusBarsPadding()) {
+            NovelDiscovery(state, onFilter = { query, type, order, theme -> viewModel.filter(query, type, order, theme) },
+                onOpen = onOpen, onMore = viewModel::loadMore, onRetry = viewModel::retryPage,
+                onTags = { showTags = true; viewModel.refreshTags() }, onBack = onBack,
+                onSort = viewModel::sortDiscovery, onRefresh = viewModel::refresh, onRefreshTags = viewModel::refreshTags)
+        }
+    }
+}
+
+@Composable
+internal fun NovelDetailScreen(
+    state: NovelUiState, viewModel: NovelViewModel, comments: CommentsViewModel,
+    onVolume: (String, LocalReadingRecord?) -> Unit, onAuthor: (NovelTag) -> Unit, onTheme: (NovelTag) -> Unit,
+    onBack: () -> Unit
+) {
+    val local by viewModel.localData.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshShelfState() }
+    NovelPageBody(state, viewModel::retry) {
+        NovelDetailContent(state, local.records, commentsViewModel = comments, onVolume = onVolume,
+            onAuthor = onAuthor, onTheme = onTheme, onAddToShelf = viewModel::toggleShelf,
+            onEnterDownloadMode = viewModel::enterDownloadManagement, onExitDownloadMode = viewModel::exitDownloadManagement,
+            onToggleVolumeSelection = viewModel::toggleVolumeSelection, onSelectAllVolumes = viewModel::selectAllVolumes,
+            onInvertVolumeSelection = viewModel::invertVolumeSelection, onSelectVolumeRange = viewModel::selectVolumeRange,
+            onApplyVolumeChanges = viewModel::applyVolumeDownloadChanges,
+            onRetryInfo = viewModel::retryBookInfo, onRetryVolumes = viewModel::retryVolumes,
+            onBack = onBack, onRefresh = viewModel::retry)
+    }
+}
+
+@Composable
+private fun NovelPageBody(state: NovelUiState, onRetry: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(padding), contentAlignment = Alignment.TopCenter
-        ) {
-            // 动画外层固定全宽，限宽和系统边距随各自场景保持，避免退出页面提前重排。
-            NovelAnimatedContent(
-                state,
-                Modifier.fillMaxSize(),
-                contentKey = { it.view }) { state ->
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (state.view == NovelView.BROWSE) Modifier.statusBarsPadding() else Modifier
-                        )
-                ) {
-                    state.error?.takeIf { state.view != NovelView.READER }?.let { error ->
-                        Surface(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                                TextButton(
-                                    onClick = viewModel::retry,
-                                    enabled = !state.busy
-                                ) {
-                                    Text(
-                                        "重试",
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
+        Column(Modifier.fillMaxSize().padding(padding).then(modifier)) {
+            state.error?.let { error ->
+                Surface(Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = onRetry, enabled = !state.busy) {
+                            Text("重试", color = MaterialTheme.colorScheme.onErrorContainer)
                         }
-                    }
-                    when (state.view) {
-                        NovelView.BROWSE -> discoveryStateHolder.SaveableStateProvider("novel-discovery") {
-                            NovelDiscovery(
-                                state,
-                                onFilter = { query, type, ordering, theme ->
-                                    viewModel.filter(
-                                        query,
-                                        type,
-                                        ordering,
-                                        theme
-                                    )
-                                },
-                                onOpen = viewModel::openBook,
-                                onMore = viewModel::loadMore,
-                                onRetry = viewModel::retryPage,
-                                onTags = { showTags = true; viewModel.refreshTags() },
-                                onBack = ::back,
-                                onSort = viewModel::sortDiscovery,
-                                onRefresh = viewModel::refresh,
-                                onRefreshTags = viewModel::refreshTags
-                            )
-                        }
-
-                        NovelView.DETAIL -> NovelDetailContent(
-                            state, local.records,
-                            commentsViewModel = commentsViewModel,
-                            onContinue = viewModel::continueBook,
-                            onAuthor = viewModel::selectAuthor,
-                            onTheme = viewModel::selectTheme,
-                            onAddToShelf = viewModel::toggleShelf,
-                            onEnterDownloadMode = viewModel::enterDownloadManagement,
-                            onExitDownloadMode = viewModel::exitDownloadManagement,
-                            onToggleVolumeSelection = viewModel::toggleVolumeSelection,
-                            onSelectAllVolumes = viewModel::selectAllVolumes,
-                            onInvertVolumeSelection = viewModel::invertVolumeSelection,
-                            onClearVolumeSelection = viewModel::clearVolumeSelection,
-                            onSelectVolumeRange = viewModel::selectVolumeRange,
-                            onApplyVolumeChanges = viewModel::applyVolumeDownloadChanges,
-                            onVolume = { id -> viewModel.openVolume(state.detailPath, id) },
-                            onRetryInfo = viewModel::retryBookInfo,
-                            onRetryVolumes = viewModel::retryVolumes,
-                            onBack = ::back, onRefresh = viewModel::retry
-                        )
-
-                        NovelView.READER -> NovelReader(state, viewModel, ::back, illustrations, readerPlatform)
                     }
                 }
             }
+            content()
         }
     }
 }
@@ -418,8 +328,8 @@ private fun NovelDiscovery(
 private fun NovelDetailContent(
     state: NovelUiState, records: List<LocalReadingRecord>,
     commentsViewModel: CommentsViewModel? = null,
-    onContinue: () -> Unit = {}, onAuthor: (NovelTag) -> Unit = {},
-    onTheme: (NovelTag) -> Unit = {}, onVolume: (String) -> Unit = {},
+    onAuthor: (NovelTag) -> Unit = {}, onTheme: (NovelTag) -> Unit = {},
+    onVolume: (String, LocalReadingRecord?) -> Unit = { _, _ -> },
     onAddToShelf: () -> Unit = {},
     onEnterDownloadMode: (String?) -> Unit = {},
     onExitDownloadMode: () -> Unit = {},
@@ -457,6 +367,7 @@ private fun NovelDetailContent(
         .maxByOrNull { it.updatedAt }
     val target = saved?.let { record -> state.volumes.firstOrNull { it.id == record.chapter } }
         ?: state.volumes.firstOrNull()
+    val onContinue: () -> Unit = { target?.let { onVolume(it.id, saved?.takeIf { record -> record.chapter == it.id }) } }
     val readingAction =
         if (saved?.chapter == target?.id && saved != null) "继续阅读" else "开始阅读"
     val readingLabel = target?.let { "$readingAction：${it.name}" } ?: readingAction
@@ -469,217 +380,213 @@ private fun NovelDetailContent(
             onDismiss = { showComments = false }
         )
     }
-    NovelSharedTransitionProvider {
-        val transitionPath = novelTransitionPath(path)
-        val transition = currentComicTransitionData(transitionPath)
-        val transitionKey = transition?.transitionKey ?: transitionPath
-        val transitioning = isComicSharedTransitionActive(transitionPath)
-        val headerBook = book ?: transition?.let {
-            NovelBook(
-                path, it.name, it.cover.orEmpty(),
-                it.subtitle?.takeIf { subtitle -> subtitle.isNotBlank() }
-                    ?.let { subtitle -> listOf(NovelTag(subtitle, "")) }.orEmpty()
-            )
-        }
-        val refreshingDetail = state.busy && book != null
-        BookDetailSurface(transitionKey, Modifier.fillMaxSize()) {
-            BookDetailRefresh(
-                refreshingDetail,
-                onRefresh = { if (!state.busy && !state.applyingDownloads) onRefresh() }) {
-                BookDetailLayout(
-                    bookKey = path, title = displayBookTitle(path, headerBook?.name),
-                    onBack = onBack, readingLabel = readingLabel,
-                    readingTargetName = target?.name?.takeIf { book != null }, onRead = onContinue,
-                    modifier = Modifier.fillMaxSize(), gridState = grid,
-                    topBar = if (isInBatchMode) {
-                        {
-                            DownloadSelectionTopBar(
-                                selectedCount = state.selectedVolumeIds.orEmpty()
-                                    .intersect(state.managedVolumeIds).size,
-                                canSelectBetween = canSelectBetween,
-                                onExit = onExitDownloadMode,
-                                onSelectAll = onSelectAllVolumes,
-                                onInvertSelection = onInvertVolumeSelection,
-                                onSelectToLatest = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        true,
-                                        true,
-                                        true
-                                    )
-                                },
-                                onUnselectToLatest = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        true,
-                                        true,
-                                        false
-                                    )
-                                },
-                                onSelectToFirst = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        false,
-                                        false,
-                                        true
-                                    )
-                                },
-                                onUnselectToFirst = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        false,
-                                        false,
-                                        false
-                                    )
-                                },
-                                onSelectBetween = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        true,
-                                        false,
-                                        true
-                                    )
-                                },
-                                onUnselectBetween = {
-                                    onSelectVolumeRange(
-                                        displayedIds,
-                                        true,
-                                        false,
-                                        false
-                                    )
-                                },
-                                onClearSelection = onClearVolumeSelection,
-                                unitLabel = "卷"
-                            )
-                        }
-                    } else null,
-                    bottomPaddingOverride = if (isInBatchMode)
-                        with(density) { bottomBarHeight.toDp() } + 16.dp else null,
-                    bottomBar = if (isInBatchMode) {
-                        {
-                            DownloadManageBottomBar(
-                                changes.download.size, changes.delete.size, changes.cancel.size,
-                                onApplyVolumeChanges,
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .onSizeChanged { bottomBarHeight = it.height },
-                                unitLabel = "卷"
-                            )
-                        }
-                    } else null,
-                    actions = {
-                        BookDetailToolbar(
-                            ShareTarget.novel(path, displayBookTitle(path, headerBook?.name)),
-                            onComments = { showComments = true },
-                            commentsEnabled = !book?.uuid.isNullOrBlank(),
-                            onDownload = {
-                                onEnterDownloadMode(null)
-                            }.takeIf { state.volumes.isNotEmpty() && book != null && !state.applyingDownloads }
-                        )
-                    },
-                    header = { titleModifier ->
-                        if (headerBook != null) BookDetailHeader(
-                            title = displayBookTitle(path, headerBook.name),
-                            cover = if (transitioning && transition != null) transition.cover else headerBook.cover,
-                            coverModifier = Modifier.comicCoverSharedElement(transitionKey),
-                            titleModifier = titleModifier,
-                            authors = headerBook.authors.map { BookDetailAuthor(it.name, it.path) },
-                            status = headerBook.status,
-                            updated = headerBook.updated,
-                            popularity = headerBook.popular?.toCompactLocale() ?: "--",
-                            onAuthor = { authorPath ->
-                                headerBook.authors.firstOrNull { it.path == authorPath }
-                                    ?.let(onAuthor)
-                            }
-                        )
-                        if (book == null) BookDetailStatus(
-                            loading = state.bookLoading,
-                            message = state.bookError
-                                ?: if (state.bookLoading) "正在加载作品详情…" else "作品信息暂缺",
-                            onRetry = onRetryInfo, retryEnabled = !state.busy
-                        )
-                        if (book != null) {
-                            BookDetailActions(
-                                readingLabel, target != null, onContinue,
-                                state.isInShelf,
-                                state.isLoggedIn && !state.shelfLoading && book.uuid.isNotBlank(),
-                                onAddToShelf
-                            )
-                            state.bookError?.let { error ->
-                                Text(
-                                    error, color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            if (state.applyingDownloads) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text(
-                                    "正在应用下载更改…",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                            BookDetailTags(
-                                book.themes.map {
-                                    BookDetailTag(
-                                        it.name,
-                                        it.path,
-                                        enabled = it.path.isNotBlank()
-                                    )
-                                },
-                                onClick = { onTheme(NovelTag(it.name, it.key)) })
-                            val brief = remember(book.brief) {
-                                platform?.plainTextFromHtml(book.brief) ?: book.brief
-                            }
-                            BookDetailBrief(book.path, brief)
-                        }
-                    }
-                ) {
-                    item(key = "volumes", span = { GridItemSpan(maxLineSpan) }) {
-                        BookDetailCatalogueHeader(
-                            "分卷列表",
-                            "${state.volumes.size} 卷",
-                            ascending
-                        ) { ascending = !ascending }
-                    }
-                    val showVolumesLoading = state.volumesLoading && volumes.isEmpty() &&
-                            !refreshingDetail && !(book == null && state.bookLoading)
-                    if (showVolumesLoading || (!state.volumesLoading && state.volumesError != null)) {
-                        item(key = "volumes_status", span = { GridItemSpan(maxLineSpan) }) {
-                            BookDetailStatus(
-                                state.volumesLoading, state.volumesError ?: "正在加载分卷目录…",
-                                onRetryVolumes, retryEnabled = !state.busy
-                            )
-                        }
-                    } else if (volumes.isEmpty()) {
-                        item(key = "volumes_empty", span = { GridItemSpan(maxLineSpan) }) {
-                            EmptyContent(
-                                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                                title = "暂时没有可阅读的分卷"
-                            )
-                        }
-                    }
-                    items(volumes, key = { it.id }, contentType = { "chapter" }) { volume ->
-                        val completed = records.any {
-                            it.owner == state.owner && it.kind == "novel" &&
-                                    it.path == path && it.chapter == volume.id && it.completed
-                        }
-                        ChapterTitleItem(
-                            name = volume.name, isReadCompleted = completed,
-                            isSelected = volume.id in state.selectedVolumeIds.orEmpty(),
-                            isSelectionMode = isInBatchMode,
-                            downloadStatus = statuses[volume.id],
-                            downloadProgress = state.downloadTask?.volumes?.firstOrNull { it.volume.id == volume.id }?.progress
-                                ?: 0f,
-                            onClick = {
-                                if (isInBatchMode) onToggleVolumeSelection(volume.id) else onVolume(
-                                    volume.id
+    val transitionPath = novelTransitionPath(path)
+    val transition = currentComicTransitionData(transitionPath)
+    val transitionKey = transition?.transitionKey ?: transitionPath
+    val transitioning = isComicSharedTransitionActive(transitionPath)
+    val headerBook = book ?: transition?.let {
+        NovelBook(
+            path, it.name, it.cover.orEmpty(),
+            it.subtitle?.takeIf { subtitle -> subtitle.isNotBlank() }
+                ?.let { subtitle -> listOf(NovelTag(subtitle, "")) }.orEmpty()
+        )
+    }
+    val refreshingDetail = state.busy && book != null
+    BookDetailSurface(transitionKey, Modifier.fillMaxSize()) {
+        BookDetailRefresh(
+            refreshingDetail,
+            onRefresh = { if (!state.busy && !state.applyingDownloads) onRefresh() }) {
+            BookDetailLayout(
+                bookKey = path, title = displayBookTitle(path, headerBook?.name),
+                onBack = onBack, readingLabel = readingLabel,
+                readingTargetName = target?.name?.takeIf { book != null }, onRead = onContinue,
+                modifier = Modifier.fillMaxSize(), gridState = grid,
+                topBar = if (isInBatchMode) {
+                    {
+                        DownloadSelectionTopBar(
+                            selectedCount = state.selectedVolumeIds.orEmpty()
+                                .intersect(state.managedVolumeIds).size,
+                            canSelectBetween = canSelectBetween,
+                            onExit = onExitDownloadMode,
+                            onSelectAll = onSelectAllVolumes,
+                            onInvertSelection = onInvertVolumeSelection,
+                            onSelectToLatest = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    true,
+                                    true,
+                                    true
                                 )
                             },
-                            onLongPress = { onEnterDownloadMode(volume.id) }.takeIf { book != null && !state.applyingDownloads },
-                            modifier = Modifier.fillMaxWidth()
+                            onUnselectToLatest = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    true,
+                                    true,
+                                    false
+                                )
+                            },
+                            onSelectToFirst = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    false,
+                                    false,
+                                    true
+                                )
+                            },
+                            onUnselectToFirst = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    false,
+                                    false,
+                                    false
+                                )
+                            },
+                            onSelectBetween = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    true,
+                                    false,
+                                    true
+                                )
+                            },
+                            onUnselectBetween = {
+                                onSelectVolumeRange(
+                                    displayedIds,
+                                    true,
+                                    false,
+                                    false
+                                )
+                            },
+                            onClearSelection = onClearVolumeSelection,
+                            unitLabel = "卷"
                         )
                     }
+                } else null,
+                bottomPaddingOverride = if (isInBatchMode)
+                    with(density) { bottomBarHeight.toDp() } + 16.dp else null,
+                bottomBar = if (isInBatchMode) {
+                    {
+                        DownloadManageBottomBar(
+                            changes.download.size, changes.delete.size, changes.cancel.size,
+                            onApplyVolumeChanges,
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { bottomBarHeight = it.height },
+                            unitLabel = "卷"
+                        )
+                    }
+                } else null,
+                actions = {
+                    BookDetailToolbar(
+                        ShareTarget.novel(path, displayBookTitle(path, headerBook?.name)),
+                        onComments = { showComments = true },
+                        commentsEnabled = !book?.uuid.isNullOrBlank(),
+                        onDownload = {
+                            onEnterDownloadMode(null)
+                        }.takeIf { state.volumes.isNotEmpty() && book != null && !state.applyingDownloads }
+                    )
+                },
+                header = { titleModifier ->
+                    if (headerBook != null) BookDetailHeader(
+                        title = displayBookTitle(path, headerBook.name),
+                        cover = if (transitioning && transition != null) transition.cover else headerBook.cover,
+                        coverModifier = Modifier.comicCoverSharedElement(transitionKey),
+                        titleModifier = titleModifier,
+                        authors = headerBook.authors.map { BookDetailAuthor(it.name, it.path) },
+                        status = headerBook.status,
+                        updated = headerBook.updated,
+                        popularity = headerBook.popular?.toCompactLocale() ?: "--",
+                        onAuthor = { authorPath ->
+                            headerBook.authors.firstOrNull { it.path == authorPath }
+                                ?.let(onAuthor)
+                        }
+                    )
+                    if (book == null) BookDetailStatus(
+                        loading = state.bookLoading,
+                        message = state.bookError
+                            ?: if (state.bookLoading) "正在加载作品详情…" else "作品信息暂缺",
+                        onRetry = onRetryInfo, retryEnabled = !state.busy
+                    )
+                    if (book != null) {
+                        BookDetailActions(
+                            readingLabel, target != null, onContinue,
+                            state.isInShelf,
+                            state.isLoggedIn && !state.shelfLoading && book.uuid.isNotBlank(),
+                            onAddToShelf
+                        )
+                        state.bookError?.let { error ->
+                            Text(
+                                error, color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        if (state.applyingDownloads) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(
+                                "正在应用下载更改…",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        BookDetailTags(
+                            book.themes.map {
+                                BookDetailTag(
+                                    it.name,
+                                    it.path,
+                                    enabled = it.path.isNotBlank()
+                                )
+                            },
+                            onClick = { onTheme(NovelTag(it.name, it.key)) })
+                        val brief = remember(book.brief) {
+                            platform?.plainTextFromHtml(book.brief) ?: book.brief
+                        }
+                        BookDetailBrief(book.path, brief)
+                    }
+                }
+            ) {
+                item(key = "volumes", span = { GridItemSpan(maxLineSpan) }) {
+                    BookDetailCatalogueHeader(
+                        "分卷列表",
+                        "${state.volumes.size} 卷",
+                        ascending
+                    ) { ascending = !ascending }
+                }
+                val showVolumesLoading = state.volumesLoading && volumes.isEmpty() &&
+                        !refreshingDetail && !(book == null && state.bookLoading)
+                if (showVolumesLoading || (!state.volumesLoading && state.volumesError != null)) {
+                    item(key = "volumes_status", span = { GridItemSpan(maxLineSpan) }) {
+                        BookDetailStatus(
+                            state.volumesLoading, state.volumesError ?: "正在加载分卷目录…",
+                            onRetryVolumes, retryEnabled = !state.busy
+                        )
+                    }
+                } else if (volumes.isEmpty()) {
+                    item(key = "volumes_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyContent(
+                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            title = "暂时没有可阅读的分卷"
+                        )
+                    }
+                }
+                items(volumes, key = { it.id }, contentType = { "chapter" }) { volume ->
+                    val completed = records.any {
+                        it.owner == state.owner && it.kind == "novel" &&
+                                it.path == path && it.chapter == volume.id && it.completed
+                    }
+                    ChapterTitleItem(
+                        name = volume.name, isReadCompleted = completed,
+                        isSelected = volume.id in state.selectedVolumeIds.orEmpty(),
+                        isSelectionMode = isInBatchMode,
+                        downloadStatus = statuses[volume.id],
+                        downloadProgress = state.downloadTask?.volumes?.firstOrNull { it.volume.id == volume.id }?.progress
+                            ?: 0f,
+                        onClick = {
+                            if (isInBatchMode) onToggleVolumeSelection(volume.id) else onVolume(volume.id, null)
+                        },
+                        onLongPress = { onEnterDownloadMode(volume.id) }.takeIf { book != null && !state.applyingDownloads },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -761,7 +668,7 @@ private fun NovelDetailLoadingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
             NovelUiState(
-                view = NovelView.DETAIL, busy = true,
+                busy = true,
                 bookLoading = true, volumesLoading = true
             ), emptyList()
         )
@@ -779,7 +686,6 @@ private fun NovelDetailMissingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
             NovelUiState(
-                view = NovelView.DETAIL,
                 book = NovelBook("missing-pathword", "missing-pathword", "", emptyList()),
                 volumesError = "分卷目录加载失败"
             ), emptyList()
@@ -798,7 +704,7 @@ private fun NovelDetailPartialPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
             NovelUiState(
-                view = NovelView.DETAIL, detailPath = "sample",
+                detailPath = "sample",
                 bookError = "作品详情加载失败",
                 volumes = listOf(NovelVolume("1", "第一卷", 1, null, null))
             ), emptyList()
