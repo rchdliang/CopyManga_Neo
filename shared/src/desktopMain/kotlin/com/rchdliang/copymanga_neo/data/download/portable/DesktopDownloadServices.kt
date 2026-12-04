@@ -3,8 +3,6 @@ package com.rchdliang.copymanga_neo.data.download.portable
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
 import com.rchdliang.copymanga_neo.domain.repository.AppSettingsRepository
 import io.ktor.client.HttpClient
-import io.ktor.client.request.prepareRequest
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.net.NetworkInterface
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,7 +33,7 @@ class DesktopDownloadRuntime(private val applicationScope: CoroutineScope) : Dow
 class DesktopDownloadNetworkMonitor(
     scope: CoroutineScope,
     private val client: () -> HttpClient,
-    private val probeUrl: () -> String
+    private val probeUrls: () -> List<String>
 ) : DownloadNetworkMonitor {
     private val mutable = MutableStateFlow(DownloadConnection(false, false, unavailableReason = WIFI_UNAVAILABLE))
     override val connections = mutable.asStateFlow()
@@ -49,7 +46,7 @@ class DesktopDownloadNetworkMonitor(
                             it.isUp && !it.isLoopback && it.inetAddresses.toList().any { address -> !address.isLoopbackAddress }
                         }
                     }
-                    networkPresent && withTimeout(8.seconds) { client().prepareRequest(probeUrl()) { method = HttpMethod.Head }.execute { it.status.value in 100..599 } }
+                    networkPresent && anyDownloadHostReachable(client, probeUrls())
                 } catch (cancel: CancellationException) {
                     if (!isActive) throw cancel
                     false
@@ -84,9 +81,9 @@ fun desktopDownloadServices(
     applicationScope: CoroutineScope,
     settings: AppSettingsRepository,
     client: () -> HttpClient,
-    probeUrl: () -> String
+    probeUrls: () -> List<String>
 ): DesktopDownloadServices {
-    val monitor = DesktopDownloadNetworkMonitor(applicationScope, client, probeUrl)
+    val monitor = DesktopDownloadNetworkMonitor(applicationScope, client, probeUrls)
     return DesktopDownloadServices(
         DesktopDownloadRuntime(applicationScope), monitor,
         DownloadNetworkPolicy(settings, monitor, applicationScope), DesktopDownloadClientProvider(client)

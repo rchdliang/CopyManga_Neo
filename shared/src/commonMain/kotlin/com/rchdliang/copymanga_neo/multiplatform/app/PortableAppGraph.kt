@@ -37,7 +37,7 @@ data class PortableAppServices(
     val deviceModel: String,
     val createHttpClient: (NetworkSettings, Int) -> HttpClient,
     val proxyPolicy: PortableProxyPolicy,
-    val downloadServices: (CoroutineScope, AppSettingsRepository, () -> HttpClient, () -> String, () -> NetworkSettings) -> AppDownloadServices,
+    val downloadServices: (CoroutineScope, AppSettingsRepository, () -> HttpClient, () -> List<String>, () -> NetworkSettings) -> AppDownloadServices,
     val comicExportIo: ComicExportIo,
     val readerImageIo: ReaderImageIo,
     val imageContext: PlatformContext,
@@ -168,7 +168,7 @@ class PortableAppGraph private constructor(
                 }
                 val session = PortableReadingSession(state)
                 val downloadServices = services.downloadServices(appScope, appSettings, { engine() },
-                    { "https://${state.snapshot.settings.apiHost}/" }, { state.snapshot.settings })
+                    { state.snapshot.settings.apiHosts().map { "https://$it/" } }, { state.snapshot.settings })
                 cleanup += downloadServices.close
                 suspend fun requireDownloadNetwork(): DownloadNetworkState {
                     downloadServices.networkPolicy.ready.await()

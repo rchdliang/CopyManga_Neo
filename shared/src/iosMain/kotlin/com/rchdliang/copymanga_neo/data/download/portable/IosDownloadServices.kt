@@ -16,10 +16,10 @@ import platform.UIKit.UIApplicationState
 class IosDownloadNetworkMonitor(
     scope: CoroutineScope,
     client: () -> HttpClient,
-    probeUrl: () -> String
+    probeUrls: () -> List<String>
 ) : DownloadNetworkMonitor {
     private val active = MutableStateFlow(false)
-    private val delegate = ForegroundDownloadNetworkMonitor(scope, active, client, probeUrl, WIFI_UNAVAILABLE)
+    private val delegate = ForegroundDownloadNetworkMonitor(scope, active, client, probeUrls, WIFI_UNAVAILABLE)
     override val connections = delegate.connections
     init {
         scope.launch(Dispatchers.Main) {
@@ -56,9 +56,9 @@ fun iosDownloadServices(
     applicationScope: CoroutineScope,
     settings: AppSettingsRepository,
     client: () -> HttpClient,
-    probeUrl: () -> String
+    probeUrls: () -> List<String>
 ): IosDownloadServices {
-    val monitor = IosDownloadNetworkMonitor(applicationScope, client, probeUrl)
+    val monitor = IosDownloadNetworkMonitor(applicationScope, client, probeUrls)
     return IosDownloadServices(ForegroundDownloadRuntime(applicationScope), monitor,
         DownloadNetworkPolicy(settings, monitor, applicationScope),
         UnboundDownloadClientProvider(client, IosDownloadNetworkMonitor.WIFI_UNAVAILABLE))

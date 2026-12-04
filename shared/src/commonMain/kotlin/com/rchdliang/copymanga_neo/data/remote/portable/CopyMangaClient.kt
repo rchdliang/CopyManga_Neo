@@ -133,11 +133,12 @@ class CopyMangaClient(
                 val profile = request.appIdentity?.applyTo(settings.officialApp) ?: settings.officialApp
                 val host = when {
                     request.www -> settings.wwwHost
-                    app -> if(login) profile.loginHost else profile.apiHost
-                    login && settings.loginHost.isNotBlank() -> settings.loginHost
-                    settings.selection == NetworkSelection.FIXED -> settings.fixedHost
-                    settings.selection == NetworkSelection.ROUTE -> settings.routes.getOrNull(settings.routeIndex)?.takeIf { it.isNotEmpty() }?.let { route -> route[(routeCounter.getAndUpdate { it + 1 } and Int.MAX_VALUE) % route.size] } ?: settings.apiHost
-                    else -> settings.apiHost
+                    app && login -> profile.loginHost
+                    !app && login && settings.loginHost.isNotBlank() -> settings.loginHost
+                    else -> settings.apiHosts(if (app) RequestMode.OFFICIAL_APP else RequestMode.WEB).let { hosts ->
+                        if (hosts.size == 1) hosts.first()
+                        else hosts[(routeCounter.getAndUpdate { it + 1 } and Int.MAX_VALUE) % hosts.size]
+                    }
                 }
                 require(host.isNotBlank() && host.none { it in "/:@?#\\" || it.isWhitespace() }) { "无效站点域名" }
                 val headers = request.headers.toMutableMap()

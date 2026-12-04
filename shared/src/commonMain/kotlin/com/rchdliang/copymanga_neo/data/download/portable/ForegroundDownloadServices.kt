@@ -15,12 +15,26 @@ class ForegroundDownloadRuntime(private val applicationScope: CoroutineScope) : 
     }
 }
 
+internal suspend fun anyDownloadHostReachable(client: () -> HttpClient, urls: List<String>): Boolean =
+    urls.distinct().any { url ->
+        try {
+            withTimeoutOrNull(8.seconds) {
+                client().prepareRequest(url) { method = HttpMethod.Head }.execute { true }
+            } == true
+        } catch (cancel: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
 /** Foreground loss revokes permission and cancels the probe immediately. */
 class ForegroundDownloadNetworkMonitor(
     scope: CoroutineScope,
     active: StateFlow<Boolean>,
     private val client: () -> HttpClient,
-    private val probeUrl: () -> String,
+    private val probeUrls: () -> List<String>,
     private val wifiUnavailable: String
 ) : DownloadNetworkMonitor {
     private val mutable = MutableStateFlow(DownloadConnection(false, false, unavailableReason = wifiUnavailable))
@@ -32,12 +46,7 @@ class ForegroundDownloadNetworkMonitor(
                 if (!foreground) return@collectLatest
                 try {
                     while (currentCoroutineContext().isActive) {
-                        val connected = try {
-                            withTimeout(8.seconds) { client().prepareRequest(probeUrl()) { method = HttpMethod.Head }.execute { it.status.value in 100..599 } }
-                        } catch (cancel: CancellationException) {
-                            currentCoroutineContext().ensureActive()
-                            false
-                        } catch (_: Exception) { false }
+                        val connected = anyDownloadHostReachable(client, probeUrls())
                         mutable.value = DownloadConnection(connected, false, unavailableReason = wifiUnavailable)
                         delay(30.seconds)
                     }

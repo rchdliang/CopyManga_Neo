@@ -76,7 +76,15 @@ data class NetworkSettings(
     val officialApp: OfficialAppSettings = OfficialAppSettings(),
     val themeFetchConcurrency: Int = ThemeLoadingPolicy.DEFAULT_CONCURRENCY,
     val themeFetchIntervalMillis: Int = ThemeLoadingPolicy.DEFAULT_INTERVAL_MILLIS
-)
+) {
+    /** 普通 API 请求的候选主机。登录和 WWW 页面各自有独立的入口。 */
+    fun apiHosts(mode: RequestMode = requestMode): List<String> = when {
+        mode == RequestMode.OFFICIAL_APP -> listOf(officialApp.apiHost)
+        selection == NetworkSelection.FIXED -> listOf(fixedHost)
+        selection == NetworkSelection.ROUTE -> routes.getOrNull(routeIndex).orEmpty().ifEmpty { listOf(apiHost) }
+        else -> listOf(apiHost)
+    }
+}
 
 @kotlinx.serialization.Serializable
 data class NetworkProbe(val host: String, val latencyMillis: Long?, val error: String? = null)
