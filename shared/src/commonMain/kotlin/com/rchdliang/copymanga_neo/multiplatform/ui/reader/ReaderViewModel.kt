@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkTrace
@@ -39,7 +40,8 @@ class ReaderViewModel(
     private val tools: com.rchdliang.copymanga_neo.domain.repository.ReaderToolsRepository,
     private val localReading: LocalReadingRepository,
     private val auth: com.rchdliang.copymanga_neo.domain.repository.ReadingSessionRepository,
-    private val shelfReading: com.rchdliang.copymanga_neo.domain.repository.ShelfReadingRepository
+    private val shelfReading: com.rchdliang.copymanga_neo.domain.repository.ShelfReadingRepository,
+    private val savedState: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
@@ -157,6 +159,31 @@ class ReaderViewModel(
     private var currentGroup: String = "default"
 
     private var openedInitialChapter: String? = null
+    private var openedInitialGroup: String? = null
+    private val mutablePageJump = MutableStateFlow<ReaderChapterJump?>(null)
+    internal val pageJump = mutablePageJump.asStateFlow()
+    private var restoreFallback: Pair<String, String>? = null
+
+    private fun setPageJump(jump: ReaderChapterJump?) {
+        mutablePageJump.value = jump
+        savedState["jumpChapter"] = jump?.chapter
+        savedState["jumpGroup"] = jump?.group
+        savedState["jumpPage"] = jump?.page
+        savedState["jumpFraction"] = jump?.fraction
+    }
+
+    internal fun consumePageJump(jump: ReaderChapterJump) {
+        if (mutablePageJump.value == jump && currentChapterUuid == jump.chapter) setPageJump(null)
+    }
+
+    private fun requestPageJump(chapter: String, group: String, page: Int = 0, fraction: Double = 0.0) {
+        if (readerOwner == null || readerOwner != auth.getReadingSessionSync()?.owner) return
+        restoreFallback = null
+        setPageJump(ReaderChapterJump(chapter, group, page, fraction))
+        if (currentChapterUuid != chapter || _uiState.value !is ReaderUiState.Success) {
+            loadChapter(currentComicPathWord, chapter, group)
+        } else loadJob?.cancel()
+    }
 
     init {
         viewModelScope.launch {
@@ -164,6 +191,7 @@ class ReaderViewModel(
                 if (owner != null && readerOwner != null && owner != readerOwner) {
                     loadJob?.cancel(); appendJob?.cancel(); prependJob?.cancel(); policyJob?.cancel(); catalogJob?.cancel()
                     navigationJobs.values.forEach { it.cancel() }; navigationJobs.clear()
+                    setPageJump(null); restoreFallback = null
                     initialized = false; readerOwner = null; chain = emptyList()
                     mutableCommentsAllowed.value = false
                     _uiState.value = ReaderUiState.Error("阅读会话已改变，请返回并重新打开")
@@ -175,11 +203,13 @@ class ReaderViewModel(
     fun openReader(
         comicPathWord: String,
         initialChapterPathWord: String,
-        groupPathWord: String
+        groupPathWord: String,
+        initialPage: Int = -1,
+        initialFraction: Double = 0.0
     ) {
         if (initialized &&
             currentComicPathWord == comicPathWord &&
-            currentGroup == groupPathWord && openedInitialChapter == initialChapterPathWord
+            openedInitialGroup == groupPathWord && openedInitialChapter == initialChapterPathWord
         ) {
             return
         }
@@ -188,6 +218,7 @@ class ReaderViewModel(
             comicTitle = ""; comicCover = ""; comicAuthors = ""
         }
         openedInitialChapter = initialChapterPathWord
+        openedInitialGroup = groupPathWord
         currentComicPathWord = comicPathWord
         currentGroup = groupPathWord
         mutableCommentsAllowed.value = true
@@ -225,7 +256,31 @@ class ReaderViewModel(
                     .onFailure { if (it is CancellationException) throw it }
             }
         }
-        loadChapter(comicPathWord, initialChapterPathWord, groupPathWord, trigger = "reader_open")
+        // 当前章节属于这一次路由访问；另开书签或历史条目仍走它自己的入场目标。
+        val restore = savedState.get<String>("comicPath") == comicPathWord &&
+            savedState.get<String>("entryChapter") == initialChapterPathWord &&
+            savedState.get<String>("entryGroup") == groupPathWord &&
+            savedState.get<String>("owner") == auth.getReadingSessionSync()?.owner
+        val chapter = if (restore) savedState.get<String>("chapter") ?: initialChapterPathWord else initialChapterPathWord
+        val group = if (restore) savedState.get<String>("group") ?: groupPathWord else groupPathWord
+        val jump = if (restore) {
+            savedState.get<String>("jumpChapter")?.let { target -> ReaderChapterJump(
+                target, savedState["jumpGroup"] ?: group, savedState["jumpPage"] ?: 0, savedState["jumpFraction"] ?: 0.0
+            ) }
+        } else {
+            val previousOwner = savedState.get<String>("owner")
+            savedState["comicPath"] = comicPathWord
+            savedState["entryChapter"] = initialChapterPathWord
+            savedState["entryGroup"] = groupPathWord
+            savedState["owner"] = auth.getReadingSessionSync()?.owner
+            savedState.remove<String>("chapter")
+            savedState.remove<String>("group")
+            if (initialPage >= 0 && (previousOwner == null || previousOwner == auth.getReadingSessionSync()?.owner))
+                ReaderChapterJump(chapter, group, initialPage, initialFraction) else null
+        }
+        setPageJump(jump)
+        restoreFallback = if (jump != null && jump.chapter != chapter) chapter to group else null
+        loadChapter(comicPathWord, jump?.chapter ?: chapter, jump?.group ?: group, trigger = "reader_open")
     }
 
     fun loadChapter(
@@ -353,7 +408,14 @@ class ReaderViewModel(
     }
 
     private fun loadFailed(message: String, keepContent: Boolean) {
-        if (keepContent) {
+        val fallback = restoreFallback
+        restoreFallback = null
+        if (fallback != null) {
+            setPageJump(null)
+            _toastMessage.value = "目标章节加载失败，返回原阅读位置：$message"
+            loadChapter(currentComicPathWord, fallback.first, fallback.second, trigger = "reader_open")
+        } else if (keepContent) {
+            setPageJump(null)
             _toastMessage.value = "章节加载失败，保留当前内容：$message"
         } else if (message == "contentKey为空" || message.startsWith("code 210:")) {
             _uiState.value = ReaderUiState.RiskControl(message)
@@ -413,7 +475,7 @@ class ReaderViewModel(
         if (currentState is ReaderUiState.Success) {
             val prevUuid = currentState.content.prevUuid
             if (prevUuid != null) {
-                loadChapter(currentComicPathWord, prevUuid, currentGroup)
+                requestPageJump(prevUuid, currentGroup)
             }
         }
     }
@@ -425,17 +487,27 @@ class ReaderViewModel(
                 item
             )
         val active = chain.firstOrNull { it.uuid == currentChapterUuid } ?: item
-        _uiState.value = ReaderUiState.Success(active.content, active.uuid, chain)
+        publishActiveChapter(active)
     }
 
     /** 当前可见图片变化才更新活跃章节；预加载不会写入阅读历史。 */
     fun activateChapter(uuid: String) {
         if (currentChapterUuid == uuid) return
         val chapter = chain.firstOrNull { it.uuid == uuid } ?: return
-        currentChapterUuid = uuid
-        currentGroup = chapter.group
-        _uiState.value = ReaderUiState.Success(chapter.content, uuid, chain)
+        publishActiveChapter(chapter)
+    }
 
+    private fun publishActiveChapter(chapter: ReaderSessionChapter) {
+        if (mutablePageJump.value?.chapter == chapter.uuid) restoreFallback = null
+        currentChapterUuid = chapter.uuid
+        currentGroup = chapter.group
+        savedState["comicPath"] = currentComicPathWord
+        savedState["entryChapter"] = openedInitialChapter
+        savedState["entryGroup"] = openedInitialGroup
+        savedState["chapter"] = chapter.uuid
+        savedState["group"] = chapter.group
+        savedState["owner"] = readerOwner
+        _uiState.value = ReaderUiState.Success(chapter.content, chapter.uuid, chain)
     }
 
     /** 每次只追加下一章；同一个失败目标不因滚动重组被反复请求。 */
@@ -539,11 +611,7 @@ class ReaderViewModel(
     }
 
     fun jumpToBookmark(mark: com.rchdliang.copymanga_neo.domain.model.ReaderBookmark) {
-        if (mark.comicPathWord == currentComicPathWord) loadChapter(
-            mark.comicPathWord,
-            mark.chapterUuid,
-            mark.group
-        )
+        if (mark.comicPathWord == currentComicPathWord) requestPageJump(mark.chapterUuid, mark.group, mark.page, mark.fraction)
     }
 
     fun loadCatalog() {
@@ -614,7 +682,7 @@ class ReaderViewModel(
         }
     }
 
-    fun selectCatalogChapter(uuid: String) = loadChapter(currentComicPathWord, uuid, currentGroup)
+    fun selectCatalogChapter(uuid: String) = requestPageJump(uuid, currentGroup)
 
     fun updateTools(transform: (com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings) -> com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings) {
         viewModelScope.launch(exceptionHandler) {
@@ -653,7 +721,7 @@ class ReaderViewModel(
         if (currentState is ReaderUiState.Success) {
             val nextUuid = currentState.content.nextUuid
             if (nextUuid != null) {
-                loadChapter(currentComicPathWord, nextUuid, currentGroup)
+                requestPageJump(nextUuid, currentGroup)
             }
         }
     }
@@ -661,6 +729,10 @@ class ReaderViewModel(
     fun refreshCurrentChapter() {
         val comic = currentComicPathWord.ifEmpty { return }
         val chapter = currentChapterUuid.ifEmpty { return }
+        if (_uiState.value is ReaderUiState.Success && mutablePageJump.value?.chapter != chapter) {
+            setPageJump(null)
+            restoreFallback = null
+        }
         loadChapter(comic, chapter, currentGroup.ifEmpty { "default" }, preserveContent = true, trigger = "manual_refresh")
     }
 
@@ -719,6 +791,8 @@ sealed class ReaderUiState {
     data class Error(val message: String) : ReaderUiState()
     data class RiskControl(val reason: String) : ReaderUiState()
 }
+
+internal data class ReaderChapterJump(val chapter: String, val group: String, val page: Int, val fraction: Double)
 
 data class ReaderSessionChapter(val uuid: String, val group: String, val content: ChapterContent)
 

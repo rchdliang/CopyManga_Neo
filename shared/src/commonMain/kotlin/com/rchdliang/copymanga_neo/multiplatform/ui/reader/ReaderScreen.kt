@@ -157,25 +157,20 @@ fun ReaderScreen(
     if (LocalRouteActive.current) services.platform.ImmersiveEffect(screenOrient.takeIf { preferences != null })
 
     ActiveRouteLaunchedEffect(comicPathWord, chapterPathWord, groupPathWord) {
-        viewModel.openReader(comicPathWord, chapterPathWord, groupPathWord)
+        viewModel.openReader(comicPathWord, chapterPathWord, groupPathWord, initialPage, initialFraction)
     }
 
-    // 章节切换时的目标页码：null=保持当前页（方向切换/刷新），非null=跳转到指定页（切章/撤回）
-    val pendingInitialPage = remember { mutableStateOf<Int?>(initialPage.takeIf { it >= 0 }) }
-    val pendingInitialFraction =
-        remember { mutableStateOf<Double?>(initialFraction.takeIf { initialPage >= 0 }) }
-    val pendingInitialChapter =
-        remember { mutableStateOf<String?>(chapterPathWord.takeIf { initialPage >= 0 }) }
-
+    // 目标章加载成功后才把跳转交给布局。加载期间旧章节继续报告自己的位置。
+    val requestedJump by viewModel.pageJump.collectAsStateWithLifecycle()
+    val visibleJump = requestedJump?.takeIf { it.chapter == currentChapter?.chapterUuid }
+    val pendingInitialPage = remember(visibleJump) { mutableStateOf(visibleJump?.page) }
+    val pendingInitialFraction = remember(visibleJump) { mutableStateOf(visibleJump?.fraction) }
+    val pendingInitialChapter = remember(visibleJump) { mutableStateOf(visibleJump?.chapter) }
 
     ActiveRouteProgressFlushEffect(viewModel) { viewModel.flushPosition() }
     ActiveRouteLaunchedEffect(storageError) { storageError?.let { toastHost.showToast(it) } }
     ActiveRouteLaunchedEffect(toastMessage) {
         toastMessage?.let {
-            if (it.startsWith("加载失败") || it.startsWith("无法读取")) {
-                pendingInitialPage.value = null; pendingInitialFraction.value =
-                    null; pendingInitialChapter.value = null
-            }
             toastHost.showToast(it)
             viewModel.clearToastMessage()
         }
@@ -238,6 +233,7 @@ fun ReaderScreen(
                 pendingInitialPage = pendingInitialPage,
                 pendingInitialFraction = pendingInitialFraction,
                 pendingInitialChapter = pendingInitialChapter,
+                onInitialPositionConsumed = { visibleJump?.let(viewModel::consumePageJump) },
                 activeChapterUuid = state.chapterUuid,
                 sessionChapters = if (tools.continuousChapters) state.chapters else state.chapters.filter { it.uuid == state.chapterUuid },
                 tools = tools.copy(pageLayout = preferences?.pageLayout ?: DEFAULT_READER_PAGE_LAYOUT), onToolsChange = viewModel::updateTools,
@@ -258,11 +254,7 @@ fun ReaderScreen(
                 onAppendNext = { viewModel.appendNextChapter(it) }, appending = appending,
                 bookmarks = readerBookmarks.filter { it.comicPathWord == comicPathWord },
                 onToggleBookmark = viewModel::toggleBookmark,
-                onBookmarkSelected = { mark ->
-                    pendingInitialChapter.value = mark.chapterUuid
-                    pendingInitialFraction.value = mark.fraction
-                    viewModel.jumpToBookmark(mark)
-                },
+                onBookmarkSelected = viewModel::jumpToBookmark,
                 onBack = onNavigateBack, catalog = catalog,
                 onLoadCatalog = viewModel::loadCatalog,
                 onSelectCatalog = viewModel::selectCatalogChapter,
@@ -323,7 +315,8 @@ fun ReaderSuccessContent(
     services: ReaderUiServices? = null,
     externalModalVisible: Boolean = false,
     firstPageSingle: Boolean = true,
-    onFirstPageSingleChange: (Boolean) -> Unit = {}
+    onFirstPageSingleChange: (Boolean) -> Unit = {},
+    onInitialPositionConsumed: () -> Unit = {}
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val context = LocalPlatformContext.current
     val owner = LocalLifecycleOwner.current
@@ -656,10 +649,11 @@ fun ReaderSuccessContent(
         pendingInitialChapter?.value = null
         pendingInitialFraction?.value = null
         pendingInitialPage.value = null
+        if (explicit != null) onInitialPositionConsumed()
         return true
     }
     LaunchedEffect(
-        pages, spreads, isContinuous, spreadEnabled, dir, pendingInitialPage.value, pendingInitialChapter?.value,
+        pages, spreads, isContinuous, spreadEnabled, dir, pendingInitialPage.value, pendingInitialChapter?.value, pendingInitialFraction?.value,
         if (pendingInitialChapter?.value != null) activeChapterUuid else null
     ) {
         if (!ensureViewportPosition()) return@LaunchedEffect
@@ -852,7 +846,7 @@ fun ReaderSuccessContent(
         else if (next != null && tools.continuousChapters) {
             pendingChapter = next; onAppendNext(true)
         } else if (hasNextChapter) {
-            pendingInitialPage.value = 0; onNextChapter()
+            onNextChapter()
         } else toast.showToast("已是最后一章")
     }
 
@@ -862,7 +856,7 @@ fun ReaderSuccessContent(
         val target = pages.indexOfFirst { it.chapterUuid == previous && it.source != null }
         if (target >= 0) jump(target)
         else if (hasPrevChapter) {
-            pendingInitialPage.value = 0; onPrevChapter()
+            onPrevChapter()
         } else toast.showToast("已是第一章")
     }
 
@@ -1277,7 +1271,6 @@ fun ReaderSuccessContent(
     if (showBookmarks) {
         val group = chapters.firstOrNull { it.uuid == displayedPage?.chapterUuid }?.group
         ReaderBookmarksDialog(bookmarks, onSelect = { mark ->
-            pendingInitialPage.value = mark.page
             showBookmarks = false
             onBookmarkSelected(mark)
         }, onDismiss = { showBookmarks = false },
@@ -1285,7 +1278,7 @@ fun ReaderSuccessContent(
     }
     if (showCatalog) ReaderCatalogDialog(
         catalog, page?.chapterUuid.orEmpty(),
-        onSelect = { pendingInitialPage.value = 0; showCatalog = false; onSelectCatalog(it) },
+        onSelect = { showCatalog = false; onSelectCatalog(it) },
         onRetry = onLoadCatalog, onDismiss = { showCatalog = false })
     if (showImageMenu) ReaderImageActionDialog(
         metadataText(selectedTitle), selectedSource,

@@ -610,7 +610,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
         }
         "reader" -> ReaderScreen(chapterPathWord = route.chapter, comicPathWord = route.path, chapterName = route.chapterName,
             groupPathWord = route.group, onNavigateBack = back, initialPage = route.page, initialFraction = route.fraction,
-            viewModel = models.get(route.id) { ReaderViewModel(r.manga, r.readerPreferences, r.downloads, r.readingProgress, r.readerTools, r.localReading, r.sessions, r.shelfReading) },
+            viewModel = models.get(route.id) { ReaderViewModel(r.manga, r.readerPreferences, r.downloads, r.readingProgress, r.readerTools, r.localReading, r.sessions, r.shelfReading, it) },
             services = ReaderUiServices(p.reader, p.imageLoader,
                 models.get(route.id) { ReaderImageActionsViewModel(r.images, it) },
                 models.get(route.id) { ReaderCommentModels(r.comments, r.users, r.manga, r.sessions) },

@@ -511,6 +511,40 @@ class PortableAppGraphTest {
         } finally { model.viewModelScope.cancel(); graph.close(); Dispatchers.resetMain(); root.toFile().deleteRecursively() }
     }
 
+    @Test fun recreatedComicReaderRestoresTheActiveChapterAndGroupForThisVisit() = runTest {
+        val root = Files.createTempDirectory("reader-restore-visit-")
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val graph = PortableAppGraph.create(services(root), backgroundScope)
+        val r = graph.repositories
+        val manga = object : MangaRepository by r.manga {
+            override suspend fun getChapterContent(comicPathWord: String, chapterUuid: String, group: String) =
+                Result.success(ChapterContent(listOf("page"), null, null, chapterUuid))
+        }
+        val handle = androidx.lifecycle.SavedStateHandle()
+        fun reader(state: androidx.lifecycle.SavedStateHandle) = ReaderViewModel(manga, r.readerPreferences,
+            r.downloads, r.readingProgress, r.readerTools, r.localReading, r.sessions, r.shelfReading, state)
+        val first = reader(handle)
+        var restored: ReaderViewModel? = null
+        try {
+            first.openReader("book", "first", "g1")
+            first.uiState.first { it is ReaderUiState.Success }
+            first.loadChapter("book", "second", "g2")
+            first.uiState.first { it is ReaderUiState.Success && it.chapterUuid == "second" }
+            first.openReader("book", "first", "g1")
+            runCurrent()
+            assertEquals("second", assertIs<ReaderUiState.Success>(first.uiState.value).chapterUuid)
+            val next = reader(androidx.lifecycle.SavedStateHandle(handle.keys().associateWith { handle.get<String>(it) }))
+            restored = next
+            next.openReader("book", "first", "g1")
+            val state = assertIs<ReaderUiState.Success>(next.uiState.first { it is ReaderUiState.Success || it is ReaderUiState.Error })
+            assertEquals("second", state.chapterUuid)
+            assertEquals("g2", state.chapters.single().group)
+        } finally {
+            first.viewModelScope.cancel(); restored?.viewModelScope?.cancel()
+            graph.close(); Dispatchers.resetMain(); root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun shelfCatalogUsesGlobalLatestChapterEvenWhenAnotherGroupAppearsLast() = runTest {
         val root = Files.createTempDirectory("shelf-global-latest-")
         val graph = PortableAppGraph.create(services(root), backgroundScope)
