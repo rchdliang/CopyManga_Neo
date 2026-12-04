@@ -64,7 +64,7 @@ class NovelFullTextReaderUiTest {
             MaterialTheme {
                 CompositionLocalProvider(LocalNovelTextConverter provides converter.value,
                     LocalUiPlatform provides host, LocalNovelReaderPlatform provides host) {
-                    NovelReaderContent(NovelUiState(reader = volume),
+                    NovelReaderContent(NovelReaderState(reader = volume),
                         preferences.value, initialPosition = record, annotations = listOf(annotation),
                         actions = NovelReaderActions(position = { reports += it }))
                 }

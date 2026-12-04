@@ -1,45 +1,23 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.SearchOff
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,18 +28,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.rchdliang.copymanga_neo.domain.model.ComicFilterOption
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
 import com.rchdliang.copymanga_neo.domain.model.CommentTarget
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.NovelTag
 import com.rchdliang.copymanga_neo.domain.model.NovelVolume
-import com.rchdliang.copymanga_neo.domain.model.QueryType
 import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
-import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsViewModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsViewModel
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailActions
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailAuthor
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailBrief
@@ -77,72 +55,35 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailToolbar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ChapterTitleItem
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadManageBottomBar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadSelectionTopBar
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.GridLoadMoreEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCoverSharedElement
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.currentComicTransitionData
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.isComicSharedTransitionActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.AllTagsScreen
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchCategorySelector
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchOptionRow
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchPage
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchResultsHeader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
 
 @Composable
-internal fun novelRouteState(viewModel: NovelViewModel): NovelUiState {
+internal fun NovelDetailScreen(
+    viewModel: NovelDetailViewModel, comments: CommentsViewModel,
+    onVolume: (String, LocalReadingRecord?, NovelReaderSeed) -> Unit, onAuthor: (NovelTag) -> Unit, onTheme: (NovelTag) -> Unit,
+    onBack: () -> Unit
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToastHost.current
     ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
     ActiveRouteLaunchedEffect(state.notice) { state.notice?.let { toast.showToast(it); viewModel.clearNotice() } }
-    return state
-}
-
-@Composable
-internal fun NovelDiscoveryScreen(state: NovelUiState, viewModel: NovelViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
-    var showTags by rememberSaveable { mutableStateOf(false) }
-    val resultsState = rememberSaveableStateHolder()
-    BackHandler(enabled = showTags, isTransient = true) { showTags = false }
-    if (showTags) {
-        AllTagsScreen(
-            tags = state.tags.map { ComicFilterOption(it.name, it.path, it.count) },
-            selectedPath = state.theme.takeIf { it.isNotBlank() },
-            onSelect = { tag ->
-                showTags = false
-                viewModel.filter("", "", state.ordering, tag?.pathWord.orEmpty())
-            },
-            onBack = { showTags = false }, isLoading = state.tagsLoading,
-            error = state.tagsError, onRefresh = viewModel::refreshTags
-        )
-        return
-    }
-    resultsState.SaveableStateProvider("results") {
-        NovelPageBody(state, viewModel::retry, Modifier.statusBarsPadding()) {
-            NovelDiscovery(state, onFilter = { query, type, order, theme -> viewModel.filter(query, type, order, theme) },
-                onOpen = onOpen, onMore = viewModel::loadMore, onRetry = viewModel::retryPage,
-                onTags = { showTags = true; viewModel.refreshTags() }, onBack = onBack,
-                onSort = viewModel::sortDiscovery, onRefresh = viewModel::refresh, onRefreshTags = viewModel::refreshTags)
-        }
-    }
-}
-
-@Composable
-internal fun NovelDetailScreen(
-    state: NovelUiState, viewModel: NovelViewModel, comments: CommentsViewModel,
-    onVolume: (String, LocalReadingRecord?) -> Unit, onAuthor: (NovelTag) -> Unit, onTheme: (NovelTag) -> Unit,
-    onBack: () -> Unit
-) {
     val local by viewModel.localData.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshShelfState() }
-    NovelPageBody(state, viewModel::retry) {
-        NovelDetailContent(state, local.records, commentsViewModel = comments, onVolume = onVolume,
+    NovelPageBody(state.error, state.busy, viewModel::retry) {
+        NovelDetailContent(state, local.records, commentsViewModel = comments, onVolume = { id, anchor ->
+            onVolume(id, anchor, NovelReaderSeed(state.owner, state.mode, state.book,
+                state.volumes.takeUnless { state.volumesLoading || state.volumesError != null }.orEmpty()))
+        },
             onAuthor = onAuthor, onTheme = onTheme, onAddToShelf = viewModel::toggleShelf,
             onEnterDownloadMode = viewModel::enterDownloadManagement, onExitDownloadMode = viewModel::exitDownloadManagement,
             onToggleVolumeSelection = viewModel::toggleVolumeSelection, onSelectAllVolumes = viewModel::selectAllVolumes,
-            onInvertVolumeSelection = viewModel::invertVolumeSelection, onSelectVolumeRange = viewModel::selectVolumeRange,
+            onInvertVolumeSelection = viewModel::invertVolumeSelection, onClearVolumeSelection = viewModel::clearVolumeSelection, onSelectVolumeRange = viewModel::selectVolumeRange,
             onApplyVolumeChanges = viewModel::applyVolumeDownloadChanges,
             onRetryInfo = viewModel::retryBookInfo, onRetryVolumes = viewModel::retryVolumes,
             onBack = onBack, onRefresh = viewModel::retry)
@@ -150,183 +91,8 @@ internal fun NovelDetailScreen(
 }
 
 @Composable
-private fun NovelPageBody(state: NovelUiState, onRetry: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).then(modifier)) {
-            state.error?.let { error ->
-                Surface(Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                        TextButton(onClick = onRetry, enabled = !state.busy) {
-                            Text("重试", color = MaterialTheme.colorScheme.onErrorContainer)
-                        }
-                    }
-                }
-            }
-            content()
-        }
-    }
-}
-
-/** 复用漫画搜索框、封面卡及题材页面，请求模式由全局设置决定。 */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun NovelDiscovery(
-    state: NovelUiState,
-    onFilter: (String, String, String, String) -> Unit = { _, _, _, _ -> },
-    onOpen: (String) -> Unit = {}, onMore: () -> Unit = {},
-    onTags: () -> Unit = {}, onBack: () -> Unit = {}, onRetry: () -> Unit = {},
-    onSort: (String) -> Unit = {}, onRefresh: () -> Unit = {},
-    onRefreshTags: () -> Unit = {}
-) {
-    val resultMode = state.query.isNotBlank()
-    val queryType = QueryType.entries.firstOrNull { it.value == state.searchType }
-    var query by rememberSaveable(state.query) { mutableStateOf(state.query) }
-    var compactLayout by rememberSaveable { mutableStateOf(false) }
-    val grid = rememberLazyGridState()
-    var scrollRevision by rememberSaveable { mutableIntStateOf(state.browseRevision) }
-    LaunchedEffect(state.browseRevision) {
-        if (scrollRevision != state.browseRevision) {
-            grid.scrollToItem(0)
-            scrollRevision = state.browseRevision
-        }
-    }
-    GridLoadMoreEffect(
-        grid, state.hasMore && state.books.isNotEmpty() && !state.busy &&
-                !state.loadingMore && state.error == null && state.loadMoreError == null,
-        state.books.size, onMore
-    )
-    val submit: (String) -> Unit = { onFilter(it.trim(), state.searchType, state.ordering, "") }
-    val share = if (resultMode) ShareTarget.novelSearch(state.query, queryType) else null
-    SearchPage(
-        query = query, onQueryChange = { query = it }, onSearch = submit,
-        onClear = { query = ""; onFilter("", "", state.ordering, "") },
-        onBack = onBack, shareTarget = share, placeholder = "搜索轻小说",
-        isRefreshing = state.busy && state.books.isNotEmpty(), onRefresh = onRefresh,
-        applySystemInsets = false
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            MouseDragLazyVerticalGrid(
-                state = grid,
-                columns = if (compactLayout) GridCells.Fixed(comicGridColumns(maxWidth - 32.dp))
-                else GridCells.Adaptive(360.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (resultMode) {
-                            SearchCategorySelector(
-                                queryType,
-                                onSelected = {
-                                    onFilter(
-                                        query.trim(),
-                                        it?.value.orEmpty(),
-                                        state.ordering,
-                                        ""
-                                    )
-                                },
-                                queryTypes = listOf(QueryType.NAME, QueryType.AUTHOR)
-                            )
-                        }
-                        SearchResultsHeader(
-                            resultMode, state.total, compactLayout,
-                            onLayoutToggle = { compactLayout = !compactLayout },
-                            ordering = state.ordering, onOrdering = onSort, allowAscending = false
-                        )
-                        if (!resultMode) {
-                            val themes =
-                                state.tags.map { ComicFilterOption(it.name, it.path, it.count) }
-                            SearchOptionRow(
-                                "题材", themes, themes.firstOrNull { it.pathWord == state.theme },
-                                onSelected = {
-                                    onFilter(
-                                        "",
-                                        "",
-                                        state.ordering,
-                                        it?.pathWord.orEmpty()
-                                    )
-                                },
-                                onAllTags = onTags,
-                                promotedPath = state.promotedTheme?.path
-                            )
-                            state.tagsError?.let {
-                                TextButton(onClick = onRefreshTags) {
-                                    Text(
-                                        "题材数量更新失败，点击重试",
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (state.books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (!state.busy && state.error == null) {
-                            EmptyContent(
-                                icon = Icons.Outlined.SearchOff,
-                                title = "没有找到作品",
-                                description = "试试其他关键词或筛选条件。"
-                            )
-                        } else {
-                            if (state.busy) LoadingIndicator()
-                            Text(
-                                if (state.busy) "正在加载轻小说…" else "作品暂时无法加载",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                items(state.books, key = { it.path }) { book ->
-                    NovelTransitionCard(
-                        book = book, source = "browse", compact = compactLayout,
-                        onClick = { onOpen(book.path) })
-                }
-                if (state.books.isNotEmpty()) item(
-                    key = "page_status",
-                    span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        when {
-                            state.loadingMore -> LoadingIndicator()
-                            state.loadMoreError != null -> {
-                                Text(
-                                    state.loadMoreError,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                FilledTonalButton(onClick = onRetry) {
-                                    Text("重试", color = LocalContentColor.current)
-                                }
-                            }
-
-                            !state.hasMore -> Text(
-                                "已加载全部作品",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun NovelDetailContent(
-    state: NovelUiState, records: List<LocalReadingRecord>,
+    state: NovelDetailState, records: List<LocalReadingRecord>,
     commentsViewModel: CommentsViewModel? = null,
     onAuthor: (NovelTag) -> Unit = {}, onTheme: (NovelTag) -> Unit = {},
     onVolume: (String, LocalReadingRecord?) -> Unit = { _, _ -> },
@@ -594,42 +360,6 @@ private fun NovelDetailContent(
 }
 
 
-@Preview(name = "小说发现 · 手机", showBackground = true, widthDp = 412, heightDp = 900)
-@Preview(
-    name = "小说发现 · 平板深色",
-    showBackground = true,
-    widthDp = 840,
-    heightDp = 900,
-    uiMode = 0x20 // Android-compatible preview NIGHT_YES metadata, without an Android dependency.
-)
-@Composable
-private fun NovelDiscoveryPreview() {
-    com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
-        NovelDiscovery(
-            NovelUiState(
-                tags = listOf("冒险", "奇幻", "校园", "恋爱", "科幻", "推理", "日常", "异世界")
-                    .mapIndexed { index, name -> NovelTag(name, "preview-tag-$index") },
-                books = listOf(
-                    NovelBook(
-                        "a",
-                        "狼与香辛料",
-                        "preview://novel-cover",
-                        listOf(NovelTag("支仓冻砂", "author")),
-                        updated = "最近更新"
-                    ),
-                    NovelBook(
-                        "b",
-                        "奇诺之旅",
-                        "preview://novel-cover",
-                        listOf(NovelTag("时雨泽惠一", "author2")),
-                        updated = "连载中"
-                    )
-                )
-            )
-        )
-    }
-}
-
 @Preview(name = "小说详情", showBackground = true, widthDp = 412, heightDp = 860)
 @Preview(
     name = "小说详情 · 平板深色", showBackground = true, widthDp = 840, heightDp = 900,
@@ -641,7 +371,7 @@ private fun NovelDetailPreview() {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
                 NovelDetailContent(
-                    NovelUiState(
+                    NovelDetailState(
                         book = NovelBook(
                             "a",
                             "狼与香辛料",
@@ -667,7 +397,7 @@ private fun NovelDetailPreview() {
 private fun NovelDetailLoadingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
-            NovelUiState(
+            NovelDetailState(
                 busy = true,
                 bookLoading = true, volumesLoading = true
             ), emptyList()
@@ -685,7 +415,7 @@ private fun NovelDetailLoadingPreview() {
 private fun NovelDetailMissingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
-            NovelUiState(
+            NovelDetailState(
                 book = NovelBook("missing-pathword", "missing-pathword", "", emptyList()),
                 volumesError = "分卷目录加载失败"
             ), emptyList()
@@ -703,23 +433,11 @@ private fun NovelDetailMissingPreview() {
 private fun NovelDetailPartialPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme {
         NovelDetailContent(
-            NovelUiState(
+            NovelDetailState(
                 detailPath = "sample",
                 bookError = "作品详情加载失败",
                 volumes = listOf(NovelVolume("1", "第一卷", 1, null, null))
             ), emptyList()
         )
     }
-}
-
-@Preview(name = "轻小说 · 加载", showBackground = true, widthDp = 412)
-@Composable
-private fun NovelLoadingPreview() {
-    com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme { NovelDiscovery(NovelUiState(busy = true)) }
-}
-
-@Preview(name = "轻小说 · 空状态", showBackground = true, widthDp = 412)
-@Composable
-private fun NovelEmptyPreview() {
-    com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme { NovelDiscovery(NovelUiState()) }
 }

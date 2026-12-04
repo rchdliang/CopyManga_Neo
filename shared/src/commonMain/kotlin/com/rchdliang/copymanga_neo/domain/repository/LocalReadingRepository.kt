@@ -17,6 +17,7 @@ interface LocalReadingRepository {
     fun flushAsync()
     suspend fun flush(): Result<Unit>
     suspend fun toggleBookmark(r: LocalReadingRecord): Result<Unit>
+    suspend fun setBookmark(record: LocalReadingRecord, present: Boolean): Result<Unit>
     suspend fun updateMetadata(
         owner: String,
         kind: String,

@@ -32,6 +32,9 @@ data class LocalReadingRecord(
             path,
             chapter
         )
+    fun sameBookmarkPosition(other: LocalReadingRecord): Boolean =
+        key == other.key && page == other.page && section == other.section && line == other.line && character == other.character
+
     val bookKey: String
         get() = com.rchdliang.copymanga_neo.domain.reading.ReadingMergePolicy.key(
             owner,

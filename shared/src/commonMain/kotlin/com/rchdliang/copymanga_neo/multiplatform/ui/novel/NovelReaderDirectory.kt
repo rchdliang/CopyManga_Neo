@@ -107,7 +107,7 @@ import kotlin.math.roundToInt
 /** 手机使用底部圆角面板，大窗口使用左侧目录；面板始终覆盖正文，不触发阅读重排。 */
 @Composable
 internal fun NovelReaderDirectoryOverlay(
-    state: NovelUiState,
+    state: NovelReaderState,
     currentLine: Int,
     volumeProgress: Float,
     bookmarks: List<LocalReadingRecord>,
@@ -184,7 +184,7 @@ private sealed interface NovelDirectoryRow {
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NovelReaderDirectory(
-    state: NovelUiState,
+    state: NovelReaderState,
     currentLine: Int,
     volumeProgress: Float,
     bookmarks: List<LocalReadingRecord>,
@@ -592,7 +592,7 @@ private fun NovelReaderDirectoryPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             NovelReaderDirectory(
-                NovelUiState(
+                NovelReaderState(
                     reader = volume, volumes = listOf(
                         volume.volume.copy(id = "previous", name = "序卷", index = -1),
                         volume.volume,

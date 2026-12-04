@@ -10,12 +10,3 @@ internal sealed interface NovelEntry {
     data class Detail(val path: String, val ordering: String = NovelDefaultOrder) : NovelEntry
     data class Reader(val path: String, val volumeId: String, val record: LocalReadingRecord? = null) : NovelEntry
 }
-
-internal fun NovelEntry.initialState(): NovelUiState = when (this) {
-    is NovelEntry.Discovery -> NovelUiState(
-        busy = true, ordering = ordering, query = authorName, searchType = if (authorName.isEmpty()) "" else "author",
-        promotedTheme = tag, theme = tag?.path.orEmpty()
-    )
-    is NovelEntry.Detail -> NovelUiState(detailPath = path, ordering = ordering, busy = true, bookLoading = true, volumesLoading = true)
-    is NovelEntry.Reader -> NovelUiState(detailPath = path, busy = true)
-}

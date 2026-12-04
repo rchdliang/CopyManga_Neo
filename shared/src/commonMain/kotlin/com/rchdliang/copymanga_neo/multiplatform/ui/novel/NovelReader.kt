@@ -168,10 +168,16 @@ internal data class NovelReaderActions(
 
 @Composable
 internal fun NovelReader(
-    state: NovelUiState, viewModel: NovelViewModel, onBack: () -> Unit,
+    viewModel: NovelReaderViewModel, onBack: () -> Unit,
     illustrations: NovelIllustrationsViewModel,
     platform: com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val toast = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost.current
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(state.notice) {
+        state.notice?.let { toast.showToast(it); viewModel.clearNotice() }
+    }
     ActiveRouteProgressFlushEffect(viewModel) { viewModel.flushPosition() }
     val committedActive by rememberUpdatedState(LocalRouteActive.current)
     val reportingLifecycle = LocalLifecycleOwner.current.lifecycle
@@ -186,7 +192,6 @@ internal fun NovelReader(
             .collectAsStateWithLifecycle(initialValue = null)
     }
     val exportState by illustrations.state.collectAsStateWithLifecycle()
-    val toast = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost.current
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(exportState.pending) {
         illustrations.launchPending(platform)
     }
@@ -270,7 +275,7 @@ private fun NovelReaderWindow(keepScreenOn: Boolean, controlsVisible: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NovelReaderContent(
-    state: NovelUiState,
+    state: NovelReaderState,
     preferences: NovelReaderPreferences = NovelReaderPreferences(),
     bookmarks: List<LocalReadingRecord> = emptyList(),
     initialPosition: LocalReadingRecord? = null,
@@ -335,7 +340,7 @@ internal fun NovelReaderContent(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun NovelReaderBody(
-    state: NovelUiState, volume: NovelReadingVolume, preferences: NovelReaderPreferences,
+    state: NovelReaderState, volume: NovelReadingVolume, preferences: NovelReaderPreferences,
     bookmarks: List<LocalReadingRecord>, initialPosition: LocalReadingRecord?,
     onBack: () -> Unit, actions: NovelReaderActions, initiallyShowControls: Boolean,
     annotations: List<NovelAnnotation>,
@@ -892,7 +897,7 @@ private fun NovelReaderPreview() {
     var preferences by remember { mutableStateOf(NovelReaderPreferences(mode = if (tablet) "PAGED" else "SCROLL")) }
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         NovelReaderContent(
-            NovelUiState(reader = previewNovelVolume()),
+            NovelReaderState(reader = previewNovelVolume()),
             preferences = preferences,
             actions = NovelReaderActions(preferences = { preferences = it })
         )
@@ -905,7 +910,7 @@ private fun NovelReaderPreview() {
 private fun NovelReaderControlsPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
         NovelReaderContent(
-            NovelUiState(reader = previewNovelVolume()),
+            NovelReaderState(reader = previewNovelVolume()),
             initiallyShowControls = true
         )
     }
@@ -915,7 +920,7 @@ private fun NovelReaderControlsPreview() {
 @Composable
 private fun NovelReaderLoadingPreview() {
     com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme(dynamicColor = false) {
-        NovelReaderContent(NovelUiState(busy = true))
+        NovelReaderContent(NovelReaderState(busy = true))
     }
 }
 

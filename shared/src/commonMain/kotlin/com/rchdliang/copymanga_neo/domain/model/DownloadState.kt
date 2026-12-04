@@ -6,7 +6,9 @@ enum class DownloadKind { COMIC, NOVEL }
 fun comicDownloadKey(path: String) = "comic:${path.length}:$path"
 /** 下载内容按作品共享；mode/owner 仅保留调用方的请求来源信息。 */
 fun novelDownloadKey(mode: RequestMode, owner: String, path: String) =
-    "novel:${path.length}:$path"
+    novelDownloadKey(path)
+
+fun novelDownloadKey(path: String) = "novel:${path.length}:$path"
 
 @kotlinx.serialization.Serializable
 enum class ChapterDownloadStatus { NOT_DOWNLOADED, WAITING, DOWNLOADING, DOWNLOADED, ERROR }

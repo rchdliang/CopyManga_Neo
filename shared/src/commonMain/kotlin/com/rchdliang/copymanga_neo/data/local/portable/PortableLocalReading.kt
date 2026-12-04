@@ -170,10 +170,17 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
             else s.copy(records = s.records.map { if (it.key == r.key) it.copy(completed = true) else it })
         } }
     }
-    override suspend fun toggleBookmark(r: LocalReadingRecord) = mutate { s ->
-        fun same(value: LocalReadingRecord) = value.key == r.key && value.page == r.page && value.section == r.section && value.line == r.line && value.character == r.character
-        s.copy(bookmarks = if (s.bookmarks.any(::same)) s.bookmarks.filterNot(::same)
-            else s.bookmarks + r.copy(title = safeBookTitle(r.path, r.title)))
+    override suspend fun toggleBookmark(r: LocalReadingRecord) = writeBookmark(r, null)
+    override suspend fun setBookmark(record: LocalReadingRecord, present: Boolean) = writeBookmark(record, present)
+
+    private suspend fun writeBookmark(record: LocalReadingRecord, present: Boolean?) = mutate { state ->
+        val exists = state.bookmarks.any(record::sameBookmarkPosition)
+        val desired = present ?: !exists
+        when {
+            desired == exists -> state
+            desired -> state.copy(bookmarks = state.bookmarks + record.copy(title = safeBookTitle(record.path, record.title)))
+            else -> state.copy(bookmarks = state.bookmarks.filterNot(record::sameBookmarkPosition))
+        }
     }.onSuccess { onSyncBoundary() }
     override suspend fun updateMetadata(owner: String, kind: String, path: String, title: String, cover: String, authors: String): Result<Unit> {
         fun enrich(r: LocalReadingRecord) = if (r.owner == owner && r.kind == kind && r.path == path) r.copy(
