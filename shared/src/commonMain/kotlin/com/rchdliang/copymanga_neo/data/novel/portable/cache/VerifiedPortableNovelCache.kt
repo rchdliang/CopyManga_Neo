@@ -23,6 +23,10 @@ import kotlinx.serialization.json.jsonObject
 @Serializable
 private data class MetadataDocument(val accessed: Long, val value: kotlinx.serialization.json.JsonElement)
 
+/** 清理时只读分卷清单的版本和下载标记。缺少明确标记时保留文件。 */
+@Serializable
+private data class VolumeDownloadStatus(val version: Int, @SerialName("download_requested") val requested: Boolean)
+
 @Serializable
 private data class VolumeManifest(
     val version: Int = 3,
@@ -258,9 +262,26 @@ class VerifiedPortableNovelCache(
                 dir == directory(path, volume.id)) storage.remove(dir)
         }
     }
+    private suspend fun temporaryVolumes(): Map<String, List<String>> =
+        storage.list(root).groupBy { it.substringBeforeLast('/') }.filterKeys { dir ->
+            if (!digestPattern.matches(dir.removePrefix("$root/"))) return@filterKeys false
+            val status = try {
+                val bytes = storage.read("$dir/manifest.json", JSON_LIMIT) ?: return@filterKeys false
+                json.decodeFromString<VolumeDownloadStatus>(bytes.decodeToString(throwOnInvalidSequence = true))
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: IllegalArgumentException) { return@filterKeys false }
+            catch (_: CharacterCodingException) { return@filterKeys false }
+            status.version == 3 && !status.requested
+        }
+
     override suspend fun clear() = mutex.withLock {
         cacheGeneration.value += 1
-        storage.remove("novel")
+        storage.remove("novel/metadata")
+        for ((dir, files) in temporaryVolumes()) {
+            // Keep the manifest until the payload is gone so a failed cleanup can be retried.
+            for (file in files) if (file != "$dir/manifest.json") storage.remove(file)
+            storage.remove(dir)
+        }
     }
     override suspend fun readMetadata(key: String): String? = mutex.withLock {
         require(digestPattern.matches(key)) { "Invalid metadata key" }
@@ -293,7 +314,10 @@ class VerifiedPortableNovelCache(
         }
     }
     override suspend fun usage(): NovelCacheUsage = mutex.withLock {
-        NovelCacheUsage(storage.list("novel").sumOf { storage.size(it) }, scan().size)
+        val volumes = temporaryVolumes()
+        val metadataBytes = storage.list("novel/metadata").sumOf { storage.size(it) }
+        val volumeBytes = volumes.values.sumOf { files -> files.sumOf { storage.size(it) } }
+        NovelCacheUsage(metadataBytes + volumeBytes, volumes.size)
     }
     companion object {
         private const val METADATA_MAX_AGE = 30L * 24 * 60 * 60 * 1000

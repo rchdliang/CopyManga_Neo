@@ -96,7 +96,7 @@ class NetworkLogViewModel(
     }
 }
 
-/** 数据管理中的本地日志开关及系统文件导出入口。 */
+/** 存储与数据中的本地日志开关及系统文件导出入口。 */
 @Composable
 internal fun NetworkLogCard(viewModel: NetworkLogViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()

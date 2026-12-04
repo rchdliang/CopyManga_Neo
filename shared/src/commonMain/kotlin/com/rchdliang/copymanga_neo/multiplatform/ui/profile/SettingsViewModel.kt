@@ -188,7 +188,7 @@ class SettingsViewModel(
     fun clearImageCache() = clearCache(false, "图片缓存已清理") { storage.clearImageCache() }
 
     fun clearNovelCache() =
-        clearCache(true, "小说正文、插图和接口缓存已清理") { storage.clearNovelCache() }
+        clearCache(true, "小说阅读缓存已清理") { storage.clearNovelCache() }
 
     private fun clearCache(novel: Boolean, success: String, action: suspend () -> Result<Unit>) {
         if (uiState.value.clearingCache) return

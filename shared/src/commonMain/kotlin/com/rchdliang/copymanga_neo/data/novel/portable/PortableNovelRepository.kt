@@ -91,10 +91,15 @@ class PortableNovelRepository(
         }
         withBook(path) {
             client.state.requireCurrent(generation)
+            fun cacheIsCurrent() = forDownload || cache.generation == cacheGeneration
             suspend fun <T> commit(block: suspend () -> T): T = indexMutex.withLock {
-                check(cache.generation == cacheGeneration) { "小说缓存已清理，请重新打开" }
+                check(cacheIsCurrent()) { "小说缓存已清理，请重新打开" }
                 client.state.requireCurrent(generation)
                 block()
+            }
+            suspend fun indexVolume() {
+                if (forDownload) cache.markDownloadRequested(mode, owner, path, id)
+                updateCachedVolume(path, id)
             }
 
             var selected: CopyMangaClient? = null
@@ -108,7 +113,9 @@ class PortableNovelRepository(
                 return download
             }
 
-            var reading = readCached(mode, owner, path, id)
+            var reading = if (forDownload && !refresh) commit {
+                readCached(mode, owner, path, id)?.also { indexVolume() }
+            } else readCached(mode, owner, path, id)
             if (refresh || reading == null) {
                 onProgress(NovelCacheProgress(NovelCacheStage.TEXT))
                 val response = api(mode, owner, listOf("book", path, "volume", id), selected = networkClient(),
@@ -135,15 +142,7 @@ class PortableNovelRepository(
                 currentCoroutineContext().ensureActive()
                 onProgress(NovelCacheProgress(NovelCacheStage.TEXT, bytes = bytes.size.toLong()))
                 reading = commit {
-                    cache.publish(mode, owner, path, id, metadata.toString(), bytes).also {
-                        if (!forDownload) updateCachedVolume(path, id)
-                    }
-                }
-            }
-            if (forDownload) {
-                commit {
-                    cache.markDownloadRequested(mode, owner, path, id)
-                    updateCachedVolume(path, id)
+                    cache.publish(mode, owner, path, id, metadata.toString(), bytes).also { indexVolume() }
                 }
             }
             var current = requireNotNull(reading)
@@ -170,14 +169,14 @@ class PortableNovelRepository(
                 } finally {
                     if (savedImage) withContext(NonCancellable) {
                         indexMutex.withLock {
-                            if (cache.generation == cacheGeneration) {
+                            if (cacheIsCurrent()) {
                                 current = requireNotNull(updateCachedVolume(path, id)) { "小说缓存已清理" }
                             }
                         }
                     }
                 }
             }
-            check(cache.generation == cacheGeneration) { "小说缓存已清理，请重新打开" }
+            check(cacheIsCurrent()) { "小说缓存已清理，请重新打开" }
             client.state.requireCurrent(generation)
             current
         }
@@ -214,9 +213,13 @@ class PortableNovelRepository(
     }
     override suspend fun cacheUsage():Result<NovelCacheUsage> = result { cache.usage() }
     override suspend fun clearCache():Result<Unit> = result { indexMutex.withLock {
-        cache.clear()
-        mutableCached.value = emptyList()
-        cacheIndexed = true
+        cacheIndexed = false
+        try {
+            cache.clear()
+        } finally {
+            publishCached()
+            cacheIndexed = true
+        }
     } }
     private suspend fun updateCachedVolume(path: String, id: String): NovelReadingVolume? {
         val updated = cache.snapshot(path, id)

@@ -198,7 +198,7 @@ internal class ScopedRestore(
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* An orphan is not live data; retry cleanup on the next operation. */ }
         if (t == null) return null
-        if (t.phase == "unlock") return "请在数据管理中解锁已导入的登录状态"
+        if (t.phase == "unlock") return "请在存储与数据中解锁已导入的登录状态"
         if (t.phase != "committed") {
             val changes = if (t.phase == "prepared") {
                 val built = try { plan(t) } catch (e: CancellationException) { throw e }
@@ -227,7 +227,7 @@ internal class ScopedRestore(
             val retained = "incoming/accounts.enc"
             val stage = area(t.id)
             stage.list().filterNot { it == retained }.forEach { stage.remove(it) }
-            return "备份已恢复，请在数据管理中解锁本次登录状态"
+            return "备份已恢复，请在存储与数据中解锁本次登录状态"
         }
         discard(t)
         return "所选备份项目已恢复"

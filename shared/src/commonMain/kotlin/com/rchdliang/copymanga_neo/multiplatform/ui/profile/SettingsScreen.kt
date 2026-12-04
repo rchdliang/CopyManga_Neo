@@ -61,8 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
@@ -77,17 +75,17 @@ internal fun SettingsScreen(
     onNavigateToAbout: () -> Unit = {},
     onNavigateToData: () -> Unit = {},
     viewModel: SettingsViewModel,
-    onManageDownloads: () -> Unit,
     destination: SettingsDestination = SettingsDestination.OVERVIEW,
     embedded: Boolean = false,
-    overviewLayout: (@Composable (appPreferences: @Composable () -> Unit) -> Unit)? = null,
+    overviewLayout: (@Composable (
+        readingAndDownloads: @Composable () -> Unit, appPreferences: @Composable () -> Unit
+    ) -> Unit)? = null,
     onOpenDestination: (SettingsDestination) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toast = LocalToastHost.current
     val platform = requireProfilePlatform()
     val scope = rememberCoroutineScope()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStorage() }
     ActiveRouteLaunchedEffect(state.message) {
         state.message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
@@ -115,8 +113,6 @@ internal fun SettingsScreen(
         onOrientationChange = viewModel::setScreenOrientation,
         onFirstPageSingleChange = viewModel::setFirstPageSingle,
         onReaderReset = viewModel::resetReaderDefaults,
-        onRefreshStorage = viewModel::refreshStorage,
-        onManageDownloads = onManageDownloads,
         notificationSettingsUnavailableReason = platform.notificationSettingsUnavailableReason,
         onNotificationSettings = {
             scope.launch {
@@ -153,14 +149,12 @@ internal fun SettingsPage(
     onOrientationChange: (String) -> Unit = {},
     onFirstPageSingleChange: (Boolean) -> Unit = {},
     onReaderReset: () -> Unit = {},
-    onRefreshStorage: () -> Unit = {},
-    onManageDownloads: () -> Unit = {},
     onNotificationSettings: () -> Unit = {},
     notificationSettingsUnavailableReason: String? = null,
     destination: SettingsDestination = SettingsDestination.OVERVIEW,
     embedded: Boolean = false,
     overviewLayout: (@Composable (
-        appPreferences: @Composable () -> Unit
+        readingAndDownloads: @Composable () -> Unit, appPreferences: @Composable () -> Unit
     ) -> Unit)? = null,
     onOpenDestination: (SettingsDestination) -> Unit = {}
 ) {
@@ -168,27 +162,26 @@ internal fun SettingsPage(
     var downloadNumber by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.isLoading && !state.isSaving
     val reader = state.readerDefaults
-    fun size(bytes: Long?) = bytes?.let { formatStorageBytes(it) } ?: "正在统计"
     val content: @Composable ColumnScope.() -> Unit = {
         when (destination) {
             SettingsDestination.OVERVIEW -> {
                 val direction = ReadingDirection.entries.firstOrNull { it.name == reader.readingDirection }?.label ?: "默认"
                 val scale = PageScale.entries.firstOrNull { it.name == reader.pageScale }?.label ?: "默认"
+                val readingAndDownloads: @Composable () -> Unit = {
+                    ProfileNavigationGroup("阅读与下载") {
+                        ProfileListItem(
+                            Icons.AutoMirrored.Outlined.MenuBook, "阅读设置",
+                            "$direction · $scale", index = 0, count = 2,
+                            onClick = { onOpenDestination(SettingsDestination.READING) })
+                        ProfileListItem(
+                            Icons.Outlined.Download, "下载设置",
+                            if (state.settings.wifiOnlyDownloads) "仅 Wi-Fi 下载 · 并发数与限速" else "下载网络、并发数与限速",
+                            index = 1, count = 2,
+                            onClick = { onOpenDestination(SettingsDestination.DOWNLOADS) })
+                    }
+                }
                 val appPreferences: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
-                        ProfileNavigationGroup("阅读与下载") {
-                            ProfileListItem(
-                                Icons.AutoMirrored.Outlined.MenuBook, "阅读设置",
-                                "$direction · $scale", index = 0, count = 2,
-                                onClick = { onOpenDestination(SettingsDestination.READING) })
-                            ProfileListItem(
-                                Icons.Outlined.Download,
-                                "下载与存储",
-                                if (state.settings.wifiOnlyDownloads) "仅 Wi-Fi 下载 · 文件管理" else "下载偏好与文件管理",
-                                index = 1,
-                                count = 2,
-                                onClick = { onOpenDestination(SettingsDestination.DOWNLOADS) })
-                        }
                         ProfileNavigationGroup("外观") {
                             val appearanceCount = if (supportsPredictiveBack) 4 else 3
                             AnchoredSelectionMenu(
@@ -257,7 +250,7 @@ internal fun SettingsPage(
                         }
                         ProfileNavigationGroup("应用管理") {
                             ProfileListItem(
-                                Icons.Outlined.Storage, "数据管理", "WebDAV 同步、备份、缓存与诊断日志",
+                                Icons.Outlined.Storage, "存储与数据", "空间占用、缓存清理、WebDAV 同步与备份",
                                 index = 0, count = 3, onClick = onNavigateToData
                             )
                             ProfileListItem(
@@ -284,9 +277,12 @@ internal fun SettingsPage(
                     }
                 }
                 if (overviewLayout != null) {
-                    overviewLayout(appPreferences)
+                    overviewLayout(readingAndDownloads, appPreferences)
                 } else {
-                    appPreferences()
+                    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
+                        readingAndDownloads()
+                        appPreferences()
+                    }
                 }
             }
 
@@ -327,7 +323,6 @@ internal fun SettingsPage(
             }
 
             SettingsDestination.DOWNLOADS -> {
-                ProfileSectionTitle("下载偏好")
                 ProfileSwitchItem(Icons.Outlined.Wifi, "仅 Wi-Fi 下载",
                     if (state.settings.wifiOnlyDownloads) "等待 Wi-Fi 连接后继续任务" else "允许使用当前网络下载",
                     0, 3, checked = state.settings.wifiOnlyDownloads, enabled = enabled, onChange = onWifiOnlyChange)
@@ -350,26 +345,6 @@ internal fun SettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                ProfileSectionTitle("存储")
-                ProfileListItem(
-                    Icons.Outlined.Download, "管理下载文件",
-                    "已下载漫画与任务",
-                    index = 0, count = 1, onClick = onManageDownloads,
-                    badge = state.storageUsage?.let { size(it.downloadBytes) }
-                )
-                Text(
-                    "设备可用空间：${size(state.storageUsage?.availableBytes)}",
-                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                state.storageError?.let {
-                    Text(
-                        it,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                }
             }
         }
         if (destination != SettingsDestination.OVERVIEW) {
@@ -389,13 +364,9 @@ internal fun SettingsPage(
             title = when (destination) {
                 SettingsDestination.OVERVIEW -> "设置"
                 SettingsDestination.READING -> "阅读设置"
-                SettingsDestination.DOWNLOADS -> "下载与存储"
+                SettingsDestination.DOWNLOADS -> "下载设置"
             },
             onNavigateBack = onNavigateBack,
-            isRefreshing = state.storageLoading,
-            onRefresh = if (destination == SettingsDestination.DOWNLOADS) ({
-                if (!state.storageLoading && !state.clearingCache) onRefreshStorage()
-            }) else null,
             content = content
         )
     }

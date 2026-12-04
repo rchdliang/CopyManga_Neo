@@ -123,6 +123,56 @@ class VerifiedPortableNovelCacheTest {
     }
 
     @Test
+    fun clearingReadingCacheCountsAndRemovesOnlyTemporaryFiles() = runTest {
+        val files = Files()
+        val cache = VerifiedPortableNovelCache(files)
+        val imageUrl = "https://example.org/image"
+        suspend fun save(id: String, download: Boolean, withImage: Boolean) {
+            cache.publish(mode, "owner", "book", id, metadata(true).replace("v1", id), id.encodeToByteArray())
+            if (withImage) cache.writeImage(mode, "owner", "book", id, imageUrl, byteArrayOf(1, 2, 3))
+            if (download) cache.markDownloadRequested(RequestMode.OFFICIAL_APP, "another-account", "book", id)
+        }
+
+        save("full", download = true, withImage = true)
+        save("partial", download = true, withImage = false)
+        val protectedFiles = files.data.mapValues { it.value.toList() }
+        save("read", download = false, withImage = true)
+        cache.writeMetadata("a".repeat(64), "{}", cache.generation)
+        val temporaryBytes = files.data.filterKeys { it !in protectedFiles }.values.sumOf { it.size.toLong() }
+        assertEquals(1, cache.usage().volumes)
+        assertEquals(temporaryBytes, cache.usage().bytes)
+
+        repeat(2) { cache.clear() }
+        assertEquals(protectedFiles, files.data.mapValues { it.value.toList() })
+        assertEquals(0L, cache.usage().bytes)
+        assertEquals(0, cache.usage().volumes)
+        val reopened = VerifiedPortableNovelCache(files)
+        val full = assertNotNull(reopened.read(mode, "guest", "book", "full"))
+        assertEquals(listOf("full"), full.document.lines)
+        assertTrue(full.offlineReady)
+        assertEquals(setOf(imageUrl), full.cachedImages.keys)
+        assertNull(reopened.read(mode, "guest", "book", "read"))
+        assertTrue(reopened.list().all { it.visibleInDownloads })
+        reopened.removeVolume(mode, "guest", "book", "full")
+        assertEquals(listOf("partial"), reopened.list().map { it.volume.id })
+    }
+
+    @Test
+    fun clearingLeavesVolumesWithUnrecognizableDownloadStatusUntouched() = runTest {
+        val files = Files()
+        val cache = VerifiedPortableNovelCache(files)
+        cache.publish(mode, "owner", "book", "v1", metadata(), "text".encodeToByteArray())
+        val manifest = files.data.keys.single { it.endsWith("/manifest.json") }
+        for (unknown in listOf("{}", "broken", """{"version":4,"download_requested":false}""")) {
+            files.data[manifest] = unknown.encodeToByteArray()
+            val before = files.data.mapValues { it.value.toList() }
+            assertEquals(0L, cache.usage().bytes)
+            cache.clear()
+            assertEquals(before, files.data.mapValues { it.value.toList() })
+        }
+    }
+
+    @Test
     fun metadataExpiryAndClearGenerationPreventStaleRepopulation() = runTest {
         val files = Files()
         var now = 100L

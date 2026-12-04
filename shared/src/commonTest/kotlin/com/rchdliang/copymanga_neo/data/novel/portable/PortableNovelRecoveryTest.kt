@@ -144,7 +144,7 @@ class PortableNovelRecoveryTest {
         val client = CopyMangaClient(engine, state)
         try {
             val repository = PortableNovelRepository(client, cache)
-            repository.refreshCachedVolumes().getOrThrow()
+            repository.clearCache().getOrThrow()
             val old = repository.cachedVolumes.value.single()
             repository.removeBook(old.mode, old.owner, old.book.path).getOrThrow()
             assertTrue(cache.list().isEmpty())
@@ -179,6 +179,41 @@ class PortableNovelRecoveryTest {
             assertTrue(stalled.await().isFailure)
             assertTrue(cache.list().isEmpty())
         } finally { resume.complete(Unit); client.close(); engine.close() }
+    }
+
+    @Test fun explicitDownloadSurvivesClearingDuringTextAndIllustrationRequests() = runTest {
+        val cache = VerifiedPortableNovelCache(Files())
+        val textStarted = CompletableDeferred<Unit>()
+        val allowText = CompletableDeferred<Unit>()
+        val imageStarted = CompletableDeferred<Unit>()
+        val allowImage = CompletableDeferred<Unit>()
+        val engine = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v3/book/book/volume/v1" -> respond("""{"code":200,"results":${metadata(true)}}""")
+                "/text" -> { textStarted.complete(Unit); allowText.await(); respond("downloaded") }
+                "/image" -> { imageStarted.complete(Unit); allowImage.await(); respond(byteArrayOf(1, 2, 3)) }
+                else -> error("Unexpected request")
+            }
+        })
+        val client = CopyMangaClient(engine, PortableNetworkState(NetworkSnapshot(settings = NetworkSettings(requestMode = mode))))
+        try {
+            val repository = PortableNovelRepository(client, cache, requireDownloadNetwork = {}, downloadClient = { client },
+                inspectImage = { ReaderImageMetadata("image/png", 1, 1) })
+            val download = async { repository.readVolume(mode, "guest", "book", "v1", allImages = true, forDownload = true) }
+            textStarted.await()
+            repository.clearCache().getOrThrow()
+            allowText.complete(Unit)
+            imageStarted.await()
+            repository.clearCache().getOrThrow()
+            val partial = repository.cachedVolumes.value.single()
+            assertTrue(partial.visibleInDownloads)
+            assertFalse(partial.offlineReady)
+            allowImage.complete(Unit)
+            assertTrue(download.await().getOrThrow().offlineReady)
+            repository.clearCache().getOrThrow()
+            assertTrue(repository.cachedVolumes.value.single().offlineReady)
+            assertEquals(listOf("downloaded"), repository.readVolume(mode, "guest", "book", "v1").getOrThrow().document.lines)
+        } finally { allowText.complete(Unit); allowImage.complete(Unit); client.close(); engine.close() }
     }
 
     @Test fun cancelledCacheReadDoesNotStartRepairRequest() = runTest {

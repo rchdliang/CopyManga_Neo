@@ -294,11 +294,7 @@ class PortableAppGraph private constructor(
                         loaders.forEach { it.memoryCache?.clear() }
                         services.imageDiskCache?.clear() ?: storageBase.clearImageCache().getOrThrow()
                     }
-                    override suspend fun clearNovelCache(): Result<Unit> = storageAction {
-                        // Wait for downloads to exit before clearing, so a late response cannot republish a volume.
-                        downloads.cancelAllNovels()
-                        novels.clearCache().getOrThrow()
-                    }
+                    override suspend fun clearNovelCache(): Result<Unit> = novels.clearCache()
                 }
                 val repositories = AppRepositories(manga, discovery, novels, novelShelf, users, session, downloads, comments,
                     PortableShareLinkRepository(client, network::persistShareHosts), localReading, progress, appSettings, readerPreferences, readerTools,

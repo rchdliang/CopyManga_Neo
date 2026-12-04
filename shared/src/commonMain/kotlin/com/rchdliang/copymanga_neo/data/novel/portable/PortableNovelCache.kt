@@ -18,7 +18,9 @@ interface PortableNovelCache {
     suspend fun snapshot(path: String, id: String): CachedNovelSnapshot?
     suspend fun removeVolume(mode:RequestMode,owner:String,path:String,id:String)
     suspend fun removeBook(mode:RequestMode,owner:String,path:String)
+    /** Clear browsing metadata and passive reading volumes. Explicit downloads stay on disk. */
     suspend fun clear()
+    /** Bytes and volume count eligible for [clear]. */
     suspend fun usage():NovelCacheUsage
 }
 

@@ -84,7 +84,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -178,12 +177,12 @@ private fun ProfileScreenContent(
         }
         when (currentPage) {
             ProfilePage.MAIN -> SettingsScreen(
-                viewModel = services.settings, onManageDownloads = onNavigateToDownloads,
+                viewModel = services.settings,
                 onNavigateBack = back,
                 onNavigateToData = { open(ProfilePage.DATA) },
                 onNavigateToAbout = { open(ProfilePage.ABOUT) },
                 embedded = true, onOpenDestination = openSettings,
-                overviewLayout = { appPreferences ->
+                overviewLayout = { readingAndDownloads, appPreferences ->
                     ProfileMainPage(
                         uiState = uiState,
                         onRefresh = viewModel::refresh,
@@ -213,6 +212,7 @@ private fun ProfileScreenContent(
                             }
                         },
                         onNavigateToHistory = { open(ProfilePage.LOCAL_LIBRARY) },
+                        readingAndDownloads = readingAndDownloads,
                         settingsContent = appPreferences,
                         onNavigateToNetwork = { open(ProfilePage.NETWORK) },
                         onNavigateToBlacklist = { open(ProfilePage.BLACKLIST) },
@@ -246,7 +246,6 @@ private fun ProfileScreenContent(
                 destination = if (currentPage == ProfilePage.READING) SettingsDestination.READING else SettingsDestination.DOWNLOADS,
                 onOpenDestination = openSettings,
                 viewModel = services.settings,
-                onManageDownloads = onNavigateToDownloads,
                 onNavigateBack = back,
                 onNavigateToData = { open(ProfilePage.DATA) },
                 onNavigateToAbout = { open(ProfilePage.ABOUT) }
@@ -264,6 +263,7 @@ private fun ProfileScreenContent(
                 settings = services.settings,
                 backup = services.backup,
                 webDav = services.webDav,
+                onManageDownloads = onNavigateToDownloads,
                 onOpenLogs = { open(ProfilePage.DIAGNOSTIC_LOGS) },
                 onNavigateBack = back
             )
@@ -298,6 +298,7 @@ internal fun ProfileMainPage(
     onExportCredential: () -> Unit,
     onImportCredential: () -> Unit,
     onNavigateToHistory: () -> Unit,
+    readingAndDownloads: @Composable () -> Unit = {},
     settingsContent: @Composable () -> Unit = {},
     onNavigateToNetwork: () -> Unit = {},
     onNavigateToBlacklist: () -> Unit = {},
@@ -342,29 +343,32 @@ internal fun ProfileMainPage(
                     )
                 }
                 item {
+                    val groupSpacing = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)
                     val personal: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
-                            AccountCard(
-                                uiState, onLogout, onLoginClick, onEditProfile,
-                                onExport = onExportCredential, onImport = onImportCredential
-                            )
-                            ProfileMenuGroup(
-                                uiState,
-                                onNavigateToHistory = onNavigateToHistory,
-                                onNavigateToNetwork,
-                                onNavigateToBlacklist,
-                                onBlacklistEnabledChange
+                        AccountCard(
+                            uiState, onLogout, onLoginClick, onEditProfile,
+                            onExport = onExportCredential, onImport = onImportCredential
+                        )
+                        ProfileReadingContentGroup(
+                            uiState, onNavigateToHistory, onNavigateToBlacklist, onBlacklistEnabledChange
+                        )
+                        if (wide) readingAndDownloads()
+                        ProfileNavigationGroup("账号与连接") {
+                            ProfileListItem(
+                                Icons.Outlined.Wifi, "网络与连接", "当前：${uiState.requestMode.profileLabel}",
+                                index = 0, count = 1, onClick = onNavigateToNetwork
                             )
                         }
                     }
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            Box(Modifier.weight(0.9f)) { personal() }
+                            Column(Modifier.weight(0.9f), verticalArrangement = groupSpacing) { personal() }
                             Box(Modifier.weight(1.1f)) { settingsContent() }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
+                        Column(verticalArrangement = groupSpacing) {
                             personal()
+                            readingAndDownloads()
                             settingsContent()
                         }
                     }
@@ -552,30 +556,29 @@ private fun AccountCard(
     }
 }
 
-/** 常用功能与应用配置分组，黑名单始终可用，封面模糊对所有漫画列表生效。 */
 @Composable
-private fun ProfileMenuGroup(
+private fun ProfileReadingContentGroup(
     uiState: ProfileUiState,
     onNavigateToHistory: () -> Unit,
-    onNavigateToNetwork: () -> Unit,
     onNavigateToBlacklist: () -> Unit,
     onBlacklistEnabledChange: (Boolean) -> Unit
 ) {
-    val common = listOf(
-        ProfileMenuEntry(
+    ProfileNavigationGroup("阅读与内容") {
+        ProfileListItem(
             Icons.Filled.History,
             "阅读记录与书签",
             "本地与云端记录",
+            index = 0, count = 2,
             onClick = onNavigateToHistory
-        ),
-        ProfileMenuEntry(
+        )
+        ProfileListItem(
             Icons.Outlined.Block, "标签黑名单",
             when {
                 uiState.isBlacklistLoading -> "正在读取标签"
                 uiState.blacklistError != null -> "读取失败，点击查看"
                 else -> null
             },
-            onClick = onNavigateToBlacklist,
+            index = 1, count = 2, onClick = onNavigateToBlacklist,
             badge = if (uiState.isBlacklistLoading || uiState.blacklistError != null) null else "${uiState.blockedThemes.size} 个",
             trailingContent = {
                 Switch(
@@ -584,35 +587,10 @@ private fun ProfileMenuGroup(
                     enabled = !uiState.isBlacklistLoading && !uiState.isBlacklistSaving && uiState.blacklistError == null,
                     modifier = Modifier.semantics { contentDescription = "启用标签黑名单" }
                 )
-            })
-    )
-    val app = listOf(
-        ProfileMenuEntry(
-            Icons.Outlined.Wifi, "网络与连接", "当前：${uiState.requestMode.profileLabel}",
-            onClick = onNavigateToNetwork
-        )
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
-        listOf("阅读与内容" to common, "账号与连接" to app).forEach { (title, entries) ->
-            ProfileNavigationGroup(title) {
-                entries.forEachIndexed { index, entry ->
-                    ProfileListItem(entry.icon, entry.label, entry.supportingText, index, entries.size,
-                        entry.onClick, enabled = entry.enabled, badge = entry.badge, trailingContent = entry.trailingContent)
-                }
             }
-        }
+        )
     }
 }
-
-private data class ProfileMenuEntry(
-    val icon: ImageVector,
-    val label: String,
-    val supportingText: String?,
-    val enabled: Boolean = true,
-    val badge: String? = null,
-    val onClick: () -> Unit,
-    val trailingContent: (@Composable () -> Unit)? = null
-)
 
 /** 登录表单只校验必填项，保留已有账号的兼容性。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)

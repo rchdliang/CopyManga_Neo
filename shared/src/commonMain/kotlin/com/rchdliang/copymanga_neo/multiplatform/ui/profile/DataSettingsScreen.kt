@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Restore
@@ -35,6 +36,7 @@ internal fun DataSettingsScreen(
     settings: SettingsViewModel,
     backup: SettingsBackupViewModel,
     webDav: WebDavSyncRepository,
+    onManageDownloads: () -> Unit,
     onOpenLogs: () -> Unit
 ) {
     val state by settings.uiState.collectAsStateWithLifecycle()
@@ -52,6 +54,7 @@ internal fun DataSettingsScreen(
     }
     DataSettingsPage(
         state = state, onNavigateBack = onNavigateBack, onRefreshStorage = settings::refreshStorage,
+        onManageDownloads = onManageDownloads,
         onClearCache = settings::clearImageCache, onResetDefaults = settings::resetGlobalDefaults,
         onOpenBackup = { showBackup = true }, backupPending = backupState.pending,
         onCredentialExportPasswordChange = settings::setCredentialExportPassword,
@@ -67,6 +70,7 @@ internal fun DataSettingsPage(
     state: SettingsUiState = SettingsUiState(isLoading = false, storageLoading = false),
     onNavigateBack: () -> Unit = {},
     onRefreshStorage: () -> Unit = {},
+    onManageDownloads: () -> Unit = {},
     onClearCache: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     onResetDefaults: () -> Unit = {},
@@ -85,21 +89,26 @@ internal fun DataSettingsPage(
         state.storageUsage?.novelCacheBytes?.let { formatStorageBytes(it) }
             ?: if (state.storageLoading) "正在统计" else "暂不可用"
     ProfileSettingsScaffold(
-        "数据管理", onNavigateBack, state.storageLoading,
+        "存储与数据", onNavigateBack, state.storageLoading,
         onRefresh = { if (!state.storageLoading && !state.clearingCache) onRefreshStorage() }
     ) {
         StorageUsageCard(state.storageUsage, state.storageLoading)
-        ProfileSectionTitle("缓存与下载")
+        ProfileSectionTitle("下载与缓存")
+        ProfileListItem(
+            Icons.Outlined.Download, "管理已下载作品", "查看漫画、小说和下载任务",
+            index = 0, count = 3, onClick = onManageDownloads,
+            badge = state.storageUsage?.let { "漫画占用 ${formatStorageBytes(it.downloadBytes)}" }
+        )
         ProfileListItem(
             Icons.Outlined.DeleteSweep, "清理图片缓存",
             if (state.clearingCache && !state.clearingNovelCache) "正在清理" else cache,
-            index = 0, count = 2,
+            index = 1, count = 3,
             enabled = !state.clearingCache && !state.storageLoading && state.storageUsage != null,
             onClick = { confirmation = DataSettingsAction.CLEAR_CACHE })
         ProfileListItem(
             Icons.Outlined.DeleteSweep, "清理小说缓存",
             if (state.clearingNovelCache) "正在清理" else novelCache,
-            index = 1, count = 2,
+            index = 2, count = 3,
             badge = state.storageUsage?.let { "${it.novelCachedVolumes} 卷" },
             enabled = !state.clearingCache && !state.storageLoading && state.storageUsage != null,
             onClick = { confirmation = DataSettingsAction.CLEAR_NOVEL_CACHE }
@@ -151,8 +160,8 @@ internal fun DataSettingsPage(
         val clear = action != DataSettingsAction.RESET_DEFAULTS
         val clearNovel = action == DataSettingsAction.CLEAR_NOVEL_CACHE
         ConfirmationDialog(
-            title = if (clearNovel) "清理全部小说缓存？" else if (clear) "清理图片缓存？" else "恢复默认偏好？",
-            description = if (clearNovel) "将停止小说下载，并清除所有账号的小说离线内容与缓存。阅读记录、书签和漫画下载保留。再次离线阅读需重新下载。"
+            title = if (clearNovel) "清理小说阅读缓存？" else if (clear) "清理图片缓存？" else "恢复默认偏好？",
+            description = if (clearNovel) "将清理浏览和阅读小说时产生的临时缓存。手动下载的正文和插图会保留，可前往「下载」页删除。"
                 else if (clear) "已下载漫画和小说不受影响。"
                 else "账号、下载和漫画独立设置不变。",
             confirmLabel = if (clear) "清理" else "恢复",
@@ -171,7 +180,7 @@ internal fun DataSettingsPage(
     }
 }
 
-@Preview(name = "数据管理 · 手机", showBackground = true)
+@Preview(name = "存储与数据 · 手机", showBackground = true)
 @Composable
 private fun DataSettingsPreview() {
     CopyManga_NeoTheme { DataSettingsPage() }
