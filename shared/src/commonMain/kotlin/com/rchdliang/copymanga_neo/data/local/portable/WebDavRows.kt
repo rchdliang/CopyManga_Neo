@@ -17,6 +17,22 @@ internal object WebDavRows {
     )
     val empty = JsonObject(groups.mapValues { (_, names) -> JsonObject(names.associateWith { JsonObject(emptyMap()) }) })
 
+    /** A committed restore supersedes pending local replay only in the groups it replaced. */
+    fun pendingOutsideRestore(patch: JsonObject?, replaced: Set<String>): JsonObject? {
+        if (patch == null) return null
+        return buildJsonObject {
+            for ((section, values) in patch) {
+                when (section) {
+                    LIBRARY -> {
+                        val retained = values.jsonObject.filterKeys { (if (it == "bookmarks") "bookmarks" else "history") !in replaced }
+                        if (retained.isNotEmpty()) put(section, JsonObject(retained))
+                    }
+                    else -> if (section !in replaced) put(section, values)
+                }
+            }
+        }.takeIf { it.isNotEmpty() }
+    }
+
     private fun identity(record: JsonObject, vararg fields: String) =
         ReadingMergePolicy.key(*fields.map { record.getValue(it).jsonPrimitive.content }.toTypedArray())
     private fun position(value: JsonElement) = identity(value.jsonObject, "owner", "kind", "path", "chapter")

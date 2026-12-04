@@ -14,6 +14,9 @@ import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHECKPOINT
 import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
 import com.rchdliang.copymanga_neo.domain.model.*
+import com.rchdliang.copymanga_neo.domain.repository.BackupInput
+import com.rchdliang.copymanga_neo.domain.repository.BackupScope
+import com.rchdliang.copymanga_neo.domain.repository.RestoreMode
 import com.rchdliang.copymanga_neo.multiplatform.platform.createDesktopHttpClient
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsWindowInput
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.WindowsTextClipboard
@@ -259,6 +262,60 @@ class WebDavSyncTest {
         second.webDav.sync().getOrThrow()
         assertEquals(1, dav.requests().count { it.first == "MKCOL" })
         assertTrue(dav.requests().all { it.second.startsWith(folder) && !it.second.removePrefix(folder).contains('/') })
+    }
+
+    private suspend fun replaceHistoryFrom(source: AppRepositories, target: AppRepositories) {
+        val output = java.io.ByteArrayOutputStream()
+        source.backup.scoped.export(setOf(BackupScope.HISTORY), "") { output.write(it) }
+        val bytes = output.toByteArray()
+        fun input(): BackupInput {
+            val stream = bytes.inputStream()
+            return BackupInput { stream.readNBytes(it) }
+        }
+        val backup = target.backup.scoped
+        backup.restore(input(), backup.inspect(input()), mapOf(BackupScope.HISTORY to RestoreMode.REPLACE), "")
+    }
+
+    @Test fun restoringHistoryPreservesRemoteDeletionInUntouchedAnnotations() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a); connect(b)
+        a.annotations.save(note).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        b.annotations.remove(note).getOrThrow()
+        b.webDav.sync().getOrThrow()
+        replaceHistoryFrom(b, a)
+        val restarted = open("a")
+        connect(restarted)
+        restarted.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertTrue(restarted.annotations.annotations.first().isEmpty())
+        assertTrue(b.annotations.annotations.first().isEmpty())
+    }
+
+    @Test fun pendingReplayHonorsReplacedHistoryAndKeepsUnselectedAnnotations() = exercise {
+        val a = open("a")
+        val b = open("b") { disk -> object : DocumentStorage by disk {
+            override suspend fun write(key: String, value: String) {
+                if (key == "reading-progress.json") error("simulated storage failure")
+                disk.write(key, value)
+            }
+        } }
+        connect(a); connect(b)
+        a.annotations.save(note).getOrThrow()
+        a.readingProgress.recordRead("guest", "book", "one", "第一话", "default")
+        a.readingProgress.progress.first { "book" in it.records }
+        a.webDav.sync().getOrThrow()
+        assertTrue(b.webDav.sync().isFailure)
+        replaceHistoryFrom(open("empty"), b)
+        val restarted = open("b")
+        connect(restarted)
+        restarted.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(listOf(note), restarted.annotations.annotations.first())
+        restarted.readingProgress.progress.first { it.isReady && it.records.isEmpty() }
+        a.readingProgress.progress.first { it.isReady && it.records.isEmpty() }
     }
 
     @Test fun racingWritersRetryAndPageTurnsDuringPutSurvive() = exercise {

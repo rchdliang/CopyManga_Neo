@@ -47,6 +47,10 @@ private data class WebDavCheckpoint(
 internal const val WEB_DAV_CHECKPOINT = "webdav-checkpoint.json"
 internal val webDavBaseSlots = listOf("webdav-base-0.json", "webdav-base-1.json")
 
+// The restore runs before the sync repository opens. Markers survive interruption and
+// let the synchronizer trim an unfinished local replay without losing its remote ancestor.
+internal const val WEB_DAV_RESTORED_GROUPS = "webdav-restored-groups.json"
+
 internal class PortableWebDavSync(
     private val storage: DocumentStorage,
     private val secureStorage: ProtectedStringStorage?,
@@ -65,6 +69,7 @@ internal class PortableWebDavSync(
     override val persistentPassword get() = secureStorage != null
     private var password: String? = null
     private var cached: WebDavView? = null
+    private var restoreChecked = false
 
     private suspend fun loadLocked() {
         if (state.value.ready) return
@@ -154,6 +159,10 @@ internal class PortableWebDavSync(
 
     private suspend fun finishPending(settings: WebDavSettings) {
         checkpoint.ensureLoaded().getOrThrow()
+        if (!restoreChecked) {
+            finishRestore()
+            restoreChecked = true
+        }
         val saved = checkpoint.state.value
         val before = saved.pendingBase ?: return
         if (saved.directory != settings.directory || saved.username != settings.username || saved.head?.version != WEB_DAV_VERSION) return
@@ -162,6 +171,18 @@ internal class PortableWebDavSync(
             documents.apply(WebDavRows.apply(current, before), current)
             checkpoint.update { saved.copy(pendingBase = null) }.getOrThrow()
         }
+    }
+
+    private suspend fun finishRestore() {
+        val raw = storage.read(WEB_DAV_RESTORED_GROUPS) ?: return
+        val replaced = webDavJson.decodeFromString<Set<String>>(raw)
+        fun retained(patch: JsonObject?) = WebDavRows.pendingOutsideRestore(patch, replaced)
+        checkpoint.update { old ->
+            old.copy(pendingBase = retained(old.pendingBase), uploading = old.uploading?.let { upload ->
+                upload.copy(before = retained(upload.before))
+            })
+        }.getOrThrow()
+        storage.remove(WEB_DAV_RESTORED_GROUPS)
     }
 
     private suspend fun localView(saved: WebDavCheckpoint): WebDavView {

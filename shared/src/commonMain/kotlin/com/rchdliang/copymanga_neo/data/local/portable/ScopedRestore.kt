@@ -221,10 +221,7 @@ internal class ScopedRestore(
                 return "恢复失败，已还原原数据"
             }
         }
-        if (BackupScope.HISTORY in t.choices || BackupScope.BOOKMARKS in t.choices) {
-            docs.remove(WEB_DAV_CHECKPOINT)
-            webDavBaseSlots.forEach { docs.remove(it) }
-        }
+        recordReplacedReadingGroups(t)
         if (BackupScope.ACCOUNTS in t.choices && !t.secureSessions) {
             save(t.copy(phase = "unlock"))
             val retained = "incoming/accounts.enc"
@@ -234,5 +231,21 @@ internal class ScopedRestore(
         }
         discard(t)
         return "所选备份项目已恢复"
+    }
+
+    private suspend fun recordReplacedReadingGroups(ticket: RestoreTicket) {
+        val replaced = mutableSetOf<String>()
+        for (scope in listOf(BackupScope.HISTORY, BackupScope.BOOKMARKS)) {
+            if (ticket.choices[scope] != RestoreMode.REPLACE) continue
+            val part = backupJson.decodeFromString<PersonalPart>(incoming(ticket.id).json(scope.memberName()))
+            for (key in part.documents.keys) {
+                replaced += if (key == WebDavRows.LIBRARY) {
+                    if (scope == BackupScope.HISTORY) "history" else "bookmarks"
+                } else key
+            }
+        }
+        if (replaced.isEmpty()) return
+        val previous = docs.read(WEB_DAV_RESTORED_GROUPS)?.let { webDavJson.decodeFromString<Set<String>>(it) }.orEmpty()
+        docs.write(WEB_DAV_RESTORED_GROUPS, webDavJson.encodeToString(previous + replaced))
     }
 }
