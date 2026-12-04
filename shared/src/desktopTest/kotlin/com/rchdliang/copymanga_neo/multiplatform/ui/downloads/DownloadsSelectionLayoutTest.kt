@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -20,6 +22,42 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class DownloadsSelectionLayoutTest {
+    @Test fun loadingAndReadErrorsHaveDistinctPageStates() = runSkikoComposeUiTest(size = Size(402f, 874f)) {
+        var state by mutableStateOf(DownloadsUiState())
+        var retries = 0
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                MaterialTheme {
+                    DownloadsContent(
+                        uiState = state, onComicClick = {}, onExitSelectionMode = {}, onSelectAll = {},
+                        onInvertSelection = {}, onPause = {}, onResume = {}, onCancel = {},
+                        onToggleSelection = {}, onEnterSelectionMode = {}, onDeleteSelected = {},
+                        onReload = { retries++; state = DownloadsUiState() }
+                    )
+                }
+            }
+        }
+        val loading = SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate)
+        onNode(loading).assertIsDisplayed()
+        onNodeWithText("还没有下载的作品").assertDoesNotExist()
+
+        val book = DownloadedComicInfo("book", "已下载的漫画", null, "", "", null, null, null, 1, 1, 0)
+        runOnIdle { state = state.copy(downloadedBooks = listOf(DownloadedBookItem.Comic(book))) }
+        onNodeWithText(book.name).assertIsDisplayed()
+        onNode(loading).assertIsDisplayed()
+
+        runOnIdle { state = state.copy(loadError = "无法读取本地目录") }
+        onNodeWithText("下载记录读取失败").assertIsDisplayed()
+        onNodeWithText("无法读取本地目录").assertIsDisplayed()
+        onNodeWithText(book.name).assertDoesNotExist()
+        onNode(loading).assertDoesNotExist()
+        onNodeWithText("重新读取").performClick()
+        onNode(loading).assertIsDisplayed()
+        runOnIdle { assertEquals(1, retries); state = state.copy(isLoading = false) }
+        onNodeWithText("还没有下载的作品").assertIsDisplayed()
+        onNode(loading).assertDoesNotExist()
+    }
+
     @Test fun selectionControlsStayVisibleWithAScrolledGridAndBottomSafeArea() =
         runSkikoComposeUiTest(size = Size(402f, 874f)) {
             val books = List(40) { index ->

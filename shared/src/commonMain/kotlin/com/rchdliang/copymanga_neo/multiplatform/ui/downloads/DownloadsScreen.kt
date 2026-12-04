@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Deselect
@@ -39,10 +40,12 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +84,7 @@ fun DownloadsScreen(
     onNovelClick: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var confirmRemoval by remember(uiState.selectedKeys) { mutableStateOf(false) }
+    var confirmRemoval by remember(uiState.selectedKeys, uiState.loadError) { mutableStateOf(false) }
     val selectedBooks = uiState.downloadedBooks.filter { it.key in uiState.selectedKeys }
     val selectedChapters = selectedBooks.filterIsInstance<DownloadedBookItem.Comic>().sumOf { it.info.downloadedChapters }
     val selectedVolumes = selectedBooks.filterIsInstance<DownloadedBookItem.Novel>().sumOf { it.info.volumes.size }
@@ -104,7 +107,7 @@ fun DownloadsScreen(
     ComicExportDialogs(exportViewModel)
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ComicExportProgress(
+        if (uiState.loadError == null) ComicExportProgress(
             exportViewModel.progress, exportViewModel::cancel,
             Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
         )
@@ -137,7 +140,7 @@ fun DownloadsScreen(
 /**
  * 下载页纯 UI 内容，Preview 可直接传入下载状态而无需初始化数据库和 Hilt。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DownloadsContent(
     uiState: DownloadsUiState,
@@ -158,17 +161,29 @@ internal fun DownloadsContent(
     onDiscover: () -> Unit = {},
     onNovelClick: (String) -> Unit = {}
 ) {
-    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
-        uiState.downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>()
-            .map { it.info.pathWord } +
-                uiState.activeDownloads.values.filter { it.kind == DownloadKind.COMIC }
-                    .map { it.comicPathWord })
     val activeDownloads = uiState.activeDownloads
     val downloadedCount = uiState.downloadedBooks.size
     val selectedComics = uiState.selectedComicPathWords
     val hasActive = activeDownloads.isNotEmpty()
     val hasDownloaded = downloadedCount > 0
     val gridState = rememberLazyGridState()
+    if (uiState.loadError != null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            EmptyContent(
+                icon = Icons.Outlined.ErrorOutline,
+                title = "下载记录读取失败",
+                description = uiState.loadError,
+                modifier = Modifier.verticalScrollWithMouse(rememberScrollState())
+            ) {
+                FilledTonalButton(onClick = onReload) { Text("重新读取") }
+            }
+        }
+        return
+    }
+    if (uiState.isLoading && !hasActive && !hasDownloaded) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        return
+    }
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val isWide = windowWidth >= 840.dp
@@ -177,7 +192,7 @@ internal fun DownloadsContent(
     val cardMinWidth = if (isWide) 184.dp else 168.dp
     val bottomPadding = if (uiState.isSelectionMode) 104.dp else 24.dp
 
-    if (!hasActive && !hasDownloaded && !uiState.isLoading && uiState.loadError == null) {
+    if (!hasActive && !hasDownloaded) {
         val emptyScroll = rememberScrollState()
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -198,6 +213,9 @@ internal fun DownloadsContent(
         return
     }
 
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
+        uiState.downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>().map { it.info.pathWord } +
+            activeDownloads.values.filter { it.kind == DownloadKind.COMIC }.map { it.comicPathWord })
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -260,18 +278,6 @@ internal fun DownloadsContent(
                 }
             }
 
-            if (uiState.isLoading || uiState.loadError != null) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "restoration") {
-                    Column {
-                    Text(
-                        uiState.loadError ?: "正在恢复下载记录…",
-                        color = if (uiState.loadError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                    if (uiState.loadError != null) androidx.compose.material3.TextButton(onClick = onReload, enabled = !uiState.isLoading) { Text("重新读取") }
-                    }
-                }
-            }
             if (hasActive) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "active_header") {
                     DownloadsSectionHeader(
@@ -317,11 +323,8 @@ internal fun DownloadsContent(
             item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_header") {
                 DownloadsSectionHeader(
                     title = "已下载",
-                    countText = when {
-                        uiState.isLoading -> "正在读取"
-                        uiState.loadError != null && !hasDownloaded -> "读取失败"
-                        else -> "$downloadedCount 部"
-                    }
+                    countText = if (uiState.isLoading && !hasDownloaded) null else "$downloadedCount 部",
+                    loading = uiState.isLoading
                 )
             }
 
@@ -364,11 +367,9 @@ internal fun DownloadsContent(
                         }
                     }
                 }
-            } else {
+            } else if (!uiState.isLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_empty") {
-                    if (!uiState.isLoading && uiState.loadError == null) {
-                        EmptyDownloadSection(onDiscover = onDiscover)
-                    }
+                    EmptyDownloadSection(onDiscover = onDiscover)
                 }
             }
         }
@@ -420,13 +421,20 @@ internal fun DownloadsContent(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DownloadsSectionHeader(
     title: String,
-    countText: String,
-    modifier: Modifier = Modifier
+    countText: String?,
+    loading: Boolean = false
 ) {
-    LabelWithPill(title, countText, modifier.fillMaxWidth().padding(vertical = 4.dp),
-        style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LabelWithPill(title, countText, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        if (loading) LoadingIndicator(Modifier.size(24.dp))
+    }
 }
 
 @Composable
