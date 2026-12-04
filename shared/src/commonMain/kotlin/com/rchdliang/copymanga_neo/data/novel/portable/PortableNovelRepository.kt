@@ -59,10 +59,10 @@ class PortableNovelRepository(
     override suspend fun detail(mode:RequestMode,owner:String,path:String):Result<NovelBook> = result {
         PortableNovelJson.book(requireNotNull(api(mode,owner,listOf("book",path))["book"] as? JsonObject)).also{remember(listOf(it))}
     }
-    override suspend fun volumes(mode:RequestMode,owner:String,path:String):Result<List<NovelVolume>> = result {
-        requireNotNull(api(mode,owner,listOf("book",path,"volumes"))["list"] as? JsonArray).map{PortableNovelJson.volume(it.jsonObject)}.sortedBy{it.index}
+    override suspend fun volumes(mode:RequestMode,owner:String,path:String,guestOnly:Boolean):Result<List<NovelVolume>> = result {
+        requireNotNull(api(mode,owner,listOf("book",path,"volumes"),guestOnly=guestOnly)["list"] as? JsonArray).map{PortableNovelJson.volume(it.jsonObject)}.sortedBy{it.index}
     }
-    override suspend fun readVolume(mode:RequestMode,owner:String,path:String,id:String,allImages:Boolean,refresh:Boolean,onProgress:(NovelCacheProgress)->Unit,forDownload:Boolean):Result<NovelReadingVolume> = result {
+    override suspend fun readVolume(mode:RequestMode,owner:String,path:String,id:String,allImages:Boolean,refresh:Boolean,onProgress:(NovelCacheProgress)->Unit,forDownload:Boolean,guestOnly:Boolean):Result<NovelReadingVolume> = result {
         val generation=session(mode,owner)
         if(!forDownload&&!allImages&&!refresh)readCached(mode,owner,path,id)?.let{client.state.requireCurrent(generation);return@result it}
         mutex.withLock {
@@ -79,7 +79,7 @@ class PortableNovelRepository(
             var reading=readCached(mode,owner,path,id)
             if(refresh||reading==null) {
                 onProgress(NovelCacheProgress(NovelCacheStage.TEXT))
-                val response=api(mode,owner,listOf("book",path,"volume",id),selected=networkClient(),fallback=false)
+                val response=api(mode,owner,listOf("book",path,"volume",id),selected=networkClient(),fallback=false,guestOnly=guestOnly)
                 if(imagePositionDebug != null && imagePositionDebugEnabled()) {
                     try {
                         NovelImagePositionDebugJson.sample(mode,path,id,response)?.let(imagePositionDebug::offer)
@@ -152,14 +152,15 @@ class PortableNovelRepository(
             next
         }
     }
-    private suspend fun api(mode:RequestMode,owner:String,segments:List<String>,query:Map<String,String> = emptyMap(),selected:CopyMangaClient=client,fallback:Boolean=true):JsonObject {
+    private suspend fun api(mode:RequestMode,owner:String,segments:List<String>,query:Map<String,String> = emptyMap(),selected:CopyMangaClient=client,fallback:Boolean=true,guestOnly:Boolean=false):JsonObject {
         val generation=session(mode,owner);require(segments.all{it.isNotBlank()})
         val path="/api/v3/"+segments.joinToString("/"){it.encodeURLPathPart()}
         val semanticQuery=query.entries.filter { it.key !in setOf("platform", "_update", "free_type") }.sortedBy { it.key }
         val key=NovelTextDocument.sha256(path+"?"+semanticQuery.joinToString("&"){it.key.encodeURLParameter()+"="+it.value.encodeURLParameter()})
         val cacheGeneration=cache.generation
         try {
-            val result=selected.results(ApiRequest(path,query=query.toList(),mode=mode))
+            val headers = if (guestOnly) CopyMangaNetworkConfig.noAuthApiHeaders() else CopyMangaNetworkConfig.apiHeaders()
+            val result=selected.results(ApiRequest(path,query=query.toList(),headers=headers,mode=mode))
             client.state.requireCurrent(generation)
             if(fallback)try { cache.writeMetadata(key,result.toString(),cacheGeneration) }catch(e:CancellationException){throw e}catch(_:Exception){ /* Browsing may continue when optional metadata persistence fails. */ }
             return result

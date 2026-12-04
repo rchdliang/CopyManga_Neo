@@ -65,8 +65,8 @@ class DownloadManagerTest {
         override suspend fun search(mode: RequestMode, owner: String, offset: Int, query: String, type: String): Nothing = error("unused")
         override suspend fun tags(mode: RequestMode, owner: String): Nothing = error("unused")
         override suspend fun detail(mode: RequestMode, owner: String, path: String): Nothing = error("unused")
-        override suspend fun volumes(mode: RequestMode, owner: String, path: String): Nothing = error("unused")
-        override suspend fun readVolume(mode: RequestMode, owner: String, path: String, id: String, allImages: Boolean, refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit, forDownload: Boolean): Nothing = error("unused")
+        override suspend fun volumes(mode: RequestMode, owner: String, path: String, guestOnly: Boolean): Nothing = error("unused")
+        override suspend fun readVolume(mode: RequestMode, owner: String, path: String, id: String, allImages: Boolean, refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit, forDownload: Boolean, guestOnly: Boolean): Nothing = error("unused")
         override suspend fun removeVolume(mode: RequestMode, owner: String, path: String, id: String): Nothing = error("unused")
         override suspend fun removeBook(mode: RequestMode, owner: String, path: String): Nothing = error("unused")
         override suspend fun cacheUsage(): Nothing = error("unused")
@@ -156,7 +156,7 @@ class DownloadManagerTest {
         val requests = mutableListOf<Pair<RequestMode, String>>()
         val novels = object : NovelRepository by Novels {
             override suspend fun readVolume(mode: RequestMode, owner: String, path: String, id: String,
-                allImages: Boolean, refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit, forDownload: Boolean): Result<NovelReadingVolume> {
+                allImages: Boolean, refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit, forDownload: Boolean, guestOnly: Boolean): Result<NovelReadingVolume> {
                 requests += mode to owner
                 return Result.success(NovelReadingVolume(book, volume, emptyList(),
                     com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument.decode("text".encodeToByteArray(), "UTF-8"), emptyMap(), true))

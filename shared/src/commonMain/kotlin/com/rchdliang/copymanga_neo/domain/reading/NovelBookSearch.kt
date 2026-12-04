@@ -23,7 +23,8 @@ data class NovelBookSearchProgress(
     val totalHits: Int = 0, val paragraphs: Int = 0,
     val completedVolumes: Int = 0, val totalVolumes: Int = 0,
     val currentVolume: String = "", val complete: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val skippedVolumes: List<String> = emptyList()
 )
 
 /** 先检索已打开的正文；其他分卷串行按需加载。搜索不切换阅读器或记录阅读进度。 */
@@ -50,21 +51,15 @@ suspend fun searchNovelVolumes(
         currentCoroutineContext().ensureActive()
         state = state.copy(currentVolume = volume.name)
         onProgress(state)
-        var reading: NovelReadingVolume? = null
-        var failure: Throwable? = null
-        if (volume.id == current.volume.id) reading = current
-        else load(volume).fold(onSuccess = { reading = it }, onFailure = {
+        val document = if (volume.id == current.volume.id) current else load(volume).getOrElse {
             if (it is CancellationException) throw it
-            failure = it
-        })
+            null
+        }
         currentCoroutineContext().ensureActive()
-        val document = reading
         if (document == null) {
-            state = state.copy(
-                error = "“" + volume.name + "”读取失败：" + (failure?.message ?: "请稍后重试")
-            )
+            state = state.copy(skippedVolumes = state.skippedVolumes + volume.name)
             onProgress(state)
-            return state
+            continue
         }
         val result = withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()

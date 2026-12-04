@@ -35,7 +35,7 @@ interface NovelRepository {
     fun cachedTags(mode: RequestMode): List<NovelTag> =
         com.rchdliang.copymanga_neo.domain.model.NovelThemeDefaults.themes
     suspend fun detail(mode: RequestMode, owner: String, path: String): Result<NovelBook>
-    suspend fun volumes(mode: RequestMode, owner: String, path: String): Result<List<NovelVolume>>
+    suspend fun volumes(mode: RequestMode, owner: String, path: String, guestOnly: Boolean = false): Result<List<NovelVolume>>
     suspend fun readVolume(
         mode: RequestMode,
         owner: String,
@@ -44,7 +44,8 @@ interface NovelRepository {
         allImages: Boolean = false,
         refresh: Boolean = false,
         onProgress: (NovelCacheProgress) -> Unit = {},
-        forDownload: Boolean = false
+        forDownload: Boolean = false,
+        guestOnly: Boolean = false
     ): Result<NovelReadingVolume>
 
     suspend fun removeVolume(

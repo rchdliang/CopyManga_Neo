@@ -919,7 +919,7 @@ class NovelViewModel(
                     if (known != null) known else {
                         var fetched: List<NovelVolume>? = null
                         var failure: Throwable? = null
-                        repository.volumes(selected.mode, owner, reader.book.path).fold(
+                        repository.volumes(selected.mode, owner, reader.book.path, guestOnly = true).fold(
                             onSuccess = { fetched = it },
                             onFailure = { if (it is CancellationException) throw it; failure = it }
                         )
@@ -948,7 +948,7 @@ class NovelViewModel(
                         ensureActive()
                         repository.readVolume(
                             selected.mode, owner, reader.book.path, volume.id,
-                            allImages = false, refresh = false
+                            guestOnly = true
                         )
                     },
                     onProgress = { progress ->

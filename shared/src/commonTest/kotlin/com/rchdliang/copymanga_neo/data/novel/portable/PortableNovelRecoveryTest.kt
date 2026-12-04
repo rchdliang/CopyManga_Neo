@@ -5,8 +5,11 @@ import com.rchdliang.copymanga_neo.data.novel.portable.cache.VerifiedPortableNov
 import com.rchdliang.copymanga_neo.data.remote.portable.CopyMangaClient
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkSnapshot
 import com.rchdliang.copymanga_neo.data.remote.portable.PortableNetworkState
+import com.rchdliang.copymanga_neo.data.remote.portable.PortableOfficialIdentity
+import com.rchdliang.copymanga_neo.data.remote.portable.PortableSession
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.NetworkSettings
+import com.rchdliang.copymanga_neo.domain.model.OfficialAppSettings
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -17,6 +20,14 @@ import io.ktor.http.*
 import kotlin.test.*
 
 class PortableNovelRecoveryTest {
+    private val identity = object : PortableOfficialIdentity {
+        override val tapString = "synthetic-test-key"
+        override val loginDate = "2026-10-28 12:00:00.000Z"
+        override fun dateHeader() = "2026.10.28"
+        override fun resolve(settings: OfficialAppSettings) = settings.copy(
+            pseudoId = "test-pseudo", umString = "test-um", device = "test-device", deviceInfo = "test-info", buildTime = "test-build")
+    }
+
     @Test fun publicDetailAndDirectoryFallbackAreSharedAcrossAccountsAndProtocols() = runTest {
         val files = Files()
         val cache = VerifiedPortableNovelCache(files)
@@ -29,13 +40,6 @@ class PortableNovelRecoveryTest {
             else """{"book":{"path_word":"book","name":"Public title","author":[]}}"""
             respond("""{"code":200,"results":$result}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
-        val identity = object : com.rchdliang.copymanga_neo.data.remote.portable.PortableOfficialIdentity {
-            override val tapString = "synthetic-test-key"
-            override val loginDate = "2026-10-28 12:00:00.000Z"
-            override fun dateHeader() = "2026.10.28"
-            override fun resolve(settings: com.rchdliang.copymanga_neo.domain.model.OfficialAppSettings) = settings.copy(
-                pseudoId = "test-pseudo", umString = "test-um", device = "test-device", deviceInfo = "test-info", buildTime = "test-build")
-        }
         val client = CopyMangaClient(engine, state, identity = identity)
         try {
             val repository = PortableNovelRepository(client, cache)
@@ -61,6 +65,49 @@ class PortableNovelRecoveryTest {
     }
     private val mode = RequestMode.WEB
     private fun metadata(image: Boolean = false) = """{"book":{"path_word":"book","name":"Title","author":[]},"volume":{"id":"v1","name":"Volume","txt_encoding":"UTF-8","txt_addr":"https://assets.example.org/text","contents":[{"content_type":1,"name":"Chapter","start_lines":0,"end_lines":1}${if (image) ",{\"content_type\":2,\"name\":\"Image\",\"start_lines\":0,\"end_lines\":1,\"content\":\"https://assets.example.org/image\"}" else ""}]}}"""
+
+    @Test fun signedInSearchUsesCachedTextAndOnlyGuestRequestsOnMisses() = runTest {
+        for (mode in listOf(RequestMode.WEB, RequestMode.OFFICIAL_APP)) {
+            val account = PortableSession("account-token", "user:reader")
+            val state = PortableNetworkState(NetworkSnapshot(
+                settings = NetworkSettings(requestMode = mode), webSession = account, appSession = account
+            ))
+            val cache = VerifiedPortableNovelCache(Files())
+            cache.publish(mode, account.owner, "book", "v1", metadata(), "cached".encodeToByteArray())
+            val requests = mutableListOf<Pair<String, String?>>()
+            val engine = HttpClient(MockEngine { request ->
+                val path = request.url.encodedPath
+                requests += path to request.headers[HttpHeaders.Authorization]
+                assertNull(request.headers[HttpHeaders.Cookie])
+                when (path) {
+                    "/api/v3/book/book/volumes" -> respond("""{"code":200,"results":{"list":[]}}""")
+                    "/api/v3/book/book/volume/locked" -> respond("""{"code":401}""", HttpStatusCode.Unauthorized)
+                    "/api/v3/book/book/volume/v2" -> respond("""{"code":200,"results":${metadata().replace("v1", "v2")}}""")
+                    "/text" -> respond("guest text")
+                    else -> error("Unexpected request: $path")
+                }
+            })
+            val client = CopyMangaClient(engine, state, identity = identity)
+            try {
+                val repository = PortableNovelRepository(client, cache)
+                suspend fun read(id: String) = repository.readVolume(mode, account.owner, "book", id, guestOnly = true)
+
+                assertEquals(listOf("cached"), read("v1").getOrThrow().document.lines)
+                assertTrue(requests.isEmpty())
+                repository.volumes(mode, account.owner, "book", guestOnly = true).getOrThrow()
+                assertTrue(read("locked").isFailure)
+                repeat(2) { assertEquals(listOf("guest text"), read("v2").getOrThrow().document.lines) }
+                val guestHeader = if (mode == RequestMode.OFFICIAL_APP) "Token" else null
+                assertEquals(listOf(
+                    "/api/v3/book/book/volumes" to guestHeader,
+                    "/api/v3/book/book/volume/locked" to guestHeader,
+                    "/api/v3/book/book/volume/v2" to guestHeader,
+                    "/text" to null
+                ), requests)
+                assertEquals(account, state.snapshot.session(mode))
+            } finally { client.close(); engine.close() }
+        }
+    }
 
     @Test fun corruptTextAndManifestRecoverWithAndWithoutExplicitRefresh() = runTest {
         for (refresh in listOf(false, true)) for (corruptManifest in listOf(false, true)) {

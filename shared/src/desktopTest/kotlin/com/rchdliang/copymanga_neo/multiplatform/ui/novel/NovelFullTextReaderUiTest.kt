@@ -12,6 +12,8 @@ import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
+import com.rchdliang.copymanga_neo.domain.reading.NovelBookSearchProgress
+import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
@@ -23,6 +25,20 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NovelFullTextReaderUiTest {
+    @Test
+    fun emptyBookSearchShowsSkippedVolumes() = runSkikoComposeUiTest {
+        val state = NovelReaderSearchUiState(
+            query = "关键词", scope = NovelSearchScope.BOOK,
+            progress = NovelBookSearchProgress(completedVolumes = 1, totalVolumes = 2,
+                complete = true, skippedVolumes = listOf("第二卷"))
+        )
+        setContent {
+            MaterialTheme { NovelReaderSearchPanel(state, { _, _ -> }, {}, {}, {}) }
+        }
+        onNode(hasText("游客无法读取，已跳过 1 卷：第二卷")).assertExists()
+        onNode(hasText("已搜索的卷中没有匹配的文字")).assertExists()
+    }
+
     @Test
     fun rawBookmarkAndAnnotationSurviveDictionaryAndColumnChanges() = runSkikoComposeUiTest(size = Size(1000f, 420f)) {
         val prefix = "二噁英".repeat(320)

@@ -199,11 +199,22 @@ internal fun NovelReaderSearchPanel(
             }
         }
         val progress = state.progress
+        if (!dirty && progress.skippedVolumes.isNotEmpty()) {
+            val skipped = progress.skippedVolumes
+            Text(
+                metadataText("游客无法读取，已跳过 ${skipped.size} 卷：" + skipped.joinToString("、", limit = 3, truncated = "…")),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+        }
         val emptyResult = !state.running && progress.complete && progress.totalHits == 0 && progress.error == null
         if (query.isBlank() || dirty || emptyResult) {
             val title = when {
                 query.isBlank() -> "搜索正文"
                 dirty -> "准备搜索"
+                progress.skippedVolumes.isNotEmpty() -> "已搜索的卷中没有匹配的文字"
                 else -> "没有匹配的文字"
             }
             EmptyContent(
@@ -235,11 +246,12 @@ internal fun NovelReaderSearchPanel(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (state.scope == NovelSearchScope.BOOK && progress.totalVolumes > 0) {
+                    val processed = progress.completedVolumes + progress.skippedVolumes.size
                     LinearProgressIndicator(
-                        progress = { progress.completedVolumes.toFloat() / progress.totalVolumes },
+                        progress = { processed.toFloat() / progress.totalVolumes },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("已搜 ${progress.completedVolumes} / ${progress.totalVolumes} 卷",
+                    Text("已处理 $processed / ${progress.totalVolumes} 卷",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else LinearProgressIndicator(Modifier.fillMaxWidth())
             }

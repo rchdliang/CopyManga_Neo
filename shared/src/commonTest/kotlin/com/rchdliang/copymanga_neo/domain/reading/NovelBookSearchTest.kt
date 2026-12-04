@@ -50,22 +50,27 @@ class NovelBookSearchTest {
     }
 
     @Test
-    fun loadFailurePreservesPartialHitsAndStopsFurtherRequests() = runTest {
+    fun unreadableVolumeIsSkippedAndLaterMatchesAreIncluded() = runTest {
         val current = volume("2", "目标")
         val loaded = mutableListOf<String>()
         val result = searchNovelVolumes(
             "目标", current,
             listOf(
-                current.volume.copy(id = "1", index = 1),
+                volume("1", "").volume,
                 current.volume,
-                current.volume.copy(id = "3", index = 3)
+                volume("3", "目标").volume
             ),
-            load = { loaded += it.id; Result.failure(PlatformIOException("离线")) }, onProgress = {})
-        assertEquals(listOf("1"), loaded)
-        assertEquals(1, result.totalHits)
-        assertEquals(1, result.completedVolumes)
-        assertFalse(result.complete)
-        assertTrue(result.error!!.contains("离线"))
+            load = {
+                loaded += it.id
+                if (it.id == "1") Result.failure(PlatformIOException("无法读取")) else Result.success(volume(it.id, "目标"))
+            }, onProgress = {})
+        assertEquals(listOf("1", "3"), loaded)
+        assertEquals(listOf("第1卷"), result.skippedVolumes)
+        assertEquals(listOf("2", "3"), result.matches.map { it.volumeId })
+        assertEquals(2, result.totalHits)
+        assertEquals(2, result.completedVolumes)
+        assertTrue(result.complete)
+        assertEquals(null, result.error)
     }
 
     @Test
