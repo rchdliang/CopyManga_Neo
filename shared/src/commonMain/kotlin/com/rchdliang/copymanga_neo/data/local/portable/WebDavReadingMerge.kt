@@ -67,3 +67,11 @@ internal fun mergeWebDavShelf(base: ShelfReadingSnapshot, local: ShelfReadingSna
     val records = mergeEntries(byBook(base), byBook(local), byBook(remote)) { a, b -> if (a.readAt >= b.readAt) a else b }
     return ShelfReadingSnapshot(records.values.associateBy { it.key.id })
 }
+
+/** An offline reader may have finished a volume after a peer cleared history, before learning
+ * that cutoff. Only its surviving, precise chapter position can renew that shelf evidence. */
+internal inline fun ShelfReadingRecord.afterHistoryCutoff(cutoff: Long, preciseTime: () -> Long?): ShelfReadingRecord? = when {
+    historyCutoff >= cutoff -> this
+    readAt > cutoff && (preciseTime() ?: -1L) > cutoff -> copy(historyCutoff = cutoff)
+    else -> null
+}

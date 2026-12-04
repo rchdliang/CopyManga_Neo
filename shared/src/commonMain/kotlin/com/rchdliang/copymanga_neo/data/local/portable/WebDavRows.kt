@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.data.local.portable
 import com.rchdliang.copymanga_neo.domain.reading.ReadingMergePolicy
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingSnapshot
+import com.rchdliang.copymanga_neo.domain.model.ShelfReadingRecord
 import kotlinx.serialization.json.*
 
 /** Each section contains named maps of independently replaceable records. JSON null deletes a record. */
@@ -31,6 +32,27 @@ internal object WebDavRows {
                 }
             }
         }.takeIf { it.isNotEmpty() }
+    }
+
+    fun shelfAfterHistory(rows: JsonObject, library: JsonObject): JsonObject {
+        val owners = library.getValue("clearedOwners").jsonObject
+        val books = library.getValue("deletedBooks").jsonObject
+        if (owners.isEmpty() && books.isEmpty()) return rows
+        val positions = library.getValue("records").jsonObject
+        val records = rows.getValue("records").jsonObject
+        val adjusted = buildJsonObject {
+            for ((id, raw) in records) {
+                val record = webDavJson.decodeFromJsonElement<ShelfReadingRecord>(raw)
+                val key = record.key
+                val cutoff = maxOf(owners[key.owner]?.jsonPrimitive?.long ?: -1L, books[key.bookKey]?.jsonPrimitive?.long ?: -1L)
+                val current = record.afterHistoryCutoff(cutoff) {
+                    val position = positions[ReadingMergePolicy.key(key.owner, key.kind, key.path, record.chapter)]?.jsonObject
+                    position?.takeUnless { it["cloudImported"]?.jsonPrimitive?.booleanOrNull == true }?.get("updatedAt")?.jsonPrimitive?.long
+                } ?: continue
+                put(id, if (record === current) raw else webDavJson.encodeToJsonElement(current))
+            }
+        }
+        return if (adjusted == records) rows else buildJsonObject { put("records", adjusted) }
     }
 
     private fun identity(record: JsonObject, vararg fields: String) =

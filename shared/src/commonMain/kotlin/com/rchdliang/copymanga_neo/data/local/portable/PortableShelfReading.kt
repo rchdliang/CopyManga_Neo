@@ -30,10 +30,14 @@ class PortableShelfReading(
     override val snapshot = document.state
     override val error = document.error
     private val operations = Mutex()
-    internal val webDav = WebDavSection(document, mergeValues = ::mergeWebDavShelf,
+    internal val webDav = WebDavSection(document, prepare = {
+        document.ensureLoaded().getOrThrow()
+        pruneDeleted().getOrThrow()
+    }, mergeValues = { base, local, remote ->
+        mergeWebDavShelf(afterHistory(base), afterHistory(local), afterHistory(remote))
+    },
         update = { transform -> operations.withLock { document.update { data ->
-            val merged = transform(data)
-            merged.copy(records = merged.records.filterValues(::survives))
+            afterHistory(transform(data))
         } } })
     private val requests = mutableSetOf<String>()
     private val checked = mutableSetOf<Pair<Long, String>>()
@@ -101,9 +105,15 @@ class PortableShelfReading(
         val local = localReads.value[ShelfReadingKey(owner, session.mode, "comic", path).bookKey] ?: return true
         return position.chapterUuid == local.chapter || position.version > local.version
     }
-    private fun survives(record: ShelfReadingRecord): Boolean = record.historyCutoff >= deletion(record.key)
+    private fun afterHistory(record: ShelfReadingRecord) = record.afterHistoryCutoff(deletion(record.key)) {
+        val key = record.key
+        reading.position(key.owner, key.kind, key.path, record.chapter)?.takeUnless { it.cloudImported }?.updatedAt
+    }
+    private fun survives(record: ShelfReadingRecord): Boolean = afterHistory(record) != null
+    private fun afterHistory(data: ShelfReadingSnapshot): ShelfReadingSnapshot =
+        data.copy(records = buildMap { for ((id, record) in data.records) afterHistory(record)?.let { put(id, it) } })
     private suspend fun pruneDeleted() = operations.withLock {
-        document.update { it.copy(records = it.records.filterValues(::survives)) }
+        document.update(::afterHistory)
     }
 
     override fun record(session: LocalReadingSession, reading: LocalReadingRecord) {

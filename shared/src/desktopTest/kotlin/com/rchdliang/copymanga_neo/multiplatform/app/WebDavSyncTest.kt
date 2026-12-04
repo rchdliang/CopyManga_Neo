@@ -11,6 +11,8 @@ import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredenti
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
 import com.rchdliang.copymanga_neo.data.local.portable.PortableLocalReading
 import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHECKPOINT
+import com.rchdliang.copymanga_neo.data.local.portable.backupDocument
+import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
 import com.rchdliang.copymanga_neo.domain.model.*
@@ -316,6 +318,38 @@ class WebDavSyncTest {
         assertEquals(listOf(note), restarted.annotations.annotations.first())
         restarted.readingProgress.progress.first { it.isReady && it.records.isEmpty() }
         a.readingProgress.progress.first { it.isReady && it.records.isEmpty() }
+    }
+
+    @Test fun laterOfflineNovelReadKeepsItsCaughtUpStateAfterAnotherDeviceClearsHistory() = exercise {
+        val key = ShelfReadingKey("guest", RequestMode.WEB, "novel", "book")
+        suspend fun seedOfflineShelf(device: String, chapter: String, time: Long) {
+            val record = ShelfReadingRecord(key).read(chapter, chapter, true, time)
+                .observeCatalog(listOf(ShelfChapter(chapter, chapter, latest = true)))
+            val shelf = ShelfReadingSnapshot(mapOf(key.id to record))
+            platformDocumentStorage(root.resolve(device).resolve("settings").toString())
+                .write("shelf-reading.json", backupDocument("shelf-reading.json", shelf))
+        }
+        seedOfflineShelf("a", "v1", 1)
+        val a = open("a")
+        val b = open("b")
+        connect(a); connect(b)
+        val firstVolume = sample.copy(kind = "novel", path = "book", chapter = "v1", completed = true)
+        a.localReading.record(firstVolume)
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.localReading.clearHistory("guest").getOrThrow()
+        a.shelfReading.snapshot.first { it.records.isEmpty() }
+        a.webDav.sync().getOrThrow()
+        val cutoff = a.localReading.snapshot.value.clearedOwners.getValue("guest")
+        while (System.currentTimeMillis() <= cutoff) delay(2)
+        seedOfflineShelf("b", "v2", System.currentTimeMillis())
+        val offline = open("b")
+        connect(offline)
+        offline.localReading.record(firstVolume.copy(chapter = "v2"))
+        offline.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals("v2", a.localReading.latest("guest", "novel", "book")?.chapter)
+        assertEquals(ShelfReadingStatus.CAUGHT_UP, a.shelfReading.snapshot.value.records.getValue(key.id).status)
     }
 
     @Test fun racingWritersRetryAndPageTurnsDuringPutSurvive() = exercise {

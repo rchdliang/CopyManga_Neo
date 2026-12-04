@@ -76,9 +76,19 @@ internal class WebDavSection<T : Any>(
 internal class WebDavDocuments(private val sections: List<WebDavSection<*>>) {
     suspend fun snapshot() = JsonObject(sections.associate { it.key to it.snapshot() })
 
-    fun merge(base: JsonObject, local: JsonObject, remote: JsonObject) = JsonObject(sections.associate {
-        it.key to it.merged(base.getValue(it.key).jsonObject, local.getValue(it.key).jsonObject, remote.getValue(it.key).jsonObject)
-    })
+    fun merge(base: JsonObject, local: JsonObject, remote: JsonObject): JsonObject {
+        if (remote === base || local == remote) return local
+        val librarySection = sections.single { it.key == WebDavRows.LIBRARY }
+        val library = librarySection.merged(base.getValue(WebDavRows.LIBRARY).jsonObject,
+            local.getValue(WebDavRows.LIBRARY).jsonObject, remote.getValue(WebDavRows.LIBRARY).jsonObject)
+        return JsonObject(sections.associate { section ->
+            fun rows(snapshot: JsonObject): JsonObject {
+                val value = snapshot.getValue(section.key).jsonObject
+                return if (section.key == WebDavRows.SHELF) WebDavRows.shelfAfterHistory(value, library) else value
+            }
+            section.key to if (section === librarySection) library else section.merged(rows(base), rows(local), rows(remote))
+        })
+    }
 
     suspend fun apply(captured: JsonObject, result: JsonObject) {
         validate(result)
