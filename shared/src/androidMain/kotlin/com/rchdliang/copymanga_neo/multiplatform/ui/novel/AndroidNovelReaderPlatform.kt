@@ -11,11 +11,17 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.DialogProperties
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
+
+internal actual fun novelGalleryDialogProperties(platform: UiPlatform?): DialogProperties =
+    platform?.edgeToEdgeDialogProperties(true, true, transparentScrim = true)
+        ?: DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
 /** Preserves the original Android novel-reader window and text-conversion behavior. */
 class AndroidNovelReaderPlatform(private val context: Context) : NovelReaderPlatform {

@@ -35,12 +35,16 @@ interface UiPlatform {
     /** Android must override with decorFitsSystemWindows = false. */
     fun edgeToEdgeDialogProperties(
         dismissOnBackPress: Boolean,
-        dismissOnClickOutside: Boolean
+        dismissOnClickOutside: Boolean,
+        transparentScrim: Boolean = false
     ): DialogProperties = DialogProperties(
         dismissOnBackPress = dismissOnBackPress,
         dismissOnClickOutside = dismissOnClickOutside,
         usePlatformDefaultWidth = false
     )
+
+    /** Hide system bars on the current full-screen dialog window. */
+    @Composable fun ImmersiveDialogEffect() {}
 
     /** Keep platform-owned confirmation surfaces in the selected application palette. */
     @Composable

@@ -26,7 +26,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -382,10 +384,23 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
 
     override fun formatDate(epochMilliseconds: Long): String =
         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMilliseconds))
-    override fun edgeToEdgeDialogProperties(dismissOnBackPress: Boolean, dismissOnClickOutside: Boolean) = DialogProperties(
+    override fun edgeToEdgeDialogProperties(
+        dismissOnBackPress: Boolean, dismissOnClickOutside: Boolean, transparentScrim: Boolean
+    ) = DialogProperties(
         dismissOnBackPress = dismissOnBackPress, dismissOnClickOutside = dismissOnClickOutside,
-        usePlatformDefaultWidth = false, decorFitsSystemWindows = false
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+        scrimAlpha = if (transparentScrim) 0f else Float.NaN
     )
+    @Composable
+    override fun ImmersiveDialogEffect() {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(window) {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window?.setWindowAnimations(0)
+        }
+        ReaderImmersiveSystemBars(window)
+    }
+
     @Composable
     override fun dynamicColorScheme(darkTheme: Boolean): ColorScheme =
         if (darkTheme) dynamicDarkColorScheme(app) else dynamicLightColorScheme(app)

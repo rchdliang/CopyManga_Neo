@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -378,12 +379,14 @@ private fun NovelReaderBody(
     val textMenu = remember { NovelReaderTextMenuState() }
     var controlsVisible by rememberSaveable { mutableStateOf(initiallyShowControls) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val inlineImages = remember { NovelGallerySource() }
     var seek by rememberSaveable { mutableStateOf(false) }
     var galleryKey by rememberSaveable {
         mutableStateOf(initialPosition?.section?.takeIf { key ->
             document.images.any { it.key == key } && document.imageItem(key) == null
         })
     }
+    var peekingAtText by remember(galleryKey) { mutableStateOf(false) }
     LaunchedEffect(state.error) { if (state.error != null) controlsVisible = true }
     LaunchedEffect(document, state.anchorRevision) {
         if (appliedRevision != state.anchorRevision) {
@@ -408,6 +411,8 @@ private fun NovelReaderBody(
 
     val chapters = volume.sections.filter { it.type == 1 && it.start < document.source.lines.size }
     val chapter = chapters.indexOfLast { location.line >= it.start }.coerceAtLeast(0)
+    val imageGrid = key(chapters.getOrNull(chapter)?.key) { rememberLazyGridState() }
+    val gridImages = if (sheet == "images") remember(imageGrid) { NovelGallerySource(imageGrid) } else null
     val chapterTitle = chapters.getOrNull(chapter)?.name?.trim() ?: volume.volume.name
     val isBookmarked = bookmarks.any {
         it.chapter == volume.volume.id && it.line == location.line && it.character == location.character &&
@@ -419,9 +424,9 @@ private fun NovelReaderBody(
         ((location.line + location.character.toDouble() / length) / document.source.lines.size).toFloat()
             .coerceIn(0f, 1f)
     }
-    val overlayVisible =
-        controlsVisible || sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible
-    NovelReaderWindow(preferences.keepScreenOn, overlayVisible)
+    val showSystemBars = galleryKey == null &&
+        (controlsVisible || sheet != null || seek || annotationDraft != null || search.visible)
+    NovelReaderWindow(preferences.keepScreenOn, showSystemBars)
     BackHandler(enabled = controlsVisible && sheet == null && galleryKey == null && !seek && annotationDraft == null && !search.visible, isTransient = true) {
         controlsVisible = false
     }
@@ -443,25 +448,27 @@ private fun NovelReaderBody(
                 .fillMaxSize()
                 .windowInsetsPadding(stableInsets)
         ) {
-            key(document) {
-                NovelReaderViewport(
-                    volume,
-                    document,
-                    preferences,
-                    location,
-                    navigation,
-                    onLocation = { location = it; actions.position(it) },
-                    onPageLabel = { pageLabel = it },
-                    onImage = { controlsVisible = false; galleryKey = it },
-                    onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
-                    onDismissControls = { controlsVisible = false },
-                    controlsVisible = controlsVisible,
-                    keyboardEnabled = LocalNovelReaderPlatform.current is com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard,
-                    keyboardBlocked = sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible || textMenu.active,
-                    annotations = volumeAnnotations,
-                    searchRange = searchRange,
-                    modifier = Modifier.fillMaxSize()
-                )
+            CompositionLocalProvider(LocalNovelGallerySource provides inlineImages) {
+                key(document) {
+                    NovelReaderViewport(
+                        volume,
+                        document,
+                        preferences,
+                        location,
+                        navigation,
+                        onLocation = { location = it; actions.position(it) },
+                        onPageLabel = { pageLabel = it },
+                        onImage = { controlsVisible = false; galleryKey = it },
+                        onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
+                        onDismissControls = { controlsVisible = false },
+                        controlsVisible = controlsVisible,
+                        keyboardEnabled = LocalNovelReaderPlatform.current is com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard,
+                        keyboardBlocked = sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible || textMenu.active,
+                        annotations = volumeAnnotations,
+                        searchRange = searchRange,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
         if (!search.visible && !controlsVisible && searchRange != null &&
@@ -660,6 +667,7 @@ private fun NovelReaderBody(
         onDismiss = { sheet = null }
     )
     if (sheet != null && sheet != "directory" && sheet != "bookmarks") if (LocalRouteActive.current) AppModalBottomSheet(
+        visible = !peekingAtText,
         onDismissRequest = { sheet = null },
         contentWindowInsets = { WindowInsets.displayCutout },
     ) {
@@ -673,7 +681,8 @@ private fun NovelReaderBody(
                 actions.illustrationExportBusy, actions.exportIllustrations
             ) else NovelSheetHeader("阅读设置") { sheet = null }
             when (sheet) {
-                "images" -> NovelReaderImageGrid(volume, document.images, blurred = actions.illustrationBlur != false) {
+                "images" -> NovelReaderImageGrid(volume, document.images, blurred = actions.illustrationBlur != false,
+                    source = gridImages) {
                     galleryKey = it
                 }
 
@@ -715,8 +724,9 @@ private fun NovelReaderBody(
     }
     galleryKey?.let { selected ->
         key(selected) {
-            BackHandler(isTransient = true) { galleryKey = null }
             NovelReaderGallery(volume, document.images, selected,
+                peeking = peekingAtText, onPeekChange = { peekingAtText = it },
+                source = gridImages ?: inlineImages,
                 saving = actions.illustrationExportBusy, onSave = actions.saveIllustration) {
                 galleryKey = null
             }

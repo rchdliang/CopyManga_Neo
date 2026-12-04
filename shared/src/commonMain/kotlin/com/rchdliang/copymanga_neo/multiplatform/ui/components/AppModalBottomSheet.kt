@@ -19,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -35,6 +37,7 @@ private val LocalSheetWindowOwner = compositionLocalWithHostDefaultOf(Navigation
 internal fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+    visible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -67,7 +70,8 @@ internal fun AppModalBottomSheet(
     CompositionLocalProvider(*owners) {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
-            modifier = Modifier.windowLayerBack(closeOnCommit),
+            modifier = Modifier.graphicsLayer { alpha = if (visible) 1f else 0f }.windowLayerBack(closeOnCommit),
+            scrimColor = if (visible) BottomSheetDefaults.ScrimColor else Color.Transparent,
             sheetState = sheetState,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !commitOnly),
             contentWindowInsets = contentWindowInsets,

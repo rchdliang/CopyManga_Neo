@@ -9,6 +9,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toPixelMap
@@ -97,6 +98,103 @@ class NovelIllustrationUiTest {
         } finally {
             loader.shutdown()
         }
+    }
+
+    @Test fun galleryAnimatesFromTheGridAndReturnsToTheVisibleCurrentThumbnail() = runSkikoComposeUiTest(size = Size(360f, 560f)) {
+        val host = DesktopPlatformHost()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        val file = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val images = (1..16).map { image.copy(key = "image-$it", name = "插图 $it") }
+        val reader = volume.copy(sections = images, cachedImages = mapOf(requireNotNull(image.image) to file.absolutePath))
+        val viewport = SemanticsMatcher("大图视口") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == "显示或隐藏工具栏"
+        }
+        fun imageWidth(index: Int) =
+            onNode(hasContentDescription(images[index].name) and hasAnyAncestor(viewport), useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.width
+        try {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
+                    LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                        actions = NovelReaderActions(illustrationBlur = false), initiallyShowControls = true) }
+                }
+            }
+            onNodeWithText("插图").performClick()
+            onNodeWithText(images.first().name).assertIsDisplayed()
+            mainClock.autoAdvance = false
+            onNodeWithText(images.first().name).performSemanticsAction(SemanticsActions.OnClick)
+            mainClock.advanceTimeBy(96)
+            val entering = imageWidth(0)
+            mainClock.advanceTimeBy(400)
+            val expanded = imageWidth(0)
+            assertTrue(entering in 1f..<expanded, "Opening width: $entering, full width: $expanded")
+            mainClock.autoAdvance = true
+            repeat(8) { onNodeWithContentDescription("下一张插图").performClick() }
+            onNodeWithText("9 / 16").assertIsDisplayed()
+            mainClock.autoAdvance = false
+            onNodeWithContentDescription("关闭大图").performSemanticsAction(SemanticsActions.OnClick)
+            mainClock.advanceTimeBy(176)
+            val exiting = imageWidth(8)
+            assertTrue(exiting in 1f..<expanded, "Closing width: $exiting, full width: $expanded")
+            mainClock.advanceTimeBy(400)
+            mainClock.autoAdvance = true
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            onNodeWithText(images[8].name).assertIsDisplayed()
+        } finally {
+            mainClock.autoAdvance = true
+            loader.shutdown()
+        }
+    }
+
+    @Test fun sheetRetainsItsScrollOffsetUntilTheReaderChangesChapter() = runSkikoComposeUiTest(size = Size(360f, 560f)) {
+        val host = DesktopPlatformHost()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        val file = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val images = (1..32).map { image.copy(key = "image-$it", name = "插图 $it") }
+        val chapters = listOf(NovelSection("a", "第一章", 1, 0, 39, null), NovelSection("b", "第二章", 1, 40, 79, null))
+        val reader = volume.copy(
+            sections = chapters + images,
+            document = NovelTextDocument.decode((0..79).joinToString("\n") { "正文第 $it 行" }.encodeToByteArray(), "UTF-8"),
+            cachedImages = mapOf(requireNotNull(image.image) to file.absolutePath)
+        )
+        fun showReaderControls() {
+            onNode(SemanticsMatcher("显示阅读菜单") { node ->
+                node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == "显示阅读菜单" } == true
+            }, useUnmergedTree = true).performTouchInput { click(center) }
+        }
+        fun closeSheet() {
+            runOnIdle { assertTrue(host.backDispatcher.dispatchBack()) }
+            onNodeWithText("本卷插图").assertDoesNotExist()
+        }
+        try {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
+                    LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                        initiallyShowControls = true) }
+                }
+            }
+            onNodeWithText("插图").performClick()
+            val grid = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(images.first().name)))
+            grid.performScrollToIndex(12)
+            val scrolledGrid = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(images[12].name)))
+            scrolledGrid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 46f) }
+            val caption = onNodeWithText(images[12].name, useUnmergedTree = true)
+            val top = caption.getUnclippedBoundsInRoot().top
+            closeSheet()
+            showReaderControls()
+            onNodeWithText("插图").performClick()
+            caption.assertIsDisplayed()
+            assertEquals(top, caption.getUnclippedBoundsInRoot().top)
+            closeSheet()
+            showReaderControls()
+            onNodeWithContentDescription("下一章 / 下一卷").performClick()
+            showReaderControls()
+            onNodeWithText("第二章").assertIsDisplayed()
+            onNodeWithText("插图").performClick()
+            onNodeWithText(images.first().name).assertIsDisplayed()
+        } finally { loader.shutdown() }
     }
 
     @Test fun blurChangesOnlyImagePixelsAndLeavesCaptionClear() = runSkikoComposeUiTest(size = Size(400f, 500f)) {
@@ -202,6 +300,129 @@ class NovelIllustrationUiTest {
             Dispatchers.resetMain()
             Files.deleteIfExists(file)
         }
+    }
+
+    @Test fun doubleTapKeepsTheTouchedDetailInPlaceAndSingleTapTogglesTheDock() = runSkikoComposeUiTest(size = Size(640f, 480f)) {
+        val file = Files.createTempFile("gallery-focus-", ".png")
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        try {
+            val sample = BufferedImage(640, 480, BufferedImage.TYPE_INT_RGB)
+            val graphics = sample.createGraphics()
+            graphics.color = java.awt.Color.BLUE
+            graphics.fillRect(0, 0, 224, 480)
+            graphics.color = java.awt.Color.YELLOW
+            graphics.fillRect(224, 0, 416, 480)
+            graphics.dispose()
+            ImageIO.write(sample, "png", file.toFile())
+            val cached = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.toString()))
+            setContent {
+                CompositionLocalProvider(LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderGallery(cached, listOf(image), image.key) {} }
+                }
+            }
+            val viewport = onNode(SemanticsMatcher("插图手势区域") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "显示或隐藏工具栏"
+            })
+            waitUntil(timeoutMillis = 10_000) { viewport.captureToImage().toPixelMap()[320, 240].red > .9f }
+            viewport.performTouchInput { doubleClick(Offset(128f, 240f)) }
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            val pixels = viewport.captureToImage().toPixelMap()
+            assertTrue(pixels[128, 240].blue > .9f && pixels[320, 240].blue > .9f)
+            viewport.performTouchInput { click(center) }
+            mainClock.advanceTimeBy(500)
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            viewport.performTouchInput { click(center) }
+            mainClock.advanceTimeBy(500)
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            viewport.performTouchInput { doubleClick(center) }
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            assertTrue(viewport.captureToImage().toPixelMap()[320, 240].red > .9f)
+        } finally {
+            loader.shutdown()
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test fun onlyTapsOutsideTheScaledArtworkReturnFromTheGallery() = runSkikoComposeUiTest(size = Size(640f, 480f)) {
+        val file = Files.createTempFile("gallery-letterbox-", ".png")
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        try {
+            val sample = BufferedImage(640, 120, BufferedImage.TYPE_INT_RGB)
+            sample.createGraphics().apply {
+                color = java.awt.Color.YELLOW
+                fillRect(240, 0, 160, 120)
+                dispose()
+            }
+            ImageIO.write(sample, "png", file.toFile())
+            val cached = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.toString()))
+            var closed = false
+            setContent {
+                CompositionLocalProvider(LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderGallery(cached, listOf(image), image.key) { closed = true } }
+                }
+            }
+            val viewport = onNode(SemanticsMatcher("插图手势区域") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "显示或隐藏工具栏"
+            })
+            waitUntil(timeoutMillis = 10_000) { viewport.captureToImage().toPixelMap()[320, 240].red > .9f }
+            viewport.performTouchInput { doubleClick(center) }
+            // This point was letterboxed at 1x and is now a black pixel inside the 2.5x image.
+            viewport.performTouchInput { click(Offset(40f, 150f)) }
+            mainClock.advanceTimeBy(500)
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            assertFalse(closed)
+            viewport.performTouchInput { click(Offset(320f, 20f)) }
+            mainClock.advanceTimeBy(750)
+            runOnIdle { assertTrue(closed) }
+        } finally {
+            loader.shutdown()
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test fun peekHoldsTheTextUntilReleaseAndBothControlsHideWhenIdle() = runSkikoComposeUiTest(size = Size(640f, 700f)) {
+        val host = DesktopPlatformHost()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        val file = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val reader = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.absolutePath))
+        try {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
+                    LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                        initiallyShowControls = true) }
+                }
+            }
+            onNodeWithText("插图").performClick()
+            onNodeWithText(image.name).performSemanticsAction(SemanticsActions.OnClick)
+            onNodeWithText("按住看正文").assertDoesNotExist()
+            onNodeWithContentDescription("按住看正文").performTouchInput { down(center) }
+            mainClock.advanceTimeBy(4500)
+            onNodeWithText("松开恢复大图").assertDoesNotExist()
+            onNodeWithContentDescription("松开恢复大图").assertIsDisplayed()
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            mainClock.autoAdvance = false
+            onNodeWithContentDescription("松开恢复大图").performTouchInput { up() }
+            mainClock.advanceTimeBy(2350)
+            val toolbarBack = onNodeWithContentDescription("关闭大图")
+            val peekButton = onNodeWithContentDescription("按住看正文")
+            val toolbarTop = toolbarBack.fetchSemanticsNode().boundsInRoot.top
+            val buttonLeft = peekButton.fetchSemanticsNode().boundsInRoot.left
+            mainClock.advanceTimeBy(240)
+            assertTrue(toolbarBack.fetchSemanticsNode().boundsInRoot.top > toolbarTop)
+            assertTrue(peekButton.fetchSemanticsNode().boundsInRoot.left > buttonLeft)
+            mainClock.advanceTimeBy(240)
+            mainClock.autoAdvance = true
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            onNodeWithContentDescription("按住看正文").assertDoesNotExist()
+            val viewport = onNode(SemanticsMatcher("插图手势区域") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "显示或隐藏工具栏"
+            })
+            viewport.performTouchInput { click(center) }
+            mainClock.advanceTimeBy(500)
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            onNodeWithContentDescription("按住看正文").assertIsDisplayed()
+        } finally { loader.shutdown() }
     }
 
     @Test fun returningFromGalleryReusesTheFilteredGridThumbnail() = runSkikoComposeUiTest(size = Size(640f, 500f)) {
