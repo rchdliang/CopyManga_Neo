@@ -295,7 +295,7 @@ fun CopyMangaApp(
                                 ) { route ->
                                     ComicSharedTransitionProvider(sharedScope, this, transitionState) {
                                         if (route.destination == "main") {
-                                            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { favorites.onMainScreenResumed() }
+                                            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repositories.readingProgress.retryPending() }
                                             Box(Modifier.statusBarsPadding()) {
                                                 MainNavigationShell(navigation.tab, navigation::select, loggedIn, avatar, favoritesState.updatedCount) {
                                                     MainTabContent(navigation) { tab ->
@@ -564,7 +564,9 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
             viewModel = models.get(route.id, defaults = route.arguments) { ComicExportSelectionViewModel(r.export, it) },
             exportViewModel = export(), onBack = back)
         "detail" -> DetailScreen(route.path,
-            models.get(route.id) { DetailViewModel(r.manga, r.users, r.downloads, r.blacklist, r.readingProgress, r.localReading) },
+            models.get(route.id) { DetailViewModel(r.manga, r.users, r.downloads, r.blacklist, r.readingProgress, r.localReading) { path, added ->
+                favorites.onMembershipChanged(FavoritesKind.COMIC, path, added)
+            } },
             commentsDialog = { target, title, allowed, dismiss, login -> CommentsDialog(target, title, dismiss, allowed, login, route.path, comments(target.toString())) },
             onChapterClick = { chapter, path, name, group -> nav.reader(path, chapter, name, group) }, onNavigateBack = back, onNavigateToProfile = profile,
             onStartChapterClick = { chapter, path, name, group, page -> nav.reader(path, chapter, name, group, page = page) },
@@ -594,7 +596,9 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
         NovelDetailRoute -> {
             val entry = route.novelEntry() as NovelEntry.Detail
             NovelDetailScreen(models.get(route.id) {
-                NovelDetailViewModel(entry, r.novels, r.novelShelf, r.localReading, r.sessions, r.downloads)
+                NovelDetailViewModel(entry, r.novels, r.novelShelf, r.localReading, r.sessions, r.downloads) { path, added ->
+                    favorites.onMembershipChanged(FavoritesKind.NOVEL, path, added)
+                }
             }, comments("novel"), onVolume = { id, record, seed ->
                 val reader = NovelEntry.Reader(entry.path, id, record)
                 val target = reader.toAppRoute()

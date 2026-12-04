@@ -111,7 +111,7 @@ class FavoritesViewModel(
     // 后续页和失败重试沿用首个请求的方向，显示方向可以独立切换。
     private var novelPaginationSort = FavoritesSort.ADDED
     private var novelsLoaded = false
-    private var hasResumedMainScreen = false
+    private var refreshOnSelect: FavoritesKind? = null
     private var kindSelectedByUser = false
     private val kindWrites = Channel<FavoritesKind>(Channel.CONFLATED)
     private val sortWrites = Channel<FavoritesSort>(Channel.CONFLATED)
@@ -203,6 +203,7 @@ class FavoritesViewModel(
                 novelLoadJob?.cancel()
                 novelOffset = 0
                 novelsLoaded = false
+                refreshOnSelect = null
                 _uiState.value = FavoritesUiState(
                     isLoggedIn = loggedIn, isLoading = loggedIn, selectedKind = _uiState.value.selectedKind,
                     sort = _uiState.value.sort
@@ -230,7 +231,10 @@ class FavoritesViewModel(
                 selectedIds = emptySet()
             )
         }
-        if (kind == FavoritesKind.NOVEL && !novelsLoaded) loadNovels()
+        if (refreshOnSelect == kind) {
+            refreshOnSelect = null
+            refreshSelectedShelf()
+        } else if (kind == FavoritesKind.NOVEL && !novelsLoaded) loadNovels()
     }
 
     fun refreshSelectedShelf() {
@@ -333,14 +337,46 @@ class FavoritesViewModel(
         }
     }
 
-    /** 首次加载由登录状态触发；回到主界面或从后台恢复时再同步。 */
-    fun onMainScreenResumed() {
-        readingProgress.retryPending()
-        if (hasResumedMainScreen) {
-            refreshFavorites(showError = false)
-            loadNovels()
+    /** 详情页在服务端确认收藏变更后调用。只更新该类书架，避免旧分页覆盖本次操作。 */
+    fun onMembershipChanged(kind: FavoritesKind, path: String, added: Boolean) {
+        if (!_uiState.value.isLoggedIn) return
+        val novel = kind == FavoritesKind.NOVEL
+        val loading = if (novel) novelLoadJob else loadJob
+        val reload = added || loading?.isActive == true || (novel && _uiState.value.novelsHaveMore)
+        loading?.cancel()
+        if (!added) _uiState.update { state ->
+            val removedId = if (novel) state.novels.firstOrNull { it.book.path == path }?.collectId
+                else state.favorites.firstOrNull { it.comic.pathWord == path }?.uuid
+            val updated = if (novel) state.copy(novels = state.novels.filterNot { it.book.path == path })
+                else state.copy(favorites = state.favorites.filterNot { it.comic.pathWord == path })
+            if (state.selectedKind != kind || removedId == null || removedId !in state.selectedIds) updated
+            else {
+                val remaining = state.selectedIds - removedId
+                updated.copy(selectedIds = remaining, isSelectionMode = remaining.isNotEmpty())
+            }
         }
-        hasResumedMainScreen = true
+        if (!reload) return
+        if (!novel) {
+            refreshFavorites(showError = false)
+            return
+        }
+        novelsLoaded = false
+        // 删除会改变后续分页的 offset，从第一页接续正在进行或尚未完成的读取。
+        if (_uiState.value.isDeleting) {
+            val session = sessions.getReadingSessionSync()
+            viewModelScope.launch {
+                _uiState.first { !it.isDeleting }
+                if (sessions.getReadingSessionSync() == session) loadNovels()
+            }
+        } else loadNovels()
+    }
+
+    /** 仅在书架可见时更新选中的分类；会话初次加载仍负责两个分类的导航角标。 */
+    fun onShelfResumed() {
+        if (loadJob == null || !_uiState.value.isLoggedIn) return
+        val novelsVisible = _uiState.value.selectedKind == FavoritesKind.NOVEL
+        refreshOnSelect = if (novelsVisible) FavoritesKind.COMIC else FavoritesKind.NOVEL
+        if (novelsVisible) loadNovels() else refreshFavorites(showError = false)
     }
 
     private fun refreshFavorites(showError: Boolean) {

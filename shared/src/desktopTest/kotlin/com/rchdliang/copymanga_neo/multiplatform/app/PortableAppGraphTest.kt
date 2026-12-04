@@ -331,6 +331,11 @@ class PortableAppGraphTest {
             releaseComicReply.complete(Unit)
             model.uiState.first { !it.isLoading }
             assertEquals(listOf(1, 2, 3), model.uiState.value.favorites.map { it.uuid })
+            val novelPagesBeforeResume = novelOffsets.size
+            model.onShelfResumed()
+            runCurrent()
+            assertEquals(requestsDuringRefresh, calls.get(), "只刷新当前可见的小说书架")
+            assertEquals(novelPagesBeforeResume + 3, novelOffsets.size)
         } finally {
             releaseOldPage.complete(Unit)
             releaseComicReply.complete(Unit)

@@ -105,6 +105,8 @@ import com.rchdliang.copymanga_neo.domain.model.ShelfReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.ShelfReadingStatus
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GridLoadMoreEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
@@ -121,6 +123,7 @@ fun FavoritesScreen(
     onNovelClick: (String) -> Unit = {}
 ) {
     ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onShelfResumed() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmRemoval by remember(uiState.selectedIds) { mutableStateOf(false) }
     if (confirmRemoval && LocalRouteActive.current) ConfirmRemovalDialog(

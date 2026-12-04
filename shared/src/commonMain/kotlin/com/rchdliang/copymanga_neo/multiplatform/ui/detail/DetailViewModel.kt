@@ -97,7 +97,8 @@ class DetailViewModel(
     private val downloadRepository: DownloadRepository,
     private val themeBlacklistRepository: ThemeBlacklistRepository,
     private val readingProgress: ReadingProgressRepository,
-    private val localReading: com.rchdliang.copymanga_neo.domain.repository.LocalReadingRepository
+    private val localReading: com.rchdliang.copymanga_neo.domain.repository.LocalReadingRepository,
+    private val onShelfMembershipChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailUiState())
@@ -565,65 +566,41 @@ class DetailViewModel(
 
     fun toggleShelf() {
         val state = _uiState.value
-        val comicDetail = state.comicDetail ?: return
-        if (!state.isLoggedIn) return
-
+        val comic = state.comicDetail ?: return
+        if (!state.isLoggedIn || state.isShelfLoading) return
+        val version = userRepository.sessionVersionSync()
+        val collectId = state.shelfCollectId.takeIf { state.isInShelf }
+        if (state.isInShelf && collectId == null) {
+            refreshReadingStatus()
+            return
+        }
+        _uiState.update { it.copy(isShelfLoading = true) }
         viewModelScope.launch(exceptionHandler) {
-            _uiState.update { it.copy(isShelfLoading = true) }
-
-            if (state.isInShelf && state.shelfCollectId != null) {
-                mangaRepository.removeFavorite(state.shelfCollectId).fold(
-                    onSuccess = {
-                        _uiState.update {
-                            it.copy(
-                                isInShelf = false,
-                                shelfCollectId = null,
-                                isShelfLoading = false,
-                                toastMessage = "已从书架中删除"
-                            )
-                        }
-                    },
-                    onFailure = { error ->
-                        _uiState.update {
-                            it.copy(
-                                isShelfLoading = false,
-                                toastMessage = error.message ?: "删除失败"
-                            )
-                        }
-                    }
-                )
-            } else {
-                mangaRepository.addFavorite(comicDetail.uuid).fold(
-                    onSuccess = {
-                        val pathWord = currentPathWord ?: return@fold
-                        mangaRepository.queryComicStatus(pathWord).fold(
-                            onSuccess = { result ->
-                                _uiState.update {
-                                    it.copy(
-                                        isInShelf = result.collect != null,
-                                        shelfCollectId = result.collect,
-                                        isShelfLoading = false,
-                                        toastMessage = "已添加到书架"
-                                    )
-                                }
-                            },
-                            onFailure = {
-                                _uiState.update {
-                                    it.copy(isInShelf = true, isShelfLoading = false)
-                                }
-                            }
-                        )
-                    },
-                    onFailure = { error ->
-                        _uiState.update {
-                            it.copy(
-                                isShelfLoading = false,
-                                toastMessage = error.message ?: "添加失败"
-                            )
-                        }
-                    }
-                )
+            val added = collectId == null
+            val mutation = if (collectId != null) mangaRepository.removeFavorite(collectId) else mangaRepository.addFavorite(comic.uuid)
+            ensureActive()
+            if (userRepository.sessionVersionSync() != version) {
+                _uiState.update { it.copy(isShelfLoading = false) }
+                refreshReadingStatus()
+                return@launch
             }
+            mutation.fold(onSuccess = {
+                onShelfMembershipChanged(comic.pathWord, added)
+                if (currentPathWord != comic.pathWord) return@fold
+                val status = if (added) mangaRepository.queryComicStatus(comic.pathWord).getOrNull() else null
+                ensureActive()
+                if (userRepository.sessionVersionSync() != version) {
+                    _uiState.update { it.copy(isShelfLoading = false) }
+                    refreshReadingStatus()
+                    return@fold
+                }
+                _uiState.update { it.copy(isInShelf = added && (status == null || status.collect != null), shelfCollectId = status?.collect,
+                    isShelfLoading = false, toastMessage = if (added) "已添加到书架" else "已从书架中删除") }
+            }, onFailure = { error ->
+                if (error is CancellationException) throw error
+                _uiState.update { it.copy(isShelfLoading = false,
+                    toastMessage = error.message ?: if (added) "添加失败" else "删除失败") }
+            })
         }
     }
 

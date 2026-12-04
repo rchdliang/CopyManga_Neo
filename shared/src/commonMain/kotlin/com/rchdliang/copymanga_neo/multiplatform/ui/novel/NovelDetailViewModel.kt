@@ -57,7 +57,8 @@ internal class NovelDetailViewModel(
     private val shelf: NovelShelfRepository,
     reading: LocalReadingRepository,
     private val auth: ReadingSessionRepository,
-    private val downloads: DownloadRepository
+    private val downloads: DownloadRepository,
+    private val onShelfMembershipChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) : ViewModel() {
     private val mutable = MutableStateFlow(NovelDetailState(detailPath = entry.path, busy = true,
         bookLoading = true, volumesLoading = true))
@@ -257,6 +258,7 @@ internal class NovelDetailViewModel(
             ) return@launch
             result.fold(
                 onSuccess = {
+                    onShelfMembershipChanged(book.path, collected)
                     mutable.update {
                         it.copy(
                             isInShelf = collected,
