@@ -172,14 +172,25 @@ class MangaApiService(private val client: CopyMangaClient, private val www: Bool
         limit: Int = 20,
         freeType: Int? = 1,
         update: Boolean = true,
-        headers: Map<String, String> = CopyMangaNetworkConfig.apiHeaders()
-    ): PortableResponse<BrowseHistoryResponse> = client.call(ApiRequest(path = "/api/v3/member/browse/comics", method = "GET", query = listOfNotNull("offset" to offset.toString(), "limit" to limit.toString(), freeType?.let { "free_type" to it.toString() }, "_update" to update.toString()), form = null, headers = headers, www = www, mode = null, appIdentity = null), serializer<BrowseHistoryResponse>())
+        headers: Map<String, String> = CopyMangaNetworkConfig.apiHeaders(),
+        kind: BrowseHistoryKind = BrowseHistoryKind.COMIC
+    ): PortableResponse<BrowseHistoryResponse> = client.call(
+        ApiRequest("/api/v3/member/browse/${kind.resource}", headers = headers, www = www,
+            query = listOfNotNull("offset" to offset.toString(), "limit" to limit.toString(),
+                freeType?.let { "free_type" to it.toString() }, "_update" to update.toString())),
+        serializer<BrowseHistoryResponse>()
+    )
 
     suspend fun clearBrowseHistory(
         freeType: Int = 1,
         update: Boolean = true,
-        headers: Map<String, String> = CopyMangaNetworkConfig.apiHeaders()
-    ): PortableResponse<SimpleResponse> = client.call(ApiRequest(path = "/api/v3/member/browse/comics", method = "DELETE", query = emptyList(), form = listOfNotNull("free_type" to freeType.toString(), "_update" to update.toString()), headers = headers, www = www, mode = null, appIdentity = null), serializer<SimpleResponse>())
+        headers: Map<String, String> = CopyMangaNetworkConfig.apiHeaders(),
+        kind: BrowseHistoryKind = BrowseHistoryKind.COMIC
+    ): PortableResponse<SimpleResponse> = client.call(
+        ApiRequest("/api/v3/member/browse/${kind.resource}", method = "DELETE", headers = headers, www = www,
+            form = listOf("free_type" to freeType.toString(), "_update" to update.toString())),
+        serializer<SimpleResponse>()
+    )
 
     suspend fun getMemberInfo(
         headers: Map<String, String> = CopyMangaNetworkConfig.apiHeaders()

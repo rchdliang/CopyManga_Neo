@@ -66,8 +66,14 @@ class MemberWriteApiService(private val client: CopyMangaClient, private val www
     suspend fun clearBrowseHistory(
         authorization: String,
         freeType: Int = 1,
-        headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders()
-    ): PortableResponse<SimpleResponse> = client.call(ApiRequest(path = "/api/v3/member/browse/comics", method = "DELETE", query = emptyList(), form = listOfNotNull("free_type" to freeType.toString()), headers = headers + mapOf("Authorization" to authorization), www = www, mode = null, appIdentity = null, invalidateCurrentSessionOn401 = true), serializer<SimpleResponse>())
+        headers: Map<String, String> = CopyMangaNetworkConfig.noAuthApiHeaders(),
+        kind: BrowseHistoryKind = BrowseHistoryKind.COMIC
+    ): PortableResponse<SimpleResponse> = client.call(
+        ApiRequest("/api/v3/member/browse/${kind.resource}", method = "DELETE", www = www,
+            form = if (kind == BrowseHistoryKind.COMIC) listOf("free_type" to freeType.toString()) else emptyList(),
+            headers = headers + ("Authorization" to authorization), invalidateCurrentSessionOn401 = true),
+        serializer<SimpleResponse>()
+    )
 
     suspend fun logout(
         authorization: String,

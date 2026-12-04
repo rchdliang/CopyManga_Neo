@@ -20,15 +20,16 @@ data class BrowseHistoryResult(
 
 @Serializable
 data class BrowseHistoryDto(
-    @SerialName("id") val id: Long,
+    @SerialName("id") val id: Long? = null,
     // 外层章节字段是用户上次阅读的位置，不是最新章节。
     @SerialName("last_chapter_id") val lastReadChapterId: String? = null,
     @SerialName("last_chapter_name") val lastReadChapterName: String? = null,
-    @SerialName("comic") val comic: BrowseHistoryComicDto
+    @SerialName("comic") val comic: BrowseHistoryWorkDto? = null,
+    @SerialName("book") val book: BrowseHistoryWorkDto? = null
 )
 
 @Serializable
-data class BrowseHistoryComicDto(
+data class BrowseHistoryWorkDto(
     @SerialName("name") val name: String,
     @SerialName("path_word") val pathWord: String,
     @SerialName("cover") val cover: String? = null,

@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.domain.repository
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 
 import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryPage
+import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryKind
 import com.rchdliang.copymanga_neo.domain.model.CachedComicThemes
 import com.rchdliang.copymanga_neo.domain.model.ChapterCatalog
 import com.rchdliang.copymanga_neo.domain.model.ChapterContent
@@ -123,10 +124,10 @@ interface MangaRepository {
     suspend fun getFavoriteComics(sort: FavoritesSort = FavoritesSort.ADDED): Result<List<FavoriteItem>>
 
     /** 获取一页云端浏览记录。 */
-    suspend fun getBrowseHistory(offset: Int = 0): Result<BrowseHistoryPage>
+    suspend fun getBrowseHistory(offset: Int = 0, kind: BrowseHistoryKind = BrowseHistoryKind.COMIC): Result<BrowseHistoryPage>
 
-    /** 清空当前账号的全部漫画浏览记录。 */
-    suspend fun clearBrowseHistory(): Result<Unit>
+    /** 清空当前账号所选作品类型的云端浏览记录。 */
+    suspend fun clearBrowseHistory(kind: BrowseHistoryKind = BrowseHistoryKind.COMIC): Result<Unit>
 
     /**
      * 查询漫画收藏状态和阅读进度

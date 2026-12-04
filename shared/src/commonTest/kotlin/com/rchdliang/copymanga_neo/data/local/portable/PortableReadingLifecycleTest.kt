@@ -62,7 +62,7 @@ class PortableReadingLifecycleTest {
         override val cachedComicThemes = MutableStateFlow<Map<String, CachedComicThemes>>(emptyMap())
         override suspend fun trialChapterContent(comicPathWord: String, chapterUuid: String): Result<TrialContent> { calls++; return submit() }
         override suspend fun queryComicStatus(pathWord: String) = confirm()
-        override suspend fun clearBrowseHistory(): Result<Unit> { clears++; return clear() }
+        override suspend fun clearBrowseHistory(kind: BrowseHistoryKind): Result<Unit> { clears++; return clear() }
         override suspend fun getHomeComics(): Nothing = error("unused")
         override suspend fun getComicDetail(pathWord: String): Nothing = error("unused")
         override suspend fun getComicThemes(pathWord: String): Nothing = error("unused")
@@ -75,7 +75,7 @@ class PortableReadingLifecycleTest {
         override suspend fun getRecComics(limit: Int, offset: Int): Nothing = error("unused")
         override suspend fun getThemeComics(theme: String, offset: Int): Nothing = error("unused")
         override suspend fun getFavoriteComics(sort: FavoritesSort): Nothing = error("unused")
-        override suspend fun getBrowseHistory(offset: Int): Result<BrowseHistoryPage> { historyOffsets += offset; return history(offset) }
+        override suspend fun getBrowseHistory(offset: Int, kind: BrowseHistoryKind): Result<BrowseHistoryPage> { historyOffsets += offset; return history(offset) }
         override suspend fun addFavorite(comicId: String): Nothing = error("unused")
         override suspend fun removeFavorite(collectId: Int): Nothing = error("unused")
         override suspend fun removeFavorites(collectIds: List<Int>): Nothing = error("unused")

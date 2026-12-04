@@ -8,6 +8,7 @@ import com.rchdliang.copymanga_neo.data.remote.portable.dto.ChapterListResult
 import com.rchdliang.copymanga_neo.data.remote.portable.util.ChapterCatalogDecryptor
 import com.rchdliang.copymanga_neo.data.remote.portable.util.ChapterDecryptor
 import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryPage
+import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryKind
 import com.rchdliang.copymanga_neo.domain.model.CachedComicThemes
 import com.rchdliang.copymanga_neo.domain.model.ChapterCatalog
 import com.rchdliang.copymanga_neo.domain.model.ChapterContent
@@ -535,11 +536,11 @@ class PortableMangaRepository(
         }
     }
 
-    override suspend fun getBrowseHistory(offset: Int): Result<BrowseHistoryPage> {
+    override suspend fun getBrowseHistory(offset: Int, kind: BrowseHistoryKind): Result<BrowseHistoryPage> {
         return try {
             val response = apiService.getBrowseHistory(
                 offset = offset, limit = if (usesOfficialApp()) 18 else 20,
-                freeType = if (usesOfficialApp()) null else 1
+                freeType = if (usesOfficialApp()) null else 1, kind = kind
             )
             val body = response.body()
             val page = body?.results
@@ -547,7 +548,8 @@ class PortableMangaRepository(
                 val nextOffset = page.offset + page.limit
                 Result.success(
                     BrowseHistoryPage(
-                        items = page.list.map { it.toHistoryItem() },
+                        items = page.list.map { it.toHistoryItem(kind) },
+                        total = page.total,
                         nextOffset = nextOffset.takeIf {
                             page.list.isNotEmpty() && page.offset == offset &&
                                     it > offset && it < page.total
@@ -568,12 +570,12 @@ class PortableMangaRepository(
         }
     }
 
-    override suspend fun clearBrowseHistory(): Result<Unit> {
+    override suspend fun clearBrowseHistory(kind: BrowseHistoryKind): Result<Unit> {
         if (usesOfficialApp()) return appMemberWrite("清空浏览记录") {
-            memberWrites.clearBrowseHistory(it)
+            memberWrites.clearBrowseHistory(it, kind = kind)
         }
         return try {
-            val response = apiService.clearBrowseHistory()
+            val response = apiService.clearBrowseHistory(kind = kind)
             val body = response.body()
             if (response.isSuccessful && body?.code == 200) {
                 Result.success(Unit)

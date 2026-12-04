@@ -88,7 +88,7 @@ internal fun diagnosticSource(path: String): String = when {
     path.endsWith("/chapters") -> "catalog.api"
     path.endsWith("/roasts") -> "comments.chapter"
     path.endsWith("/comments") || path.endsWith("/bookcomments") -> "comments.list"
-    path.endsWith("/member/browse/comics") -> "history.list"
+    path.endsWith("/member/browse/comics") || path.endsWith("/member/browse/books") -> "history.list"
     path.startsWith("/api/v3/comic2/") -> if (path.endsWith("/query")) "comic.status" else "comic.detail"
     else -> "api"
 }

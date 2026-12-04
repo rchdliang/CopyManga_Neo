@@ -356,7 +356,7 @@ class CopyMangaClient(
     )
     private fun requiresMemberForm(method:String,path:String)=
         (method=="POST"&&path in setOf("/api/v3/member/collect/comic","/api/v3/member/collect/book","/api/v3/member/comment","/api/v3/member/bookcomment","/api/v3/member/roast","/api/v3/member/comment/report","/api/v3/member/bookcomment/report","/api/v3/member/roast/report","/api/v3/member/update/info"))||
-        (method=="DELETE"&&path in setOf("/api/v3/member/collect/comics","/api/v3/member/collect/books","/api/v3/member/browse/comics","/api/v3/member/comment","/api/v3/member/roast"))
+        (method=="DELETE"&&path in setOf("/api/v3/member/collect/comics","/api/v3/member/collect/books","/api/v3/member/browse/comics","/api/v3/member/browse/books","/api/v3/member/comment","/api/v3/member/roast"))
     private fun permitsEmptyResult(method:String,path:String)=
-        (method=="POST"&&path in setOf("/api/v3/logout","/api/v3/member/collect/comic","/api/v3/member/collect/book","/api/v3/member/comment","/api/v3/member/bookcomment","/api/v3/member/roast","/api/v3/member/comment/report","/api/v3/member/bookcomment/report","/api/v3/member/roast/report","/api/v3/member/update/info"))||(method=="DELETE"&&path in setOf("/api/v3/member/browse/comics","/api/v3/member/comment","/api/v3/member/roast"))
+        (method=="POST"&&path in setOf("/api/v3/logout","/api/v3/member/collect/comic","/api/v3/member/collect/book","/api/v3/member/comment","/api/v3/member/bookcomment","/api/v3/member/roast","/api/v3/member/comment/report","/api/v3/member/bookcomment/report","/api/v3/member/roast/report","/api/v3/member/update/info"))||(method=="DELETE"&&path in setOf("/api/v3/member/browse/comics","/api/v3/member/browse/books","/api/v3/member/comment","/api/v3/member/roast"))
 }

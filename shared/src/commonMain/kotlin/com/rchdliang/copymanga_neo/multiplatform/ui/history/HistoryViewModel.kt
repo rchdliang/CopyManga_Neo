@@ -4,6 +4,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryItem
+import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryKind
 import com.rchdliang.copymanga_neo.domain.repository.MangaRepository
 import com.rchdliang.copymanga_neo.domain.repository.ReadingProgressRepository
 import com.rchdliang.copymanga_neo.domain.repository.UserRepository
@@ -17,17 +18,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class HistoryListState(
+    val items: List<BrowseHistoryItem> = emptyList(),
+    val nextOffset: Int? = null,
+    val total: Int? = null,
+    val loading: Boolean = false,
+    val error: String? = null
+)
+
 data class HistoryUiState(
     val isCheckingLogin: Boolean = true,
     val isLoggedIn: Boolean = false,
-    val items: List<BrowseHistoryItem> = emptyList(),
-    val nextOffset: Int? = null,
-    val isRefreshing: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val error: String? = null,
-    val loadMoreError: String? = null,
+    val lists: Map<BrowseHistoryKind, HistoryListState> = BrowseHistoryKind.entries.associateWith { HistoryListState() },
     val isClearing: Boolean = false,
-    val showClearConfirmation: Boolean = false,
+    val pendingClear: BrowseHistoryKind? = null,
     val clearCompleted: Boolean = false,
     val toastMessage: String? = null
 )
@@ -39,22 +43,13 @@ class HistoryViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState = _uiState.asStateFlow()
-    private var loadJob: Job? = null
+    private val loadJobs = mutableMapOf<BrowseHistoryKind, Job>()
     private var clearJob: Job? = null
-    private var hasResumed = false
+    private var hasOpened = false
 
     private val exceptionHandler = CoroutineExceptionHandler { _, error ->
         UiLog.e("HistoryViewModel", "浏览记录操作失败", error)
-        _uiState.update {
-            it.copy(
-                isCheckingLogin = false,
-                isRefreshing = false,
-                isLoadingMore = false,
-                isClearing = false,
-                error = error.message ?: "浏览记录操作失败",
-                toastMessage = error.message ?: "浏览记录操作失败"
-            )
-        }
+        _uiState.update { it.copy(isCheckingLogin = false, isClearing = false, toastMessage = error.message ?: "浏览记录操作失败") }
     }
 
     init {
@@ -62,126 +57,86 @@ class HistoryViewModel(
             userRepository.isAuthCacheReady().first { it }
             userRepository.sessionChanges().collect {
                 val loggedIn = userRepository.isLoggedInSync()
-                // 会话切换时取消请求，防止旧账号的数据重新填回列表。
-                loadJob?.cancel()
+                loadJobs.values.forEach { it.cancel() }
                 clearJob?.cancel()
                 _uiState.value = HistoryUiState(isCheckingLogin = false, isLoggedIn = loggedIn)
-                if (loggedIn) refresh()
+                if (loggedIn && hasOpened) BrowseHistoryKind.entries.forEach(::refresh)
             }
         }
     }
 
-    /** 初次由认证状态触发加载；再次进入或阅读后返回时刷新。 */
     fun onScreenResumed() {
-        if (hasResumed) refresh()
-        hasResumed = true
+        hasOpened = true
+        BrowseHistoryKind.entries.forEach(::refresh)
     }
 
-    fun refresh() {
-        if (!_uiState.value.isLoggedIn || _uiState.value.isClearing) return
-        loadJob?.cancel()
-        loadPage(offset = 0, refresh = true)
-    }
-
-    fun loadMore() {
+    fun refresh(kind: BrowseHistoryKind) {
         val state = _uiState.value
-        val offset = state.nextOffset ?: return
-        if (!state.isLoggedIn || state.isClearing || loadJob?.isActive == true) return
-        loadPage(offset = offset, refresh = false)
+        if (!state.isLoggedIn || state.isClearing) return
+        loadJobs[kind]?.cancel()
+        loadPage(kind, 0)
     }
 
-    private fun loadPage(offset: Int, refresh: Boolean) {
-        loadJob = viewModelScope.launch(exceptionHandler) {
-            _uiState.update {
-                it.copy(
-                    isRefreshing = refresh,
-                    isLoadingMore = !refresh,
-                    error = if (refresh) null else it.error,
-                    loadMoreError = null
-                )
-            }
-            val result = mangaRepository.getBrowseHistory(offset)
+    fun loadMore(kind: BrowseHistoryKind) {
+        val state = _uiState.value
+        val list = state.lists.getValue(kind)
+        val offset = list.nextOffset ?: return
+        if (state.isLoggedIn && !state.isClearing && !list.loading) loadPage(kind, offset)
+    }
+
+    private fun updateList(kind: BrowseHistoryKind, update: (HistoryListState) -> HistoryListState) {
+        _uiState.update { it.copy(lists = it.lists + (kind to update(it.lists.getValue(kind)))) }
+    }
+
+    private fun loadPage(kind: BrowseHistoryKind, offset: Int) {
+        updateList(kind) { it.copy(nextOffset = offset, loading = true, error = null) }
+        loadJobs[kind] = viewModelScope.launch(exceptionHandler) {
+            val result = mangaRepository.getBrowseHistory(offset, kind)
             currentCoroutineContext().ensureActive()
             result.fold(
                 onSuccess = { page ->
-                    _uiState.update {
-                        val items = if (refresh) page.items else it.items + page.items
-                        it.copy(
-                            items = items.distinctBy { item -> item.id },
-                            nextOffset = page.nextOffset,
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                            error = null,
-                            loadMoreError = null
-                        )
+                    updateList(kind) {
+                        val items = if (offset == 0) page.items else it.items + page.items
+                        HistoryListState(items.distinctBy { item -> item.key }, page.nextOffset, total = page.total)
                     }
                 },
-                onFailure = { error ->
-                    val message = error.message ?: "加载浏览记录失败"
-                    _uiState.update {
-                        it.copy(
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                            error = if (refresh) message else it.error,
-                            loadMoreError = if (refresh) null else message,
-                            toastMessage = if (refresh && it.items.isNotEmpty()) message else null
-                        )
-                    }
-                }
+                onFailure = { error -> updateList(kind) { it.copy(loading = false, error = error.message ?: "请求失败") } }
             )
         }
     }
 
-    fun requestClear() {
+    fun requestClear(kind: BrowseHistoryKind) {
         val state = _uiState.value
-        if (state.isLoggedIn && state.items.isNotEmpty() && !state.isClearing) {
-            _uiState.update { it.copy(showClearConfirmation = true) }
+        if (state.isLoggedIn && !state.isClearing && state.lists.getValue(kind).items.isNotEmpty()) {
+            _uiState.update { it.copy(pendingClear = kind) }
         }
     }
 
     fun dismissClearConfirmation() {
-        _uiState.update { it.copy(showClearConfirmation = false) }
+        _uiState.update { it.copy(pendingClear = null) }
     }
 
-    /** 只在用户确认后发送云端清空请求，成功前保留现有记录。 */
     fun confirmClear() {
         val state = _uiState.value
-        if (!state.showClearConfirmation || !state.isLoggedIn || state.isClearing) return
-        loadJob?.cancel()
-        _uiState.update {
-            it.copy(
-                showClearConfirmation = false,
-                isClearing = true,
-                isRefreshing = false,
-                isLoadingMore = false
-            )
-        }
+        val kind = state.pendingClear ?: return
+        if (!state.isLoggedIn || state.isClearing) return
+        _uiState.update { it.copy(pendingClear = null, isClearing = true) }
+        loadJobs[kind]?.cancel()
+        updateList(kind) { it.copy(loading = false) }
         clearJob = viewModelScope.launch(exceptionHandler) {
-            val result = readingProgress.clearHistory()
+            val result = when (kind) {
+                BrowseHistoryKind.COMIC -> readingProgress.clearHistory()
+                BrowseHistoryKind.NOVEL -> mangaRepository.clearBrowseHistory(kind)
+            }
             currentCoroutineContext().ensureActive()
-            result.fold(
-                onSuccess = {
-                    _uiState.update {
-                        it.copy(
-                            items = emptyList(),
-                            nextOffset = null,
-                            error = null,
-                            loadMoreError = null,
-                            isClearing = false,
-                            clearCompleted = true,
-                            toastMessage = "浏览记录已清空"
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isClearing = false,
-                            toastMessage = error.message ?: "清空失败，请重试"
-                        )
-                    }
-                }
-            )
+            result.fold(onSuccess = {
+                updateList(kind) { HistoryListState(total = 0) }
+                _uiState.update { it.copy(isClearing = false, clearCompleted = kind == BrowseHistoryKind.COMIC,
+                    toastMessage = "${kind.label}浏览记录已清空") }
+            }, onFailure = { error ->
+                _uiState.update { it.copy(isClearing = false, toastMessage = error.message ?: "清空失败，请重试") }
+                if (state.lists.getValue(kind).loading) loadMore(kind)
+            })
         }
     }
 

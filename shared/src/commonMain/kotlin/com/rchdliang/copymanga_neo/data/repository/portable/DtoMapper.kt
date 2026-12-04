@@ -21,6 +21,7 @@ import com.rchdliang.copymanga_neo.data.remote.portable.dto.ThemeDto
 import com.rchdliang.copymanga_neo.data.remote.portable.dto.TrialContentResult
 import com.rchdliang.copymanga_neo.domain.model.Author
 import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryItem
+import com.rchdliang.copymanga_neo.domain.model.BrowseHistoryKind
 import com.rchdliang.copymanga_neo.domain.model.BrowseInfo
 import com.rchdliang.copymanga_neo.domain.model.ChapterGroup
 import com.rchdliang.copymanga_neo.domain.model.ChapterInfo
@@ -51,17 +52,17 @@ fun LastChapterDto.toLastChapter() = LastChapter(lastChapterId, lastChapterName)
 fun GroupsDto.toGroup() = ChapterGroup(pathWord, total, name)
 fun BrowseDto.toBrowseInfo() = BrowseInfo(comicUuid, pathWord, chapterUuid, chapterName)
 
-fun BrowseHistoryDto.toHistoryItem() = BrowseHistoryItem(
-    id = id,
-    name = comic.name,
-    pathWord = comic.pathWord,
-    cover = comic.cover,
-    authors = comic.authors.orEmpty().map { it.toAuthor() },
-    lastReadChapterId = lastReadChapterId,
-    lastReadChapterName = lastReadChapterName,
-    latestChapterId = comic.latestChapterId,
-    latestChapterName = comic.latestChapterName
-)
+fun BrowseHistoryDto.toHistoryItem(kind: BrowseHistoryKind): BrowseHistoryItem {
+    val work = requireNotNull(if (kind == BrowseHistoryKind.COMIC) comic else book) { "浏览记录缺少作品信息" }
+    require(work.pathWord.isNotBlank()) { "浏览记录缺少作品标识" }
+    return BrowseHistoryItem(
+        id = if (kind == BrowseHistoryKind.COMIC) requireNotNull(id) else null,
+        name = work.name, pathWord = work.pathWord, cover = work.cover,
+        authors = work.authors.orEmpty().map { it.toAuthor() },
+        lastReadChapterId = lastReadChapterId, lastReadChapterName = lastReadChapterName,
+        latestChapterId = work.latestChapterId, latestChapterName = work.latestChapterName
+    )
+}
 
 fun ComicDto.toSummary() = ComicSummary(
     name = name,

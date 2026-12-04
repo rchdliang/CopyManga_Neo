@@ -17,6 +17,52 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class CopyMangaClientTest {
+    @Test fun novelHistoryUsesBookEndpointAndKeepsReadAndLatestVolumesSeparate() = runTest {
+        for (app in listOf(false, true)) {
+            val limit = if (app) 18 else 20
+            val requests = mutableListOf<HttpMethod>()
+            val engine = MockEngine { request ->
+                requests += request.method
+                assertEquals("/api/v3/member/browse/books", request.url.encodedPath)
+                assertEquals("Token synthetic-token", request.headers[HttpHeaders.Authorization])
+                val query = request.url.parameters
+                assertEquals(if (app) "3" else null, query["platform"])
+                val response = if (request.method == HttpMethod.Get) {
+                    val offset = requireNotNull(query["offset"]).toInt()
+                    assertEquals(limit.toString(), query["limit"])
+                    assertEquals(if (app) null else "1", query["free_type"])
+                    assertEquals(if (app) null else "true", query["_update"])
+                    val row = """{"last_chapter_id":"read","last_chapter_name":"第一卷","book":{"name":"示例","path_word":"book-$offset","last_chapter_id":"latest","last_chapter_name":"第三卷"}}"""
+                    """{"code":200,"results":{"list":[$row],"total":${limit + 1},"limit":$limit,"offset":$offset}}"""
+                } else {
+                    assertEquals(HttpMethod.Delete, request.method)
+                    val form = parseQueryString((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
+                    assertEquals(if (app) "Token synthetic-token" else null, form["authorization"])
+                    assertEquals(if (app) null else "1", form["free_type"])
+                    assertEquals(if (app) null else "true", form["_update"])
+                    """{"code":200,"results":null}"""
+                }
+                respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+            val client = CopyMangaClient(HttpClient(engine), state(app, "synthetic-token"), identity = identity)
+            try {
+                val repo = PortableMangaRepository(client)
+                val first = repo.getBrowseHistory(0, BrowseHistoryKind.NOVEL).getOrThrow()
+                val item = first.items.single()
+                assertEquals("novel:book-0", item.key)
+                assertEquals("read" to "第一卷", item.lastReadChapterId to item.lastReadChapterName)
+                assertEquals("latest" to "第三卷", item.latestChapterId to item.latestChapterName)
+                assertEquals(limit, first.nextOffset)
+                assertEquals(limit + 1, first.total)
+                val second = repo.getBrowseHistory(requireNotNull(first.nextOffset), BrowseHistoryKind.NOVEL).getOrThrow()
+                assertEquals("novel:book-$limit", second.items.single().key)
+                assertNull(second.nextOffset)
+                repo.clearBrowseHistory(BrowseHistoryKind.NOVEL).getOrThrow()
+                assertEquals(listOf(HttpMethod.Get, HttpMethod.Get, HttpMethod.Delete), requests)
+            } finally { client.close() }
+        }
+    }
+
     @Test fun diagnosticRequestsKeepResourceIdsAndCorrelateConcurrentSourcesWithoutCredentials() = runTest {
         val events = mutableListOf<NetworkDiagnostic>()
         val engine = MockEngine { request ->

@@ -234,6 +234,7 @@ private fun ProfileScreenContent(
                 viewModel = services.history,
                 onNavigateBack = back,
                 onComicClick = onComicClick,
+                onNovelClick = { onNavigateToNovel(it, null) },
                 onHistoryCleared = onHistoryCleared,
                 onLoginClick = {
                     open(ProfilePage.MAIN)
