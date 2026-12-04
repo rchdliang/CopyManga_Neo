@@ -65,6 +65,25 @@ class ComicArchiveWriterTest {
     }
 
     @Test
+    fun recoveryPreservesLegacyDirectoriesAndUnownedStagingChildren() = runBlocking {
+        val legacy = temporary.resolve("old-chapter").apply { mkdir() }
+        val userNote = legacy.resolve("notes.txt").apply { writeText("keep") }
+        assertFalse(io.delete(legacy.toURI().toString()))
+        assertEquals("keep", userNote.readText())
+
+        val stage = Files.createTempDirectory(temporary.toPath(), ".copymanga-export-")
+        val journal = DesktopExportStaging(com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage(
+            temporary.resolve(".export-ownership").path))
+        journal.begin(stage, true)
+        journal.write(stage, "001.jpg") { Files.writeString(stage.resolve("001.jpg"), "exported") }
+        Files.writeString(stage.resolve("user-added.txt"), "keep")
+        val restarted = FileComicExportIo(temporary.absolutePath)
+        assertFalse(restarted.delete(stage.toUri().toString()))
+        assertFalse(Files.exists(stage.resolve("001.jpg")))
+        assertEquals("keep", Files.readString(stage.resolve("user-added.txt")))
+    }
+
+    @Test
     fun approvedReplacementPublishesArchiveAndCleanupCannotDeleteIt() = runBlocking {
         val target = File(temporary, "./replace.zip").apply { writeText("original") }
         DesktopExportDestinations.approve(DesktopExportDestinations.capture(target.toPath()))

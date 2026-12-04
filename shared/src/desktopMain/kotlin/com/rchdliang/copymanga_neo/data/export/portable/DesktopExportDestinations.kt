@@ -36,11 +36,12 @@ object DesktopExportDestinations {
     private fun normalized(path: Path): Path = path.toAbsolutePath().normalize().let {
         requireNotNull(it.parent).toRealPath().resolve(it.fileName)
     }
-    private fun snapshot(path: Path): Identity? {
-        if (Platform.isWindows()) return windowsExportFileIdentity(path)
+    internal fun snapshot(path: Path, directory: Boolean = false): Identity? {
+        if (Platform.isWindows()) return windowsExportFileIdentity(path, directory)
         val attributes = try { Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS) }
         catch (_: java.nio.file.NoSuchFileException) { return null }
-        if (!attributes.isRegularFile || attributes.isSymbolicLink) throw IOException("请选择普通文件，不能替换目录或符号链接")
+        if (attributes.isSymbolicLink || (if (directory) !attributes.isDirectory else !attributes.isRegularFile))
+            throw IOException("导出位置类型已变化")
         val key = attributes.fileKey() ?: throw IOException("此文件系统无法验证原文件身份，请选择新的文件名")
         return Identity(key, attributes.size(), attributes.lastModifiedTime(), attributes.creationTime())
     }

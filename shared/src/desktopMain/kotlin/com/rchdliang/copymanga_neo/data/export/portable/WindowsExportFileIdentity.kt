@@ -23,15 +23,15 @@ private object WindowsExportKernel {
 }
 
 /** JDK Windows path attributes can omit fileKey. Never replace that key with size/timestamps alone. */
-internal fun windowsExportFileIdentity(path: Path): DesktopExportDestinations.Identity? = try {
-    readWindowsExportFileIdentity(path, WindowsExportKernel.api)
+internal fun windowsExportFileIdentity(path: Path, directory: Boolean = false): DesktopExportDestinations.Identity? = try {
+    readWindowsExportFileIdentity(path, WindowsExportKernel.api, directory)
 } catch (error: LinkageError) {
     throw IOException("无法验证原文件身份，请选择新的文件名", error)
 }
 
 private data class WindowsFileKey(val volume: Long, val idLow: Long, val idHigh: Long)
 
-internal fun readWindowsExportFileIdentity(path: Path, api: ExportFileKernel32): DesktopExportDestinations.Identity? {
+internal fun readWindowsExportFileIdentity(path: Path, api: ExportFileKernel32, directory: Boolean = false): DesktopExportDestinations.Identity? {
     val absolute = path.toAbsolutePath().normalize().toString()
     // Extended-length syntax also works for UNC shares and avoids the Win32 MAX_PATH limit.
     val nativePath = when {
@@ -52,7 +52,8 @@ internal fun readWindowsExportFileIdentity(path: Path, api: ExportFileKernel32):
         Memory(52).use { info ->
             if (!api.GetFileInformationByHandle(handle, info)) throw IOException("无法读取原文件属性 (Windows ${api.GetLastError()})")
             val attributes = info.getInt(0)
-            if (attributes and (0x10 or 0x400) != 0) throw IOException("请选择普通文件，不能替换目录或符号链接")
+            if (attributes and 0x400 != 0 || (attributes and 0x10 != 0) != directory)
+                throw IOException("导出位置类型已变化")
             // FileIdInfo supplies the full 128-bit ID, including on ReFS. Unsupported filesystems fail closed.
             Memory(24).use { id ->
                 if (!api.GetFileInformationByHandleEx(handle, 18, id, 24)) throw IOException("此文件系统无法验证原文件身份，请选择新的文件名 (Windows ${api.GetLastError()})")

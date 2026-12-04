@@ -43,7 +43,7 @@ class DesktopGraph private constructor(
                         AppDownloadServices(it.runtime, it.networkPolicy, it.clientProvider)
                     }
                 },
-                comicExportIo = FileComicExportIo(cacheDirectory.resolve("downloads").toString()),
+                comicExportIo = FileComicExportIo(cacheDirectory.resolve("downloads").toString(), directory.resolve("export-ownership").toString()),
                 readerImageIo = FileReaderImageIo(directory.resolve("image-exports").toString(), disk),
                 imageContext = PlatformContext.INSTANCE, imageDiskCache = disk, tapString = tapString, debugBuild = buildInfo.debug,
                 startupWarnings = if (secure.persistent) emptyList() else listOf(

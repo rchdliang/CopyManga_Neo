@@ -1,12 +1,16 @@
 package com.rchdliang.copymanga_neo.data.export.portable
 
 import com.rchdliang.copymanga_neo.domain.model.*
+import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +19,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Real streaming ZIP/CBZ/image export. Source files are confined to the downloads directory. */
-class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
+class FileComicExportIo(downloadDirectory: String, ownershipDirectory: String = File(downloadDirectory, ".export-ownership").path) : ComicExportIo {
     private val root = File(downloadDirectory).canonicalFile
+    private val staging = DesktopExportStaging(platformDocumentStorage(ownershipDirectory))
     private fun file(location: String) = if (location.startsWith("file:")) File(URI(location)) else File(location)
     private fun source(location: String): File = file(location).canonicalFile.also {
         require(it.toPath().startsWith(root.toPath()) && it != root) { "图片路径不属于下载目录" }
@@ -35,7 +40,7 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         val target = source(source)
         ComicExportPage(target.toURI().toString(), target.length(), target.inputStream().use { imageExtension(header(it)) })
     }
-    private fun unique(parent: File, name: String, isDirectory: Boolean): File {
+    private fun publishNew(staging: File, parent: File, name: String, isDirectory: Boolean): File {
         require(parent.isDirectory) { "请选择有效导出目录" }
         val extension = if (isDirectory) "" else name.substringAfterLast('.', "")
         val stem = if (extension.isEmpty()) name else name.removeSuffix(".$extension")
@@ -43,9 +48,16 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         while (true) {
             val next = if (number == 1) name else "$stem ($number)" + if (extension.isEmpty()) "" else ".$extension"
             val target = File(parent, next)
-            if (if (isDirectory) target.mkdir() else target.createNewFile()) return target
-            if (!target.exists()) throw IOException("无法创建导出文件")
-            number++
+            if (Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
+                number++
+                continue
+            }
+            try {
+                Files.move(staging.toPath(), target.toPath())
+                return target
+            } catch (_: FileAlreadyExistsException) {
+                number++
+            }
         }
     }
     override suspend fun write(
@@ -55,7 +67,8 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         currentCoroutineContext().ensureActive()
         val selected = file(destination).absoluteFile
         val reservation = if (!directory) DesktopExportDestinations.claim(selected.toPath()) else null
-        val target = if (directory && format == ComicExportFormat.IMAGES) {
+        val chapter = if (format == ComicExportFormat.IMAGES) unit.chapters.single() else null
+        val parent = if (directory && chapter != null) {
             fun childDirectory(parent: File, name: String): File {
                 val child = File(parent, name).canonicalFile
                 require(child.toPath().startsWith(parent.toPath())) { "导出目录无效" }
@@ -63,26 +76,30 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
                 return child
             }
             val comic = childDirectory(selected, comicExportName(unit.comic))
-            val chapter = unit.chapters.single()
-            val group = childDirectory(comic, exportGroupName(unit.comic, chapter.group))
-            unique(group, chapterExportName(chapter), true)
-        } else if (directory) unique(selected, unit.name, false)
-        else {
-            require(format != ComicExportFormat.IMAGES) { "原图导出需要选择目录" }
-            Files.createTempFile(requireNotNull(reservation).path.parent, ".copymanga-export-", ".tmp").toFile()
-        }
+            childDirectory(comic, exportGroupName(unit.comic, chapter.group))
+        } else if (directory) selected else requireNotNull(reservation).path.parent.toFile()
+        require(directory || chapter == null) { "原图导出需要选择目录" }
+        val target = if (chapter != null) Files.createTempDirectory(parent.toPath(), ".copymanga-export-").toFile()
+        else Files.createTempFile(parent.toPath(), ".copymanga-export-", ".tmp").toFile()
+        val activeUri = target.toURI().toString()
         try {
-            onCreated(target.toURI().toString())
+            staging.begin(target.toPath(), chapter != null)
+            onCreated(activeUri)
             if (format == ComicExportFormat.IMAGES) {
                 for (chapter in unit.chapters) {
                     onChapter("${unit.comic.name}／${chapter.name}")
                     for ((index, page) in chapter.pages.withIndex()) {
-                        File(target, exportPageName(index, page)).outputStream().use { copy(page, it, onBytes) }
+                        val name = exportPageName(index, page)
+                        staging.write(target.toPath(), name) {
+                            Files.newOutputStream(target.toPath().resolve(name), WRITE, NOFOLLOW_LINKS).use { copy(page, it, onBytes) }
+                        }
                     }
                 }
-                File(target, "manifest.json").writeText(exportManifest(unit), Charsets.UTF_8)
-            } else {
-                ZipOutputStream(target.outputStream().buffered(), Charsets.UTF_8).use { zip ->
+                staging.write(target.toPath(), "manifest.json") {
+                    Files.writeString(target.toPath().resolve("manifest.json"), exportManifest(unit), WRITE, NOFOLLOW_LINKS)
+                }
+            } else staging.write(target.toPath()) {
+                ZipOutputStream(Files.newOutputStream(target.toPath(), WRITE, NOFOLLOW_LINKS).buffered(), Charsets.UTF_8).use { zip ->
                     zip.setLevel(0)
                     for (chapter in unit.chapters) {
                         onChapter("${unit.comic.name}／${chapter.name}")
@@ -97,12 +114,16 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
                 }
             }
             currentCoroutineContext().ensureActive()
-            reservation?.publish(target.toPath())
-            val output = reservation?.path?.toFile() ?: target
+            val output = if (reservation != null) {
+                reservation.publish(target.toPath())
+                reservation.path.toFile()
+            } else {
+                publishNew(target, parent, chapter?.let(::chapterExportName) ?: unit.name, chapter != null)
+            }
             ComicExportOutput(unit.id, output.toURI().toString(), output.name, format.mimeType)
-        } finally {
-            // The persisted active URI is staging, never the approved existing destination.
-            if (reservation != null) Files.deleteIfExists(target.toPath())
+        } catch (failure: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable) { delete(activeUri) }
+            throw failure
         }
     }
     private suspend fun copy(page: ComicExportPage, output: OutputStream, onBytes: suspend (Long) -> Unit) {
@@ -123,6 +144,8 @@ class FileComicExportIo(downloadDirectory: String) : ComicExportIo {
         }
     }
     override suspend fun delete(uri: String): Boolean = withContext(Dispatchers.IO) {
-        try { val target = file(uri); !target.exists() || target.deleteRecursively() } catch (_: Exception) { false }
+        try { staging.cleanup(file(uri).toPath()) }
+        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { false }
     }
 }
