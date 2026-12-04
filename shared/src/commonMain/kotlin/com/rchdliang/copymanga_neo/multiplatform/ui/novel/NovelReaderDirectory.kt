@@ -5,6 +5,8 @@
  */
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
@@ -12,8 +14,10 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,19 +47,25 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -72,6 +82,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +96,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,11 +108,18 @@ import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.edgeToEdgeDialogProperties
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
+import com.rchdliang.copymanga_neo.domain.model.NovelCachedVolume
+import com.rchdliang.copymanga_neo.domain.model.ChapterDownloadStatus
+import com.rchdliang.copymanga_neo.domain.model.DownloadTaskStatus
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.domain.model.NovelSection
 import com.rchdliang.copymanga_neo.domain.model.NovelVolume
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -109,11 +129,12 @@ import kotlin.math.roundToInt
 internal fun NovelReaderDirectoryOverlay(
     state: NovelReaderState,
     currentLine: Int,
-    volumeProgress: Float,
+    skipCacheConfirmation: Boolean,
+    onCacheBookText: (skipFutureConfirmation: Boolean) -> Unit,
     bookmarks: List<LocalReadingRecord>,
     showBookmarks: Boolean,
-    onSection: (NovelSection) -> Unit,
-    onVolume: (String) -> Unit,
+    onSection: (NovelVolume, NovelSection) -> Unit,
+    loadChapters: suspend (String) -> Result<List<NovelSection>>,
     onReload: () -> Unit,
     onBookmark: (LocalReadingRecord) -> Unit,
     onDeleteBookmark: (LocalReadingRecord) -> Unit,
@@ -153,8 +174,18 @@ internal fun NovelReaderDirectoryOverlay(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp
             ) {
+                var confirmCache by rememberSaveable(state.detailPath) { mutableStateOf(false) }
+                if (confirmCache) NovelBookTextCacheDialog(
+                    onDismiss = { confirmCache = false },
+                    onConfirm = { skip ->
+                        confirmCache = false
+                        onCacheBookText(skip)
+                    }
+                )
                 NovelReaderDirectory(
-                    state, currentLine, volumeProgress, bookmarks, showBookmarks, onSection, onVolume, onReload,
+                    state, currentLine, {
+                        if (skipCacheConfirmation) onCacheBookText(false) else confirmCache = true
+                    }, bookmarks, showBookmarks, onSection, loadChapters, onReload,
                     onBookmark, onDeleteBookmark, onDismiss,
                     annotations = annotations, onAnnotation = onAnnotation,
                     onEditAnnotation = onEditAnnotation, onDeleteAnnotation = onDeleteAnnotation
@@ -164,6 +195,32 @@ internal fun NovelReaderDirectoryOverlay(
     }
 }
 
+@Composable
+internal fun NovelBookTextCacheDialog(onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
+    var skip by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("缓存全书") },
+        text = {
+            Column {
+                Text("将把全书的文本缓存到本地，不包括图片。已下载或已缓存的卷会直接复用。")
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .toggleable(value = skip, role = Role.Checkbox, onValueChange = { skip = it })
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = skip, onCheckedChange = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text("不再提示")
+                }
+            }
+        },
+        confirmButton = { DialogActionButton("缓存", { onConfirm(skip) }) },
+        dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss) }
+    )
+}
+
 private sealed interface NovelDirectoryRow {
     val key: String
 
@@ -171,26 +228,22 @@ private sealed interface NovelDirectoryRow {
         override val key = "volume:${volume.id}"
     }
 
-    data object Opening : NovelDirectoryRow {
-        override val key = "opening"
-    }
-
-    data class Chapter(val section: NovelSection, val index: Int) : NovelDirectoryRow {
-        override val key = "chapter:${section.key}"
+    data class Chapter(val volume: NovelVolume, val section: NovelSection?, val index: Int) : NovelDirectoryRow {
+        override val key = "chapter:${volume.id}:${section?.key ?: "opening"}"
     }
 }
 
-/** 当前卷可展开章节，其他卷仅展示本地已有的章数。 */
+/** 展开分卷时缓存正文，选择章节时才移动阅读位置。 */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NovelReaderDirectory(
     state: NovelReaderState,
     currentLine: Int,
-    volumeProgress: Float,
+    onCacheBookText: () -> Unit,
     bookmarks: List<LocalReadingRecord>,
     showBookmarks: Boolean = false,
-    onSection: (NovelSection) -> Unit,
-    onVolume: (String) -> Unit,
+    onSection: (NovelVolume, NovelSection) -> Unit,
+    loadChapters: suspend (String) -> Result<List<NovelSection>>,
     onReload: () -> Unit,
     onBookmark: (LocalReadingRecord) -> Unit,
     onDeleteBookmark: (LocalReadingRecord) -> Unit,
@@ -203,35 +256,64 @@ internal fun NovelReaderDirectory(
     val reading = state.reader ?: return
     val volume = reading.volume
     val sections = remember(reading.sections, reading.document) { reading.directoryChapters() }
-    val cachedChapterCounts = remember(state.cachedVolumes) { state.cachedVolumes.associate { it.volume.id to it.chapterCount } }
+    val cachedById = remember(state.cachedVolumes) { state.cachedVolumes.associateBy { it.volume.id } }
     val volumes = remember(state.volumes, state.cachedVolumes, volume) {
         (state.volumes + state.cachedVolumes.map { it.volume } + volume).distinctBy { it.id }.sortedBy { it.index }
     }
+    val catalogueIds = remember(state.volumes, volume.id) { state.volumes.mapTo(mutableSetOf(volume.id)) { it.id } }
+    val remainingCount = catalogueIds.count { it !in cachedById }
+    val cacheKnown = state.cacheIndexReady && state.volumes.isNotEmpty() && state.volumesError == null
+    val allCached = cacheKnown && remainingCount == 0
+    val downloadingId = when (state.downloadInfo?.status) {
+        DownloadTaskStatus.REQUESTING_PAGE, DownloadTaskStatus.DOWNLOADING ->
+            state.downloadTask?.volumes?.firstOrNull { it.status == ChapterDownloadStatus.DOWNLOADING }?.id
+        else -> null
+    }
     val currentChapter = sections.indexOfLast { it.start <= currentLine }
     var tab by rememberSaveable { mutableIntStateOf(if (showBookmarks) 1 else 0) }
-    var expanded by rememberSaveable(volume.id) { mutableStateOf(true) }
-    val rows = remember(volumes, volume.id, sections, expanded) {
+    var expandedId by rememberSaveable(volume.id) { mutableStateOf<String?>(volume.id) }
+    val directories = remember(state.owner, state.mode, reading.book.path) { mutableStateMapOf<String, List<NovelSection>>() }
+    var directoryError by remember(expandedId) { mutableStateOf<String?>(null) }
+    var loadingVolumeId by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    val expandedSections = if (expandedId == volume.id) sections else expandedId?.let { directories[it] }.orEmpty()
+
+    LaunchedEffect(expandedId, tab, retry) {
+        val id = expandedId ?: return@LaunchedEffect
+        if (tab != 0) return@LaunchedEffect
+        if (id == volume.id && (!state.cacheIndexReady || id in cachedById)) return@LaunchedEffect
+        if (id in directories && id in cachedById) return@LaunchedEffect
+        directories.remove(id)
+        directoryError = null
+        loadingVolumeId = id
+        try {
+            val result = loadChapters(id)
+            ensureActive()
+            result.fold(
+                onSuccess = { directories[id] = it },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    directoryError = userFacingError(error, "正文暂时无法缓存")
+                }
+            )
+        } finally {
+            if (loadingVolumeId == id) loadingVolumeId = null
+        }
+    }
+    val rows = remember(volumes, expandedId, expandedSections) {
         buildList<NovelDirectoryRow> {
-            volumes.forEach { item ->
+            for (item in volumes) {
                 add(NovelDirectoryRow.Volume(item))
-                if (item.id == volume.id && expanded) {
-                    add(NovelDirectoryRow.Opening)
-                    sections.forEachIndexed { index, section ->
-                        add(
-                            NovelDirectoryRow.Chapter(
-                                section,
-                                index
-                            )
-                        )
-                    }
+                if (item.id == expandedId) {
+                    add(NovelDirectoryRow.Chapter(item, null, -1))
+                    expandedSections.forEachIndexed { index, section -> add(NovelDirectoryRow.Chapter(item, section, index)) }
                 }
             }
         }
     }
 
     fun selectedIndex(items: List<NovelDirectoryRow>): Int = items.indexOfFirst {
-        if (currentChapter < 0) it == NovelDirectoryRow.Opening
-        else it is NovelDirectoryRow.Chapter && it.index == currentChapter
+        it is NovelDirectoryRow.Chapter && it.volume.id == volume.id && it.index == currentChapter
     }.takeIf { it >= 0 } ?: items.indexOfFirst {
         it is NovelDirectoryRow.Volume && it.volume.id == volume.id
     }.coerceAtLeast(0)
@@ -242,10 +324,10 @@ internal fun NovelReaderDirectory(
     val scope = rememberCoroutineScope()
     val latestRows by rememberUpdatedState(rows)
     fun locate() {
-        expanded = true
+        expandedId = volume.id
         scope.launch {
             val ready = snapshotFlow { latestRows }.first { items ->
-                items.any { it == NovelDirectoryRow.Opening }
+                items.any { it is NovelDirectoryRow.Chapter && it.volume.id == volume.id }
             }
             val target = (selectedIndex(ready) - 2).coerceAtLeast(0)
             snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == ready.size }
@@ -253,12 +335,12 @@ internal fun NovelReaderDirectory(
         }
     }
     ActiveRouteLaunchedEffect(tab) { if (tab == 0) onReload() }
-    // 分卷目录异步补齐时定位一次；手动滚动、收起当前卷、修改书签不重置滚动位置。
-    LaunchedEffect(volumes, tab) {
-        if (tab == 0 && expanded) {
-            snapshotFlow { list.layoutInfo.totalItemsCount }.first { it == rows.size }
-            list.scrollToItem((selectedIndex(rows) - 2).coerceAtLeast(0))
-        }
+    LaunchedEffect(volumes, tab, expandedId) {
+        val id = expandedId ?: return@LaunchedEffect
+        if (tab != 0) return@LaunchedEffect
+        val target = if (id == volume.id) (selectedIndex(rows) - 2).coerceAtLeast(0)
+            else rows.indexOfFirst { it is NovelDirectoryRow.Volume && it.volume.id == id }
+        if (target >= 0) list.scrollToItem(target)
     }
 
     val bookmarkedVolumes = remember(bookmarks) { bookmarks.mapTo(hashSetOf()) { it.chapter } }
@@ -309,16 +391,45 @@ internal fun NovelReaderDirectory(
                     .padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("本卷进度 ${(volumeProgress.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val hasPendingText = cacheKnown && !allCached
+                Button(
+                    onClick = onCacheBookText,
+                    enabled = hasPendingText && !state.cachingBookText,
+                    colors = if (hasPendingText) ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) else ButtonDefaults.textButtonColors(),
+                    contentPadding = if (hasPendingText) ButtonDefaults.ButtonWithIconContentPadding
+                        else ButtonDefaults.TextButtonContentPadding
+                ) {
+                    val label = when {
+                        allCached -> "已缓存"
+                        state.cachingBookText -> "缓存中"
+                        else -> "缓存全书"
+                    }
+                    Icon(if (allCached) Icons.Outlined.CheckCircle else Icons.Outlined.Download,
+                        contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    LabelWithPill(label, remainingCount.takeIf { hasPendingText }?.toString(),
+                        style = MaterialTheme.typography.labelLarge, compact = true)
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = ::locate) {
                     Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("当前章节", color = MaterialTheme.colorScheme.primary)
                 }
             }
-            if (state.volumesLoading) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
+            if (state.cachingBookText && cacheKnown) {
+                val fraction by animateFloatAsState((catalogueIds.size - remainingCount).toFloat() / catalogueIds.size)
+                LinearWavyProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                        .semantics { contentDescription = "全书正文缓存进度" }
+                )
+            } else if (state.volumesLoading || state.cachingBookText) {
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            }
             state.volumesError?.let { error ->
                 Row(
                     Modifier.padding(start = 20.dp, end = 8.dp),
@@ -354,28 +465,29 @@ internal fun NovelReaderDirectory(
                 ) {
                     rows.forEach { row ->
                         if (row is NovelDirectoryRow.Volume) stickyHeader(key = row.key) {
-                            val current = row.volume.id == volume.id
+                            val id = row.volume.id
+                            val current = id == volume.id
+                            val cached = cachedById[id]
                             NovelDirectoryVolume(
-                                row.volume, current, expanded,
-                                if (current) sections.size else cachedChapterCounts[row.volume.id],
-                                row.volume.id in bookmarkedVolumes,
-                                onExpand = { expanded = !expanded },
-                                onOpen = {
-                                    if (current) onSection(NovelSection("", "卷首", 1, 0, 0, null))
-                                    else onVolume(row.volume.id)
-                                }
+                                row.volume, current, row.volume.id == expandedId,
+                                chapterCount = cached?.let { if (current) sections.size else directories[id]?.size ?: it.chapterCount },
+                                caching = id == downloadingId || (cached == null && (id == state.cachingTextVolumeId || id == loadingVolumeId)),
+                                bookmarked = row.volume.id in bookmarkedVolumes,
+                                onExpand = { expandedId = row.volume.id.takeUnless { it == expandedId } }
                             )
+                            if (expandedId == row.volume.id && directoryError != null) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(directoryError.orEmpty(), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                                    TextButton(onClick = { retry++ }) { Text("重试") }
+                                }
+                            }
                         } else item(key = row.key) {
-                            val section = (row as? NovelDirectoryRow.Chapter)?.section
-                            val selected =
-                                if (row is NovelDirectoryRow.Chapter) row.index == currentChapter else currentChapter < 0
+                            val chapter = row as NovelDirectoryRow.Chapter
+                            val section = chapter.section
+                            val selected = chapter.volume.id == volume.id && chapter.index == currentChapter
+                            val end = expandedSections.getOrNull(chapter.index + 1)?.start ?: Int.MAX_VALUE
                             val hasBookmark = bookmarks.any { mark ->
-                                mark.chapter == volume.id && if (row is NovelDirectoryRow.Chapter) {
-                                    mark.line >= row.section.start &&
-                                            mark.line < (sections.getOrNull(row.index + 1)?.start
-                                        ?: reading.document.lines.size)
-                                } else mark.line < (sections.firstOrNull()?.start
-                                    ?: reading.document.lines.size)
+                                mark.chapter == chapter.volume.id && mark.line in (section?.start ?: 0) until end
                             }
                             ListItem(
                                 headlineContent = {
@@ -388,7 +500,7 @@ internal fun NovelReaderDirectory(
                                 leadingContent = {
                                     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                                         Text(
-                                            if (row is NovelDirectoryRow.Chapter) "${row.index + 1}" else "·",
+                                            if (section != null) "${chapter.index + 1}" else "·",
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelMedium
                                         )
@@ -413,7 +525,7 @@ internal fun NovelReaderDirectory(
                                     .semantics { this.selected = selected }
                                     .clickable(role = Role.Button) {
                                         onSection(
-                                            section ?: NovelSection(
+                                            chapter.volume, section ?: NovelSection(
                                                 "",
                                                 "卷首",
                                                 1,
@@ -444,10 +556,11 @@ internal fun NovelReaderDirectory(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NovelDirectoryVolume(
     volume: NovelVolume, current: Boolean, expanded: Boolean,
-    chapterCount: Int?, bookmarked: Boolean, onExpand: () -> Unit, onOpen: () -> Unit
+    chapterCount: Int?, caching: Boolean, bookmarked: Boolean, onExpand: () -> Unit
 ) {
     Surface(
         Modifier
@@ -456,43 +569,35 @@ private fun NovelDirectoryVolume(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (current) IconButton(onClick = onExpand) {
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
-                    if (expanded) "收起本卷章节" else "展开本卷章节"
-                )
-            } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.MenuBook,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        val expandAction = (if (expanded) "收起" else "展开") + (if (current) "本卷" else volume.name) + "章节"
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = expandAction, onClick = onExpand)
+                .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (current) Icon(if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+                    expandAction, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             }
-            Row(
-                Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen)
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    metadataText(volume.name), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
-                if (chapterCount != null) MetadataPill(
-                    "$chapterCount 章", Modifier.padding(start = 8.dp), compact = true,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            }
+            Text(
+                metadataText(volume.name), Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 4.dp),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall,
+                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
             if (bookmarked) Icon(
-                Icons.Filled.Bookmark,
-                "本卷有书签",
-                Modifier
-                    .padding(horizontal = 12.dp)
-                    .size(20.dp),
+                Icons.Filled.Bookmark, "本卷有书签", Modifier.padding(start = 8.dp).size(20.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
-            else Spacer(Modifier.width(12.dp))
+            if (caching) {
+                CircularWavyProgressIndicator(
+                    modifier = Modifier.padding(start = 8.dp).size(22.dp).semantics { contentDescription = "缓存中" }
+                )
+            } else if (chapterCount != null) {
+                MetadataPill("$chapterCount 章", Modifier.padding(start = 8.dp), compact = true,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            }
         }
     }
 }
@@ -593,14 +698,17 @@ private fun NovelReaderDirectoryPreview() {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             NovelReaderDirectory(
                 NovelReaderState(
+                    cacheIndexReady = true, cachingBookText = true, cachingTextVolumeId = "previous",
+                    cachedVolumes = listOf(NovelCachedVolume(RequestMode.WEB, "preview", volume.book, volume.volume,
+                        0, 1, 0, chapterCount = volume.directoryChapters().size)),
                     reader = volume, volumes = listOf(
                         volume.volume.copy(id = "previous", name = "序卷", index = -1),
                         volume.volume,
                         volume.volume.copy(id = "next", name = "第二卷 · 新的城市", index = 1)
                     )
                 ),
-                currentLine = 17,
-                volumeProgress = 17f / volume.document.lines.size,
+                currentLine = 0,
+                onCacheBookText = {},
                 bookmarks = listOf(
                     LocalReadingRecord(
                         "preview",
@@ -611,8 +719,8 @@ private fun NovelReaderDirectoryPreview() {
                         line = 17
                     )
                 ),
-                onSection = {},
-                onVolume = {},
+                onSection = { _, _ -> },
+                loadChapters = { Result.success(volume.directoryChapters()) },
                 onReload = {},
                 onBookmark = {},
                 onDeleteBookmark = {},

@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.app
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
+import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
 import com.rchdliang.copymanga_neo.domain.repository.NovelRepository
 import com.rchdliang.copymanga_neo.domain.repository.ReadingSessionRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelEntry
@@ -26,6 +27,13 @@ class NovelReaderEntryTest {
         val owner = requireNotNull(r.sessions.getReadingSessionSync()?.owner)
         val record = LocalReadingRecord(owner, "novel", "book", "first", "第一卷", line = 1)
         val requests = mutableListOf<String>()
+        val textCacheRequests = mutableListOf<String>()
+        val cached = MutableStateFlow(emptyList<NovelCachedVolume>())
+        var indexReads = 0
+        fun cachedVolume(id: String, path: String = "book", download: Boolean = false) = NovelCachedVolume(
+            RequestMode.WEB, owner, NovelBook(path, "书", "", emptyList()), NovelVolume(id, id, 1, null, null),
+            cachedImages = 0, totalImages = 3, lastAccessedAt = 1, downloadRequested = download
+        )
         val models = mutableListOf<NovelReaderViewModel>()
         val generation = MutableStateFlow(0L)
         val secondRequests = Channel<Unit>(Channel.UNLIMITED)
@@ -39,17 +47,34 @@ class NovelReaderEntryTest {
             }
         }
         private val repo = object : NovelRepository by r.novels {
-            override suspend fun awaitCachedVolumes(): Result<Unit> = error("续读已知分卷无需等待全库扫描")
+            override val cachedVolumes = cached
+            override suspend fun awaitCachedVolumes(): Result<Unit> {
+                indexReads++
+                return Result.success(Unit)
+            }
+            override suspend fun volumes(mode: RequestMode, owner: String, path: String, guestOnly: Boolean) =
+                Result.success(listOf("first", "locked", "second").mapIndexed { index, id ->
+                    NovelVolume(id, id, index, null, null)
+                })
             override suspend fun readVolume(mode: RequestMode, owner: String, path: String, id: String,
                 allImages: Boolean, refresh: Boolean, onProgress: (NovelCacheProgress) -> Unit,
                 forDownload: Boolean, guestOnly: Boolean): Result<NovelReadingVolume> {
                 requests.add(id)
+                if (guestOnly) {
+                    assertFalse(allImages)
+                    assertFalse(forDownload)
+                    textCacheRequests += id
+                }
+                if (id == "locked") return Result.failure(IllegalStateException("本卷受限"))
                 if (id == "second") {
                     secondRequests.trySend(Unit)
                     secondVolumeGate?.await()
                 }
+                if (cached.value.none { it.book.path == path && it.volume.id == id })
+                    cached.value = cached.value + cachedVolume(id, path)
                 return Result.success(NovelReadingVolume(NovelBook(path, "书", "cover", listOf(NovelTag("作者", "author"))),
-                    NovelVolume(id, id, 1, null, null), emptyList(), NovelTextDocument.decode("甲\n乙".encodeToByteArray(), "utf-8"), emptyMap(), true))
+                    NovelVolume(id, id, 1, null, null), listOf(NovelSection("$id-chapter", "第二章", 1, 1, 2, null)),
+                    NovelTextDocument.decode("甲\n乙".encodeToByteArray(), "utf-8"), emptyMap(), true))
             }
         }
         fun model(anchor: LocalReadingRecord = record, saved: SavedStateHandle = SavedStateHandle(),
@@ -97,6 +122,56 @@ class NovelReaderEntryTest {
         assertFalse(otherOwner.state.value.busy)
         assertNull(otherOwner.state.value.reader)
         assertEquals(listOf("first", "second"), fixture.requests)
+    }
+
+    @Test fun confirmedBookScopeWithEmptyQueryCachesTextAndKeepsReadingPosition() = withFixture { fixture ->
+        fixture.sessionReady.complete(Unit)
+        fixture.secondVolumeGate = CompletableDeferred()
+        val reader = fixture.model()
+        reader.start()
+        val opened = reader.state.first { it.reader != null }
+        reader.openReaderSearch()
+        assertEquals(0, fixture.indexReads)
+        assertTrue(fixture.textCacheRequests.isEmpty())
+        reader.searchReader("", NovelSearchScope.BOOK)
+        fixture.secondRequests.receive()
+        reader.cacheBookText()
+        fixture.secondVolumeGate?.complete(Unit)
+        val cached = reader.state.first { it.notice == "已缓存 2 / 3 卷，其余分卷可重试" }
+        assertEquals(listOf("locked", "second"), fixture.textCacheRequests)
+        assertEquals(false, reader.isBookTextCached())
+        fixture.cached.value += fixture.cachedVolume("locked", path = "another")
+        assertEquals(false, reader.isBookTextCached())
+        fixture.cached.value += fixture.cachedVolume("locked", download = true)
+        assertEquals(true, reader.isBookTextCached())
+        reader.cacheBookText()
+        runCurrent()
+        assertEquals(listOf("locked", "second"), fixture.textCacheRequests)
+        assertEquals(opened.reader, cached.reader)
+        assertEquals(opened.restore, cached.restore)
+        assertFalse(cached.cachingBookText)
+        assertNull(cached.downloadTask)
+        assertEquals(NovelSearchScope.BOOK, reader.readerSearch.value.scope)
+    }
+
+    @Test fun choosingAForeignDirectoryChapterOpensItsStartInsteadOfTheLastPosition() = withFixture { fixture ->
+        fixture.sessionReady.complete(Unit)
+        val reader = fixture.model()
+        reader.start()
+        reader.state.first { it.reader != null }
+        val second = NovelVolume("second", "第二卷", 2, null, null)
+        val chapter = reader.volumeChapters(second.id).getOrThrow().single()
+        val withDirectory = reader.state.first { ui -> ui.cachedVolumes.any { it.volume.id == second.id } }
+        assertEquals("first", withDirectory.reader?.volume?.id)
+        assertEquals(listOf(second.id), fixture.textCacheRequests)
+        assertNull(withDirectory.downloadTask)
+        reader.openDirectorySection(second, chapter)
+        val opened = reader.state.first { it.reader?.volume?.id == second.id }
+        assertEquals(chapter.key, opened.restore?.section)
+        assertEquals(chapter.start, opened.restore?.line)
+        assertEquals(0, opened.restore?.character)
+        val cached = reader.state.first { ui -> ui.cachedVolumes.any { it.volume.id == second.id } }
+        assertEquals(second.id, cached.reader?.volume?.id)
     }
 
     @Test fun restoredVisitUsesTheVisibleVolumeAndLatestPosition() = withFixture { fixture ->

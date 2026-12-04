@@ -83,8 +83,16 @@ class PortableNovelRepository(
     ): Result<NovelReadingVolume> = result {
         val generation = session(mode, owner)
         val cacheGeneration = cache.generation
+        suspend fun readAndIndexCached(): NovelReadingVolume? {
+            val reading = readCached(mode, owner, path, id) ?: return null
+            if (mutableCached.value.none { it.book.path == path && it.volume.id == id }) {
+                // 正文可能先于全库索引被打开；用当前磁盘清单补这一卷即可。
+                indexMutex.withLock { updateCachedVolume(path, id) }
+            }
+            return reading
+        }
         if (!forDownload && !allImages && !refresh) {
-            readCached(mode, owner, path, id)?.let {
+            readAndIndexCached()?.let {
                 client.state.requireCurrent(generation)
                 return@result it
             }
@@ -113,9 +121,11 @@ class PortableNovelRepository(
                 return download
             }
 
-            var reading = if (forDownload && !refresh) commit {
-                readCached(mode, owner, path, id)?.also { indexVolume() }
-            } else readCached(mode, owner, path, id)
+            var reading = when {
+                refresh -> readCached(mode, owner, path, id)
+                forDownload -> commit { readCached(mode, owner, path, id)?.also { indexVolume() } }
+                else -> readAndIndexCached()
+            }
             if (refresh || reading == null) {
                 onProgress(NovelCacheProgress(NovelCacheStage.TEXT))
                 val response = api(mode, owner, listOf("book", path, "volume", id), selected = networkClient(),

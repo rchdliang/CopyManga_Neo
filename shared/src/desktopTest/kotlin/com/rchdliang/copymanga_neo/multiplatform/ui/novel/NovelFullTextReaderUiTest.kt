@@ -9,11 +9,18 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
+import com.rchdliang.copymanga_neo.domain.model.NovelCachedVolume
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
+import com.rchdliang.copymanga_neo.domain.model.NovelSection
 import com.rchdliang.copymanga_neo.domain.model.NovelTextRange
 import com.rchdliang.copymanga_neo.domain.reading.NovelBookSearchProgress
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
@@ -22,6 +29,7 @@ import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalNovelTextConverter
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -52,6 +60,79 @@ class NovelFullTextReaderUiTest {
         waitUntil { reports.lastOrNull()?.line == 120 }
         paragraphs.performScrollToIndex(0)
         waitUntil { reports.lastOrNull()?.line == 0 }
+    }
+
+    @Test
+    fun directoryShowsCacheCoverageAndRemembersOnlyAConfirmedChoice() = runSkikoComposeUiTest(size = Size(600f, 820f)) {
+        val reader = previewNovelVolume()
+        val second = reader.volume.copy(id = "second", name = "第二卷", index = reader.volume.index + 1)
+        val firstCached = NovelCachedVolume(RequestMode.WEB, "guest", reader.book, reader.volume, 0, 1, 0, true, 1)
+        val state = mutableStateOf(NovelReaderState(reader = reader, volumes = listOf(reader.volume, second),
+            cachedVolumes = listOf(firstCached), cacheIndexReady = true))
+        val skip = mutableStateOf(false)
+        val calls = mutableListOf<Boolean>()
+        val loadedDirectories = mutableListOf<String>()
+        val bodyReady = CompletableDeferred<Unit>()
+        val opened = mutableListOf<Pair<String, Int>>()
+        val chapter = NovelSection("second-1", "第二卷的第一章", 1, 7, 18, null)
+        setContent {
+            MaterialTheme {
+                NovelReaderDirectoryOverlay(state.value, currentLine = 0, skipCacheConfirmation = skip.value,
+                    onCacheBookText = { rememberChoice ->
+                        calls += rememberChoice
+                        if (rememberChoice) skip.value = true
+                    }, bookmarks = emptyList(), showBookmarks = false,
+                    onSection = { selectedVolume, section -> opened += selectedVolume.id to section.start },
+                    loadChapters = { id ->
+                        loadedDirectories += id
+                        bodyReady.await()
+                        state.value = state.value.copy(cachedVolumes = listOf(firstCached,
+                            firstCached.copy(volume = second, chapterCount = 1, downloadRequested = false)))
+                        Result.success(listOf(chapter))
+                    },
+                    onReload = {}, onBookmark = {}, onDeleteBookmark = {}, onDismiss = {})
+            }
+        }
+        onNodeWithContentDescription("收起本卷章节").performClick()
+        onNodeWithText("第二卷").assertExists()
+        onNode(hasText("第二卷") and hasText("章", substring = true)).assertDoesNotExist()
+        onNodeWithContentDescription("缓存中", useUnmergedTree = true).assertDoesNotExist()
+        onNode(hasText("缓存全书") and hasText("1")).assertExists()
+        onNodeWithText("缓存全书").performClick()
+        onNodeWithText("不再提示").performClick()
+        onNodeWithText("取消").performClick()
+        runOnIdle { assertTrue(calls.isEmpty()) }
+        onNodeWithText("缓存全书").performClick()
+        onNodeWithText("不再提示").performClick()
+        onNodeWithText("缓存").performClick()
+        onNodeWithText("缓存全书").performClick()
+        runOnIdle {
+            assertEquals(listOf(true, false), calls)
+            state.value = state.value.copy(cachingBookText = true, cachingTextVolumeId = second.id)
+        }
+        onNode(hasText("缓存中") and hasText("1")).assertIsNotEnabled()
+        onNodeWithContentDescription("缓存中", useUnmergedTree = true).assertExists()
+        onNodeWithContentDescription("全书正文缓存进度").assertExists()
+        runOnIdle { state.value = state.value.copy(cachingBookText = false, cachingTextVolumeId = null) }
+        onNodeWithText("第二卷").performClick()
+        onNodeWithContentDescription("缓存中", useUnmergedTree = true).assertExists()
+        onNode(hasText("第二卷") and hasText("章", substring = true)).assertDoesNotExist()
+        runOnIdle { bodyReady.complete(Unit) }
+        onNodeWithContentDescription("缓存中", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithContentDescription("全书正文缓存进度").assertDoesNotExist()
+        onNodeWithText("已缓存").assertIsNotEnabled()
+        onNode(hasText("已缓存") and hasText("0")).assertDoesNotExist()
+        onNode(hasText("第二卷") and hasText("1 章")).assertExists()
+        onNodeWithText(chapter.name).assertExists()
+        runOnIdle { assertTrue(opened.isEmpty()) }
+        onNodeWithText("第二卷").performClick()
+        onNodeWithText(chapter.name).assertDoesNotExist()
+        onNodeWithText("第二卷").performClick()
+        onNodeWithText(chapter.name).performClick()
+        runOnIdle {
+            assertEquals(listOf(second.id), loadedDirectories)
+            assertEquals(listOf(second.id to 7), opened)
+        }
     }
 
     @Test

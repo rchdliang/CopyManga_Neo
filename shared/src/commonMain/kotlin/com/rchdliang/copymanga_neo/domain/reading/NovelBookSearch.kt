@@ -8,6 +8,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+internal const val NOVEL_SEARCH_MATCH_LIMIT = 500
+
 enum class NovelSearchScope { VOLUME, BOOK }
 
 data class NovelBookMatch(
@@ -34,7 +36,7 @@ suspend fun searchNovelVolumes(
     catalogue: List<NovelVolume>,
     load: suspend (NovelVolume) -> Result<NovelReadingVolume>,
     onProgress: (NovelBookSearchProgress) -> Unit,
-    limit: Int = 500,
+    limit: Int = NOVEL_SEARCH_MATCH_LIMIT,
     currentDisplay: NovelDisplayDocument = NovelDisplayDocument(current.document)
 ): NovelBookSearchProgress {
     require(limit > 0)

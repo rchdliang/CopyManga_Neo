@@ -15,6 +15,7 @@ import com.rchdliang.copymanga_neo.domain.model.NovelDownloadItem
 import com.rchdliang.copymanga_neo.domain.model.NovelDownloadTask
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
+import com.rchdliang.copymanga_neo.domain.model.NovelSection
 import com.rchdliang.copymanga_neo.domain.model.NovelTag
 import com.rchdliang.copymanga_neo.domain.model.NovelTextSelection
 import com.rchdliang.copymanga_neo.domain.model.NovelVolume
@@ -45,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +67,9 @@ internal data class NovelReaderState(
     val error: String? = null,
     val notice: String? = null,
     val caching: Boolean = false,
+    val cachingBookText: Boolean = false,
+    val cachingTextVolumeId: String? = null,
+    val cacheIndexReady: Boolean = false,
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,
     val downloadInfo: DownloadProgressInfo? = null,
@@ -158,13 +163,12 @@ internal class NovelReaderViewModel(
     private data class ReaderSearchKey(val path: String)
 
     private var readerSearchKey: ReaderSearchKey? = null
-    private var readerSearchCatalogue: Pair<ReaderSearchKey, List<NovelVolume>>? = null
+    private var bookTextCacheJob: Job? = null
 
     private var job: Job? = null
     private var cacheJob: Job? = null
     private var metadataJob: Job? = null
     private var readerVolumesJob: Job? = null
-    private var readerVolumesKey: Triple<String, RequestMode, String>? = null
     private data class VolumeRequest(
         val owner: String, val id: String, val target: LocalReadingRecord?,
         val searchHit: NovelBookMatch?, val searchQuery: String, val converter: TraditionalChineseConverter?,
@@ -249,7 +253,7 @@ internal class NovelReaderViewModel(
                 val previous = currentPosition()
                 val request = requestedVolume
                 cancelReaderSearch(clear = true)
-                readerSearchCatalogue = null
+                bookTextCacheJob?.cancel()
                 job?.cancel()
                 cacheJob?.cancel()
                 metadataJob?.cancel()
@@ -257,7 +261,6 @@ internal class NovelReaderViewModel(
                 bookmarkJob?.cancel()
                 pendingBookmark = null
                 lastPosition = null
-                readerVolumesKey = null
                 val owner = session?.owner
                 val mode = session?.mode ?: network.settings.value.requestMode
                 sessionOwner = owner
@@ -460,59 +463,129 @@ internal class NovelReaderViewModel(
         auth.getReadingSessionSync()?.let { shelfReading.record(it, r) }
     }
 
+    suspend fun volumeChapters(id: String): Result<List<NovelSection>> {
+        val session = auth.getReadingSessionSync()
+        val owner = session?.owner
+        if (owner == null || !current(owner, session.mode)) return Result.failure(IllegalStateException("阅读会话已改变"))
+        return readBookText(session, id).map { it.directoryChapters() }
+    }
+
+    fun openDirectorySection(volume: NovelVolume, section: NovelSection) {
+        val selected = mutable.value
+        val owner = selected.owner ?: return
+        val book = selected.reader?.book ?: return
+        if (!current(owner, selected.mode)) return
+        val target = LocalReadingRecord(owner, "novel", book.path, volume.id, volume.name,
+            group = selected.mode.name, title = book.name, cover = book.cover, section = section.key, line = section.start)
+        openVolume(book.path, volume.id, target)
+    }
+
     /** 历史入口缺少详情目录时按需补齐，不阻塞已经打开的正文。 */
     fun loadReaderVolumes() {
         val selected = mutable.value
-        val volume = selected.reader ?: return
-        val owner = sessionOwner ?: return
+        if (selected.reader == null || readerVolumesJob?.isActive == true) return
+        if (selected.cacheIndexReady && selected.volumes.isNotEmpty() && selected.volumesError == null) return
         val session = auth.getReadingSessionSync() ?: return
-        if (!current(owner, selected.mode) || readerVolumesJob?.isActive == true) return
-        val key = Triple(owner, selected.mode, volume.book.path)
-        if (selected.volumes.isNotEmpty() && selected.volumesError == null &&
-            (selected.detailPath == volume.book.path || readerVolumesKey == key)
-        ) {
-            mutable.update { it.copy(volumesLoading = false) }
-            return
-        }
-        readerVolumesKey = key
-        mutable.update {
-            it.copy(
-                volumes = emptyList(),
-                volumesLoading = true,
-                volumesError = null
-            )
-        }
-        readerVolumesJob = viewModelScope.launch(errors) {
-            repository.volumes(selected.mode, owner, volume.book.path).fold(
-                onSuccess = { volumes ->
-                    ensureActive()
-                    if (current(owner, selected.mode) && auth.getReadingSessionSync() == session &&
-                        mutable.value.reader?.book?.path == volume.book.path
-                    ) {
-                        mutable.update {
-                            it.copy(
-                                volumes = volumes,
-                                volumesLoading = false,
-                                volumesError = null
-                            )
-                        }
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    ensureActive()
-                    if (current(owner, selected.mode) && auth.getReadingSessionSync() == session &&
-                        mutable.value.reader?.book?.path == volume.book.path
-                    ) {
-                        mutable.update {
-                            it.copy(
-                                volumesLoading = false,
-                                volumesError = userFacingError(error, "分卷目录暂时无法加载")
-                            )
-                        }
-                    }
+        val owner = session.owner ?: return
+        if (!current(owner, selected.mode)) return
+        mutable.update { it.copy(volumesLoading = true, volumesError = null) }
+        readerVolumesJob = viewModelScope.launch {
+            try {
+                loadTextCacheIndex()
+                val volumes = selected.volumes.ifEmpty {
+                    repository.volumes(session.mode, owner, entry.path).getOrThrow()
                 }
-            )
+                ensureActive()
+                if (auth.getReadingSessionSync() == session) mutable.update {
+                    it.copy(volumes = volumes, volumesLoading = false)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (auth.getReadingSessionSync() == session) mutable.update {
+                    it.copy(volumesLoading = false, volumesError = userFacingError(error, "分卷目录暂时无法加载"))
+                }
+            }
+        }
+    }
+
+    private suspend fun loadTextCacheIndex() {
+        repository.awaitCachedVolumes().getOrThrow()
+        currentCoroutineContext().ensureActive()
+        mutable.update { it.copy(cacheIndexReady = true) }
+    }
+
+    private suspend fun bookTextVolumes(session: LocalReadingSession, currentVolume: NovelVolume): List<NovelVolume> {
+        val selected = mutable.value
+        val known = selected.volumes.takeIf { it.isNotEmpty() && selected.volumesError == null }
+        val catalogue = known ?: repository.volumes(session.mode, requireNotNull(session.owner), entry.path, guestOnly = true)
+            .getOrThrow().also { volumes ->
+                currentCoroutineContext().ensureActive()
+                check(auth.getReadingSessionSync() == session)
+                require(volumes.isNotEmpty()) { "暂时无法获取全书分卷目录" }
+                mutable.update { it.copy(volumes = volumes, volumesError = null) }
+            }
+        return (catalogue + currentVolume).distinctBy { it.id }
+    }
+
+    private suspend fun missingBookText(volumes: List<NovelVolume>): List<NovelVolume> {
+        loadTextCacheIndex()
+        val cached = repository.cachedVolumes.value.filter { it.book.path == entry.path }.mapTo(hashSetOf()) { it.volume.id }
+        return volumes.filterNot { it.id in cached }
+    }
+
+    suspend fun isBookTextCached(): Boolean? {
+        val reader = mutable.value.reader ?: return null
+        val session = auth.getReadingSessionSync() ?: return null
+        return try {
+            val missing = missingBookText(bookTextVolumes(session, reader.volume))
+            missing.isEmpty().takeIf { auth.getReadingSessionSync() == session }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            if (auth.getReadingSessionSync() == session) mutable.update {
+                it.copy(notice = userFacingError(error, "无法检查全书缓存，请重试"))
+            }
+            null
+        }
+    }
+
+    private suspend fun readBookText(session: LocalReadingSession, id: String) =
+        repository.readVolume(session.mode, requireNotNull(session.owner), entry.path, id, guestOnly = true)
+
+    fun cacheBookText() {
+        if (bookTextCacheJob?.isActive == true) return
+        val selected = mutable.value
+        val reader = selected.reader ?: return
+        val session = auth.getReadingSessionSync() ?: return
+        if (selected.owner != session.owner || selected.mode != session.mode) return
+        mutable.update { it.copy(cachingBookText = true) }
+        bookTextCacheJob = viewModelScope.launch {
+            val notice = try {
+                val volumes = bookTextVolumes(session, reader.volume)
+                val missing = missingBookText(volumes)
+                if (missing.isEmpty()) return@launch
+                var cached = volumes.size - missing.size
+                for (volume in missing) {
+                    ensureActive()
+                    if (auth.getReadingSessionSync() != session) return@launch
+                    mutable.update { it.copy(cachingTextVolumeId = volume.id) }
+                    readBookText(session, volume.id).fold(
+                        onSuccess = { cached++ },
+                        onFailure = { if (it is CancellationException) throw it }
+                    )
+                }
+                if (cached == volumes.size) "已缓存全书正文，共 ${volumes.size} 卷"
+                else "已缓存 $cached / ${volumes.size} 卷，其余分卷可重试"
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                userFacingError(error, "暂时无法缓存全书正文")
+            } finally {
+                if (auth.getReadingSessionSync() == session) mutable.update { it.copy(cachingBookText = false, cachingTextVolumeId = null) }
+            }
+            ensureActive()
+            if (auth.getReadingSessionSync() == session) mutable.update { it.copy(notice = notice) }
         }
     }
 
@@ -569,7 +642,10 @@ internal class NovelReaderViewModel(
             bookPath = reader.book.path, query = normalized, scope = scope, visible = true,
             running = normalized.isNotBlank()
         )
-        if (normalized.isBlank()) return
+        if (normalized.isBlank()) {
+            if (scope == NovelSearchScope.BOOK && activeSearch.scope != scope) cacheBookText()
+            return
+        }
         fun valid() =
             generation == readerSearchGeneration && auth.getReadingSessionSync() == session &&
                     current(
@@ -579,51 +655,14 @@ internal class NovelReaderViewModel(
                     mutable.value.reader?.volume?.id == reader.volume.id
         readerSearchJob = viewModelScope.launch(errors) {
             try {
-                val volumes = if (scope == NovelSearchScope.VOLUME) listOf(reader.volume) else {
-                    val known = selected.volumes.takeIf {
-                        it.isNotEmpty() && selected.volumesError == null &&
-                                (selected.detailPath == reader.book.path ||
-                                        readerVolumesKey == Triple(
-                                    owner,
-                                    selected.mode,
-                                    reader.book.path
-                                ))
-                    } ?: readerSearchCatalogue?.takeIf { it.first == key }?.second
-                    if (known != null) known else {
-                        var fetched: List<NovelVolume>? = null
-                        var failure: Throwable? = null
-                        repository.volumes(selected.mode, owner, reader.book.path, guestOnly = true).fold(
-                            onSuccess = { fetched = it },
-                            onFailure = { if (it is CancellationException) throw it; failure = it }
-                        )
-                        ensureActive()
-                        if (!valid()) return@launch
-                        if (fetched.isNullOrEmpty()) {
-                            mutableReaderSearch.update {
-                                it.copy(
-                                    running = false,
-                                    progress = it.progress.copy(
-                                        error = userFacingError(failure, "暂时无法获取全书分卷目录")
-                                    )
-                                )
-                            }
-                            return@launch
-                        }
-                        requireNotNull(fetched).also { readerSearchCatalogue = key to it }
-                    }
-                }
+                val volumes = if (scope == NovelSearchScope.VOLUME) listOf(reader.volume)
+                    else bookTextVolumes(session, reader.volume)
                 ensureActive()
                 if (!valid()) return@launch
                 val result = searchNovelVolumes(
                     normalized, reader, volumes,
                     currentDisplay = display,
-                    load = { volume ->
-                        ensureActive()
-                        repository.readVolume(
-                            selected.mode, owner, reader.book.path, volume.id,
-                            guestOnly = true
-                        )
-                    },
+                    load = { volume -> readBookText(session, volume.id) },
                     onProgress = { progress ->
                         if (valid()) mutableReaderSearch.update { it.copy(progress = progress) }
                     }

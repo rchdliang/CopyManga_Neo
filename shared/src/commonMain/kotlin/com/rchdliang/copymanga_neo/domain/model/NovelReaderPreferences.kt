@@ -15,7 +15,8 @@ data class NovelReaderPreferences(
     val systemFont: String? = null,
     // Retained for reading settings saved before the weight slider was introduced.
     val bold: Boolean = false,
-    val fontWeight: Int = if (bold) 700 else 400
+    val fontWeight: Int = if (bold) 700 else 400,
+    val skipBookTextCacheConfirmation: Boolean = false
 ) {
     fun normalized() = copy(
         fontSize = fontSize.takeIf { it.isFinite() }?.coerceIn(12f, 36f) ?: 18f,

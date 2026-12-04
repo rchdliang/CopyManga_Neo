@@ -141,6 +141,10 @@ internal data class NovelReaderActions(
     val preferences: (NovelReaderPreferences) -> Unit = {},
     val volume: (String) -> Unit = {},
     val loadVolumes: () -> Unit = {},
+    val volumeChapters: suspend (String) -> Result<List<NovelSection>> = { Result.success(emptyList()) },
+    val openDirectorySection: (NovelVolume, NovelSection) -> Unit = { _, _ -> },
+    val cacheBookText: () -> Unit = {},
+    val isBookTextCached: suspend () -> Boolean? = { false },
     val openBookmark: (LocalReadingRecord) -> Unit = {},
     val removeBookmark: (LocalReadingRecord) -> Unit = {},
     val cache: () -> Unit = {},
@@ -226,6 +230,10 @@ internal fun NovelReader(
             openBookmark = viewModel::jumpToBookmark,
             removeBookmark = viewModel::removeBookmark,
             loadVolumes = viewModel::loadReaderVolumes,
+            volumeChapters = viewModel::volumeChapters,
+            openDirectorySection = viewModel::openDirectorySection,
+            cacheBookText = viewModel::cacheBookText,
+            isBookTextCached = viewModel::isBookTextCached,
             cache = viewModel::cache,
             refresh = viewModel::refreshVolume,
             deleteCache = viewModel::deleteCache,
@@ -650,10 +658,16 @@ private fun NovelReaderBody(
         }
     }
     if (search.visible) NovelReaderSearchOverlay(
-        search, actions.search, actions.cancelSearch, actions.searchMatch, actions.closeSearch
+        search, actions.search, actions.cancelSearch, actions.searchMatch, actions.closeSearch, actions.isBookTextCached
     )
     if (sheet == "directory" || sheet == "bookmarks") NovelReaderDirectoryOverlay(
-        state = state, currentLine = location.line, volumeProgress = fraction, bookmarks = bookmarks,
+        state = state, currentLine = location.line,
+        skipCacheConfirmation = preferences.skipBookTextCacheConfirmation,
+        onCacheBookText = { skip ->
+            if (skip) actions.preferences(preferences.copy(skipBookTextCacheConfirmation = true))
+            actions.cacheBookText()
+        },
+        bookmarks = bookmarks,
         annotations = annotations,
         onAnnotation = { sheet = null; actions.openAnnotation(it) },
         onEditAnnotation = { item ->
@@ -664,8 +678,12 @@ private fun NovelReaderBody(
         },
         onDeleteAnnotation = actions.removeAnnotation,
         showBookmarks = sheet == "bookmarks",
-        onSection = { jump(it.start, it.key); sheet = null },
-        onVolume = { id -> sheet = null; if (id != volume.volume.id) actions.volume(id) },
+        onSection = { selectedVolume, section ->
+            sheet = null
+            if (selectedVolume.id == volume.volume.id) jump(section.start, section.key)
+            else actions.openDirectorySection(selectedVolume, section)
+        },
+        loadChapters = actions.volumeChapters,
         onReload = actions.loadVolumes,
         onBookmark = { sheet = null; actions.openBookmark(it) },
         onDeleteBookmark = actions.removeBookmark,

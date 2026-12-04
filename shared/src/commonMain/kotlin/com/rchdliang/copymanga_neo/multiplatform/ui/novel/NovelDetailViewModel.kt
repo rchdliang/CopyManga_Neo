@@ -88,9 +88,8 @@ internal class NovelDetailViewModel(
                     isLoggedIn = auth.isLoggedInSync(), busy = owner != null, bookLoading = owner != null, volumesLoading = owner != null,
                     error = if (owner == null) "阅读会话尚未就绪" else null)
                 if (owner != null) {
-                    if (repository.cachedVolumes.value.none { it.book.path == entry.path }) {
-                        repository.awaitCachedVolumes().onFailure { if (it is CancellationException) throw it }
-                    }
+                    // 续读可能只补入了当前卷，详情页需要整本书的本地清单。
+                    repository.awaitCachedVolumes().onFailure { if (it is CancellationException) throw it }
                     if (auth.getReadingSessionSync() == session) loadBook(entry.path, reloadInfo = true, reloadVolumes = true)
                 }
             }

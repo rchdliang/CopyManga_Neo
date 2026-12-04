@@ -84,7 +84,7 @@ class PortableNovelRecoveryTest {
                 when (path) {
                     "/api/v3/book/book/volumes" -> respond("""{"code":200,"results":{"list":[]}}""")
                     "/api/v3/book/book/volume/locked" -> respond("""{"code":401}""", HttpStatusCode.Unauthorized)
-                    "/api/v3/book/book/volume/v2" -> respond("""{"code":200,"results":${metadata().replace("v1", "v2")}}""")
+                    "/api/v3/book/book/volume/v2" -> respond("""{"code":200,"results":${metadata(image = true).replace("v1", "v2")}}""")
                     "/text" -> respond("guest text")
                     else -> error("Unexpected request: $path")
                 }
@@ -94,11 +94,23 @@ class PortableNovelRecoveryTest {
                 val repository = PortableNovelRepository(client, cache)
                 suspend fun read(id: String) = repository.readVolume(mode, account.owner, "book", id, guestOnly = true)
 
+                assertTrue(repository.cachedVolumes.value.isEmpty())
                 assertEquals(listOf("cached"), read("v1").getOrThrow().document.lines)
+                assertEquals("v1", repository.cachedVolumes.value.single().volume.id)
+                assertEquals(1, repository.cachedVolumes.value.single().chapterCount)
                 assertTrue(requests.isEmpty())
+                assertTrue(repository.cachedVolumes.value.none { it.volume.id == "v2" })
                 repository.volumes(mode, account.owner, "book", guestOnly = true).getOrThrow()
                 assertTrue(read("locked").isFailure)
-                repeat(2) { assertEquals(listOf("guest text"), read("v2").getOrThrow().document.lines) }
+                val volume = read("v2").getOrThrow()
+                assertEquals(listOf("Chapter"), volume.directoryChapters().map { it.name })
+                assertEquals(listOf("guest text"), volume.document.lines)
+                assertEquals(volume.document.lines, read("v2").getOrThrow().document.lines)
+                val cached = repository.cachedVolumes.value.single { it.volume.id == "v2" }
+                assertEquals(1, cached.chapterCount)
+                assertEquals(1, cached.totalImages)
+                assertEquals(0, cached.cachedImages)
+                assertFalse(cached.visibleInDownloads)
                 val guestHeader = if (mode == RequestMode.OFFICIAL_APP) "Token" else null
                 assertEquals(listOf(
                     "/api/v3/book/book/volumes" to guestHeader,

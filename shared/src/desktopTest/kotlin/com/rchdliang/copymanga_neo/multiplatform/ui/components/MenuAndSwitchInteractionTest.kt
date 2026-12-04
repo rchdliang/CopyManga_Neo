@@ -42,18 +42,60 @@ class MenuAndSwitchInteractionTest {
             runOnIdle { assertEquals(listOf(parent.id), reports); assertEquals(listOf(reply.id), deletes) }
         }
 
-    @Test fun changingNovelSearchScopeResubmitsTheEditedQueryOnce() = runSkikoComposeUiTest(size = Size(400f, 700f)) {
-        val calls = mutableListOf<Pair<String, NovelSearchScope>>()
-        val state = NovelReaderSearchUiState(query = "正文", scope = NovelSearchScope.BOOK)
+    @Test fun wholeBookScopeChecksTheCacheBeforeRequestingConfirmation() = runSkikoComposeUiTest(size = Size(400f, 700f)) {
+        val calls = mutableListOf<NovelSearchScope>()
+        var complete = false
+        var state by mutableStateOf(NovelReaderSearchUiState(query = "正文"))
         setContent {
-            MaterialTheme { NovelReaderSearchPanel(state, { query, scope -> calls += query to scope }, {}, {}, {}) }
+            MaterialTheme {
+                NovelReaderSearchPanel(state, { query, scope ->
+                    calls += scope
+                    state = state.copy(query = query, scope = scope)
+                }, {}, {}, {}, isBookTextCached = { complete })
+            }
         }
-        onNode(hasSetTextAction()).performTextReplacement("新关键词")
+        fun chooseBook() {
+            onNodeWithText("本卷").performClick()
+            onNode(hasText("全书") and isSelectable()).performClick()
+        }
+        chooseBook()
+        onNodeWithText("将把全书的文本下载到本地，是否继续？").assertExists()
+        onNodeWithText("取消").performClick()
+        runOnIdle { assertEquals(emptyList(), calls) }
+        chooseBook()
+        onNodeWithText("下载").performClick()
         onNodeWithText("全书").performClick()
-        onNode(hasText("全书") and isSelectable()).assertIsSelected()
-        onNode(hasText("本卷") and isSelectable()).assertIsNotSelected().performClick()
-        runOnIdle { assertEquals(listOf("新关键词" to NovelSearchScope.VOLUME), calls) }
-        onNodeWithText("新关键词").assertExists()
+        onNode(hasText("本卷") and isSelectable()).performClick()
+        runOnIdle { complete = true }
+        chooseBook()
+        onNodeWithText("将把全书的文本下载到本地，是否继续？").assertDoesNotExist()
+        runOnIdle { assertEquals(listOf(NovelSearchScope.BOOK, NovelSearchScope.VOLUME, NovelSearchScope.BOOK), calls) }
+    }
+
+    @Test fun novelSearchDebouncesEditsAndCapsTheCountPill() = runSkikoComposeUiTest(size = Size(400f, 700f)) {
+        val calls = mutableListOf<String>()
+        var state by mutableStateOf(NovelReaderSearchUiState())
+        setContent {
+            MaterialTheme {
+                NovelReaderSearchPanel(state, { query, scope ->
+                    calls += query
+                    state = state.copy(query = query, scope = scope,
+                        progress = state.progress.copy(totalHits = 500, complete = true))
+                }, {}, {}, {})
+            }
+        }
+        mainClock.autoAdvance = false
+        onNode(hasSetTextAction()).performTextReplacement("八")
+        mainClock.advanceTimeBy(200)
+        onNode(hasSetTextAction()).performTextReplacement("八奈见")
+        mainClock.advanceTimeBy(200)
+        runOnIdle { assertEquals(emptyList(), calls) }
+        mainClock.advanceTimeBy(400)
+        runOnIdle { assertEquals(listOf("八奈见"), calls) }
+        onNodeWithText("500").assertExists()
+        runOnIdle { state = state.copy(progress = state.progress.copy(totalHits = 501)) }
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("500+").assertExists()
     }
 
     @Test fun autoUpdateHasOneSwitchAndOneCallbackEvenWhenClickingItsTrailingEdge() =
