@@ -24,7 +24,7 @@ internal fun ReaderInlineDesignContent(quality: Boolean, dark: Boolean = false) 
                     ReaderQualitySection { ReaderSharpnessControls(true, strength, READER_SHARPNESS_RESTORE, { strength = 0f }, { strength = it }) }
                     var restoreTools by remember { mutableStateOf(ReaderToolsSettings()) }
                     ReaderQualitySection {
-                        ReaderRestoreControls(restoreTools.restoreSelection(), null, null,
+                        ReaderRestoreControls(restoreTools.restoreSelection(), null, emptyList(),
                             { restoreTools = restoreTools.withRestoreMode(it) }, { restoreTools = restoreTools.withRestoreLevel(it) })
                     }
                 } else {

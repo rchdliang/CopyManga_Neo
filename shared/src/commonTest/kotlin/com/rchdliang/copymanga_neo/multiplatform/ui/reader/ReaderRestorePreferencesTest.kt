@@ -44,10 +44,11 @@ class ReaderRestorePreferencesTest {
         assertEquals(ReaderRestoreLevel.M, json.decodeFromString<ReaderToolsSettings>("{}").restoreSelection().level)
     }
 
-    @Test fun adjustmentMaximizesOnlyOnEntryAndPreservesManualView() {
+    @Test fun adjustmentMaximizesOnceAndRestoresPriorZoomAndPanOnExit() {
         val zoom = ReaderZoomState()
         zoom.updateViewport(IntSize(1000, 800))
         zoom.transform(2f, zoom.viewportCenter(), Offset(20f, -40f), READER_MAX_SCALE)
+        val entryView = zoom.snapshot()
         val state = ReaderQualityAdjustmentState()
         state.begin("page", zoom)
         assertEquals(READER_MAX_SCALE, zoom.scale)
@@ -57,27 +58,32 @@ class ReaderRestorePreferencesTest {
         state.begin("page", zoom)
         assertEquals(observing, zoom.snapshot())
         state.finish()
-        assertEquals(observing, zoom.snapshot())
+        assertEquals(entryView, zoom.snapshot())
         assertFalse(state.active)
     }
 
-    @Test fun changingPageAndClosingDoNotResetUserView() {
+    @Test fun changingPageAndClosingRestoreEachPagesEntryView() {
         val first = ReaderZoomState().apply { updateViewport(IntSize(1000, 800)) }
         val second = ReaderZoomState().apply { updateViewport(IntSize(1000, 800)) }
+        second.transform(2f, second.viewportCenter(), Offset(50f, 20f), READER_MAX_SCALE)
+        val firstEntry = first.snapshot()
+        val secondEntry = second.snapshot()
         val state = ReaderQualityAdjustmentState()
         state.begin("first", first, Offset(250f, 400f))
         assertEquals(1250f, first.offset.x)
         state.begin("second", second)
-        assertEquals(5f, first.scale)
+        assertEquals(firstEntry, first.snapshot())
         assertEquals(5f, second.scale)
         state.finish()
-        assertEquals(5f, second.scale)
+        assertEquals(secondEntry, second.snapshot())
     }
 
     @Test fun continuousMaximumAppliesOnceEvenWhenViewportArrivesLater() {
         val state = ReaderQualityAdjustmentState()
         state.begin("page", null, maximum = READER_CONTINUOUS_MAX_SCALE)
         val zoom = ReaderZoomState().apply { updateViewport(IntSize(1000, 800)) }
+        zoom.transform(1.5f, zoom.viewportCenter(), Offset(30f, -20f), READER_CONTINUOUS_MAX_SCALE)
+        val entryView = zoom.snapshot()
         state.attach(zoom)
         assertEquals(3f, zoom.scale)
         zoom.transform(.5f, zoom.viewportCenter(), Offset(40f, 20f), 3f)
@@ -86,9 +92,10 @@ class ReaderRestorePreferencesTest {
         assertEquals(observing, zoom.snapshot())
         val replacement = ReaderZoomState().apply { updateViewport(IntSize(1000, 800)) }
         state.attach(replacement)
+        assertEquals(entryView, zoom.snapshot())
         assertEquals(observing, replacement.snapshot())
         state.finish()
-        assertEquals(observing, replacement.snapshot())
+        assertEquals(entryView, replacement.snapshot())
         state.begin("page", replacement, maximum = 3f)
         assertEquals(3f, replacement.scale)
     }

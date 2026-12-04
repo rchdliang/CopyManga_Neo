@@ -29,7 +29,7 @@ class ReaderSettingsUiTest {
                             tools = tools.copy(sharpness = it)
                         }
                     }
-                    ReaderQualitySection { ReaderRestoreControls(tools.restoreSelection(), null, null,
+                    ReaderQualitySection { ReaderRestoreControls(tools.restoreSelection(), null, emptyList(),
                         { tools = tools.withRestoreMode(it) }, { tools = tools.withRestoreLevel(it) }) }
                 },
                 turnSettings = { ReaderToolsOptions(tools, { tools = it(tools) }) },

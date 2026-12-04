@@ -516,8 +516,7 @@ fun ReaderSuccessContent(
     val effectiveRestoreSelection = if (restoreActive) restoreSelection else restoreSelection.copy(mode = ReaderRestoreMode.OFF)
     val restoreStatuses = remember(effectiveRestoreSelection) { mutableStateMapOf<String, ReaderRestoreStatus>() }
     androidx.compose.runtime.SideEffect { restoreStatuses.keys.toList().filter { it !in retainedPageKeys }.forEach { restoreStatuses.remove(it) } }
-    val activeRestoreStatuses = activeSharpenKeys.mapNotNull { restoreStatuses[it] }
-    val restoreStatusText = activeRestoreStatuses.map { it.text }.distinct().joinToString("\n").takeIf { it.isNotEmpty() }
+    val activeRestoreStatuses = activeSharpenKeys.mapNotNull { restoreStatuses[it] }.distinct()
     val displayedSharpness = if (effectiveRestoreSelection.mode != ReaderRestoreMode.OFF) 0f else sharpness
     fun beginQualityAdjustment() {
         val current = page?.takeIf { it.source != null } ?: return
@@ -537,7 +536,9 @@ fun ReaderSuccessContent(
         qualityAdjustment.finish()
         showSettings = true
     }
-    LaunchedEffect(activeZoom) { if (qualityAdjustment.active) beginQualityAdjustment() }
+    LaunchedEffect(activeZoom) {
+        if (qualityAdjustment.active && qualityAdjustment.pageKey == page?.key) beginQualityAdjustment()
+    }
     LaunchedEffect(page?.key, restoreActive) {
         if (!restoreActive || qualityAdjustment.pageKey != page?.key) qualityAdjustment.finish()
         if (!restoreActive) restoreEngine.clear()
@@ -1232,7 +1233,7 @@ fun ReaderSuccessContent(
             else Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).widthIn(max = 460.dp).fillMaxWidth()
                 .heightIn(max = (viewportHeight * .7f).coerceAtLeast(120.dp))
         ) {
-            ReaderQualityControls(tools, restoreEngine.unavailableReason, restoreStatusText, onToolsChange,
+            ReaderQualityControls(tools, restoreEngine.unavailableReason, activeRestoreStatuses, onToolsChange,
                 sharpnessStatus = if (sharpness > 0f && readerSharpnessAvailable()) {
                     if (activeSharpenKeys.any { sharpenStatuses[it] == false }) "当前部分图片未应用锐化（图片过大或渲染不可用）"
                     else if (sharpnessApplied) "当前图片已启用锐化" else "等待当前图片加载"

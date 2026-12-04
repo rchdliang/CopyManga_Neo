@@ -27,7 +27,7 @@ internal fun ReaderSettingsOverview(qualityAvailable: Boolean, display: () -> Un
     Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
         ReaderSettingsLink(Icons.Outlined.DisplaySettings, "显示设置", displaySummary, index = 0, count = count, onClick = display)
         ReaderSettingsLink(Icons.Outlined.Swipe, "翻页设置", index = 1, count = count, onClick = turns)
-        if (qualityAvailable) ReaderSettingsLink(Icons.Outlined.Tune, "画质增强", index = 2, count = count, enabled = qualityEnabled, onClick = quality)
+        if (qualityAvailable) ReaderSettingsLink(Icons.Outlined.AutoAwesome, "画质增强", index = 2, count = count, enabled = qualityEnabled, onClick = quality)
         ReaderSettingsLink(Icons.Outlined.CloudDownload, "图片加载", index = if (qualityAvailable) 3 else 2, count = count, onClick = loading)
         if (info != null) ReaderSettingsLink(Icons.Outlined.Info, "阅读信息", index = count - 1, count = count, onClick = info)
     }

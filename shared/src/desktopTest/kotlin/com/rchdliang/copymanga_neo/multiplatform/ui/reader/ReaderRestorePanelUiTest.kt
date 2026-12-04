@@ -24,15 +24,17 @@ class ReaderRestorePanelUiTest {
         var tools by mutableStateOf(ReaderToolsSettings(sharpness = .4f).withRestoreMode(ReaderRestoreMode.RESTORE))
         var finished by mutableStateOf(false)
         val zoom = ReaderZoomState().apply { updateViewport(IntSize(1000, 800)) }
+        val entryView = zoom.snapshot()
         val adjustment = ReaderQualityAdjustmentState().apply { begin("page", zoom) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 if (!finished) ReaderQualityPreviewPanel({ adjustment.finish(); finished = true }) {
-                    ReaderQualityControls(tools, null, "已修复 · Vulkan", { tools = it(tools) })
+                    ReaderQualityControls(tools, null, listOf(ReaderRestoreStatus.Ready(192)), { tools = it(tools) })
                 }
             }
         }
         onNodeWithTag("reader-restore-RESTORE").assertIsOn()
+        onNodeWithText("192 ms").assertIsDisplayed()
         onNodeWithTag("reader-restore-level").assertIsEnabled()
         onNodeWithTag("reader-sharpen-switch").assertIsOn().assertIsNotEnabled()
         onNodeWithTag("reader-sharpen-strength").assertIsNotEnabled()
@@ -53,6 +55,7 @@ class ReaderRestorePanelUiTest {
         file.parentFile.mkdirs()
         ImageIO.write(png, "png", file)
         onNodeWithTag("reader-restore-OFF").performClick().assertIsOn()
+        onNodeWithText("192 ms").assertDoesNotExist()
         onNodeWithTag("reader-restore-level").assertIsNotEnabled()
         onNodeWithTag("reader-sharpen-switch").assertIsEnabled().assertIsOn()
         onNodeWithTag("reader-sharpen-strength").assertIsEnabled()
@@ -60,6 +63,6 @@ class ReaderRestorePanelUiTest {
         onNodeWithText("画质修复开启时暂停锐化").assertDoesNotExist()
         onNodeWithTag("reader-quality-back").performClick()
         onNodeWithTag("reader-quality-back").assertDoesNotExist()
-        runOnIdle { assertEquals(observing, zoom.snapshot()) }
+        runOnIdle { assertEquals(entryView, zoom.snapshot()) }
     }
 }

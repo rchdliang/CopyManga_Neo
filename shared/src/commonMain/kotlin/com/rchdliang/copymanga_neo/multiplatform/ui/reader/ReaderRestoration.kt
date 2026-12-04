@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,8 +51,10 @@ internal fun ReaderToolsSettings.withRestoreLevel(level: ReaderRestoreLevel): Re
         copy(restoreSoftLevel = level.name)
     } else copy(restoreLevel = level.name)
 
-internal enum class ReaderRestoreStage { ORIGINAL, PROCESSING, READY, UNAVAILABLE }
-internal data class ReaderRestoreStatus(val stage: ReaderRestoreStage, val text: String)
+internal sealed interface ReaderRestoreStatus {
+    data class Message(val text: String) : ReaderRestoreStatus
+    data class Ready(val elapsedMillis: Long) : ReaderRestoreStatus
+}
 internal data class ReaderRestoreOutput(val image: ImageBitmap, val elapsedMillis: Long, val cacheHit: Boolean)
 internal class ReaderRestoreUnavailable(message: String) : Exception(message)
 
@@ -89,30 +92,29 @@ internal fun readerRestorePainter(original: Painter, source: Image, pageKey: Str
     val report = LocalReaderRestoreStatus.current
     var output by remember(engine, source, pageKey, selection) { mutableStateOf<ReaderRestoreOutput?>(null) }
     var status by remember(engine, source, pageKey, selection) {
-        mutableStateOf(ReaderRestoreStatus(ReaderRestoreStage.ORIGINAL, "原图"))
+        mutableStateOf<ReaderRestoreStatus>(ReaderRestoreStatus.Message("原图"))
     }
     LaunchedEffect(engine, source, pageKey, selection, active) {
         if (!active || mode == ReaderRestoreMode.OFF || engine == null) return@LaunchedEffect
         output = null
         engine.unavailableReason?.let {
-            status = ReaderRestoreStatus(ReaderRestoreStage.UNAVAILABLE, it)
+            status = ReaderRestoreStatus.Message(it)
             return@LaunchedEffect
         }
-        status = ReaderRestoreStatus(ReaderRestoreStage.PROCESSING, "修复中，先显示原图")
+        status = ReaderRestoreStatus.Message("修复中，先显示原图")
         try {
             // 拖动档位时合并短时间内的请求，只处理最后选中的模型。
             delay(150)
             val result = engine.restore(source, selection, pageKey)
             currentCoroutineContext().ensureActive()
             output = result
-            status = ReaderRestoreStatus(ReaderRestoreStage.READY,
-                if (result.cacheHit) "已修复 · 使用缓存" else "已修复 · ${result.elapsedMillis} ms")
+            status = ReaderRestoreStatus.Ready(result.elapsedMillis)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ReaderRestoreUnavailable) {
-            status = ReaderRestoreStatus(ReaderRestoreStage.UNAVAILABLE, error.message ?: "修复不可用，显示原图")
+            status = ReaderRestoreStatus.Message(error.message ?: "修复不可用，显示原图")
         } catch (_: Exception) {
-            status = ReaderRestoreStatus(ReaderRestoreStage.UNAVAILABLE, "修复失败，显示原图")
+            status = ReaderRestoreStatus.Message("修复失败，显示原图")
         }
     }
     // 在组合中读取，确保测量或异步状态改变时重新报告。
@@ -120,7 +122,7 @@ internal fun readerRestorePainter(original: Painter, source: Image, pageKey: Str
     DisposableEffect(pageKey, source, engine, selection, active) {
         onDispose {
             if (active && mode != ReaderRestoreMode.OFF) {
-                report?.invoke(pageKey, ReaderRestoreStatus(ReaderRestoreStage.ORIGINAL, "等待原图"))
+                report?.invoke(pageKey, ReaderRestoreStatus.Message("等待原图"))
             }
         }
     }
@@ -138,12 +140,27 @@ internal fun readerRestorePainter(original: Painter, source: Image, pageKey: Str
 internal fun ReaderRestoreControls(
     selection: ReaderRestoreSelection,
     unavailableReason: String?,
-    status: String?,
+    statuses: List<ReaderRestoreStatus>,
     onMode: (ReaderRestoreMode) -> Unit,
     onLevel: (ReaderRestoreLevel) -> Unit,
     enabled: Boolean = true,
 ) {
-    Text("画质修复", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+    val canAdjust = enabled && selection.mode != ReaderRestoreMode.OFF && unavailableReason == null
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("画质修复", modifier = Modifier.align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (canAdjust) statuses.filterIsInstance<ReaderRestoreStatus.Ready>().forEach { result ->
+            Surface(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Text("${result.elapsedMillis} ms", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
+    }
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         ReaderRestoreMode.entries.forEachIndexed { index, option ->
             ToggleButton(
@@ -161,7 +178,6 @@ internal fun ReaderRestoreControls(
             ) { Text(option.label, color = LocalContentColor.current, maxLines = 1) }
         }
     }
-    val canAdjust = enabled && selection.mode != ReaderRestoreMode.OFF && unavailableReason == null
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("模型档位", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Text(selection.level.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
@@ -181,22 +197,23 @@ internal fun ReaderRestoreControls(
                 else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
     }
-    val message = unavailableReason ?: if (!enabled) "返回图片页后可调节" else status
-    message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+    val message = unavailableReason ?: if (!enabled) "返回图片页后可调节" else
+        statuses.filterIsInstance<ReaderRestoreStatus.Message>().joinToString("\n") { it.text }
+    if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
 internal fun ReaderQualityControls(
     tools: ReaderToolsSettings,
     unavailableReason: String?,
-    status: String?,
+    statuses: List<ReaderRestoreStatus>,
     onToolsChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit,
     sharpnessStatus: String? = null,
 ) {
     val selection = tools.restoreSelection()
     val sharpeningEnabled = selection.mode == ReaderRestoreMode.OFF
     ReaderQualitySection {
-        ReaderRestoreControls(selection, unavailableReason, status,
+        ReaderRestoreControls(selection, unavailableReason, statuses,
             onMode = { mode -> onToolsChange { it.withRestoreMode(mode) } },
             onLevel = { level -> onToolsChange { it.withRestoreLevel(level) } })
     }

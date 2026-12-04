@@ -61,7 +61,7 @@ class ReadmeReaderSettingsRenderTest {
                 CopyManga_NeoTheme(darkTheme = false, dynamicColor = false) {
                     var tools by remember { mutableStateOf(ReaderToolsSettings().withRestoreMode(ReaderRestoreMode.RESTORE)) }
                     ReaderQualityPreviewPanel({}, Modifier.fillMaxWidth().testTag("readme-quality-panel")) {
-                        ReaderQualityControls(tools, null, null, { tools = it(tools) })
+                        ReaderQualityControls(tools, null, emptyList(), { tools = it(tools) })
                     }
                 }
             }
