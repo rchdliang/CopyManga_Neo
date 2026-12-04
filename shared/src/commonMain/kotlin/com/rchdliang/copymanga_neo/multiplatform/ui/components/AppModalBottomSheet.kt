@@ -10,6 +10,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalWithHostDefaultOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -57,20 +59,25 @@ internal fun AppModalBottomSheet(
             }
         }
     }
-    if (commitOnly) BackHandler(isTransient = true, onBack = closeOnCommit)
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        modifier = Modifier.windowLayerBack(closeOnCommit),
-        sheetState = sheetState,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !commitOnly),
-        contentWindowInsets = contentWindowInsets,
-    ) {
-        if (commitOnly) {
-            val windowOwner = LocalSheetWindowOwner.current
-            if (windowOwner != null) CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides windowOwner) {
+    BackHandler(isTransient = true, onBack = closeOnCommit)
+    // Material installs its predictive handler above the sheet content. Bind it to the
+    // dialog's own dispatcher once its window exists, so it receives the system gesture.
+    var windowOwner by remember { mutableStateOf<NavigationEventDispatcherOwner?>(null) }
+    val owners = windowOwner?.let { arrayOf(LocalNavigationEventDispatcherOwner provides it) } ?: emptyArray()
+    CompositionLocalProvider(*owners) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            modifier = Modifier.windowLayerBack(closeOnCommit),
+            sheetState = sheetState,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !commitOnly),
+            contentWindowInsets = contentWindowInsets,
+        ) {
+            val owner = LocalSheetWindowOwner.current
+            SideEffect { windowOwner = owner }
+            if (commitOnly && windowOwner != null) {
                 NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = closeOnCommit)
             }
+            WindowLayerClipboard { content() }
         }
-        WindowLayerClipboard { content() }
     }
 }

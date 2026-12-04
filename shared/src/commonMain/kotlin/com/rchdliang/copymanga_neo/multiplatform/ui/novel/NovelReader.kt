@@ -674,7 +674,7 @@ private fun NovelReaderBody(
             ) else NovelSheetHeader("阅读设置") { sheet = null }
             when (sheet) {
                 "images" -> NovelReaderImageGrid(volume, document.images, blurred = actions.illustrationBlur != false) {
-                    galleryKey = it; sheet = null
+                    galleryKey = it
                 }
 
                 else -> NovelReaderSettings(
@@ -715,6 +715,7 @@ private fun NovelReaderBody(
     }
     galleryKey?.let { selected ->
         key(selected) {
+            BackHandler(isTransient = true) { galleryKey = null }
             NovelReaderGallery(volume, document.images, selected,
                 saving = actions.illustrationExportBusy, onSave = actions.saveIllustration) {
                 galleryKey = null

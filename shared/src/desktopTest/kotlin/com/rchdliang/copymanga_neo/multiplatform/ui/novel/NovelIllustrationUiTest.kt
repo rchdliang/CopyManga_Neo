@@ -27,6 +27,7 @@ import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppImageLoader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackEvent
 import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +62,41 @@ class NovelIllustrationUiTest {
         onNodeWithText("本卷暂无插图").assertIsDisplayed()
         onNodeWithText("0 张").assertIsDisplayed()
         onNodeWithContentDescription("打包导出本卷全部插图").assertIsNotEnabled()
+    }
+
+    @Test fun backGestureClosesGalleryThenIllustrationSheet() = runSkikoComposeUiTest(size = Size(640f, 700f)) {
+        val host = DesktopPlatformHost()
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+        val file = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val reader = volume.copy(cachedImages = mapOf(requireNotNull(image.image) to file.absolutePath))
+        try {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host,
+                    LocalAppImageLoader provides loader) {
+                    MaterialTheme {
+                        NovelReaderContent(NovelUiState(view = NovelView.READER, reader = reader),
+                            initiallyShowControls = true)
+                    }
+                }
+            }
+            onNodeWithText("插图").performClick()
+            onNodeWithText(image.name).performSemanticsAction(SemanticsActions.OnClick)
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            val back = host.backDispatcher
+            val swipe = UiBackEvent(.5f, fromLeft = true)
+            runOnIdle { back.startGesture(swipe); back.cancelGesture() }
+            onNodeWithContentDescription("关闭大图").assertIsDisplayed()
+            runOnIdle { back.startGesture(swipe); assertTrue(back.commitGesture()) }
+            onNodeWithContentDescription("关闭大图").assertDoesNotExist()
+            onNodeWithText(image.name).assertIsDisplayed()
+            runOnIdle { back.startGesture(swipe); back.cancelGesture() }
+            onNodeWithText("本卷插图").assertIsDisplayed()
+            runOnIdle { back.startGesture(swipe); assertTrue(back.commitGesture()) }
+            onNodeWithText("本卷插图").assertDoesNotExist()
+            onNodeWithText("text").assertIsDisplayed()
+        } finally {
+            loader.shutdown()
+        }
     }
 
     @Test fun blurChangesOnlyImagePixelsAndLeavesCaptionClear() = runSkikoComposeUiTest(size = Size(400f, 500f)) {
@@ -204,7 +240,7 @@ class NovelIllustrationUiTest {
             waitUntil(timeoutMillis = 10_000) { loads.last().image.width > preview.image.width }
             val fullSize = loads.last()
             val count = loads.size
-            onNodeWithContentDescription("返回正文").performClick()
+            onNodeWithContentDescription("关闭大图").performClick()
             waitUntil(timeoutMillis = 10_000) { loads.size > count }
             val returned = loads.last()
             assertEquals(preview.image.width, returned.image.width, "Gallery width: ${fullSize.image.width}")

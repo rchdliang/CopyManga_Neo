@@ -316,7 +316,7 @@ internal fun NovelReaderGallery(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 Icons.Outlined.Close,
-                                "返回正文"
+                                "关闭大图"
                             )
                         }
                     },
