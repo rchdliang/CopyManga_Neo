@@ -320,6 +320,23 @@ class WebDavSyncTest {
         a.readingProgress.progress.first { it.isReady && it.records.isEmpty() }
     }
 
+    @Test fun offlineSelectionsWithDifferentIdsMergeIntoOneRemovableAnnotation() = exercise {
+        val a = open("a")
+        val b = open("b")
+        connect(a); connect(b)
+        a.annotations.save(note).getOrThrow()
+        val latest = note.copy(id = "other-id", mode = RequestMode.OFFICIAL_APP.name, note = "后来补充", updatedAt = 15)
+        b.annotations.save(latest).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(listOf(latest), a.annotations.annotations.first())
+        a.annotations.remove(latest).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertTrue(b.annotations.annotations.first().isEmpty())
+    }
+
     @Test fun laterOfflineNovelReadKeepsItsCaughtUpStateAfterAnotherDeviceClearsHistory() = exercise {
         val key = ShelfReadingKey("guest", RequestMode.WEB, "novel", "book")
         suspend fun seedOfflineShelf(device: String, chapter: String, time: Long) {

@@ -44,12 +44,15 @@ internal fun mergeWebDavReading(base: LocalReadingSnapshot, local: LocalReadingS
     return LocalReadingSnapshot(records.values.toList(), bookmarks.values.toList(), deleted, owners, books)
 }
 
-internal fun mergeWebDavAnnotations(base: List<NovelAnnotation>, local: List<NovelAnnotation>, remote: List<NovelAnnotation>): List<NovelAnnotation> {
-    fun key(a: NovelAnnotation) = listOf(a.owner, a.mode, a.path, a.volume, a.id)
-    return mergeEntries(base.associateBy(::key), local.associateBy(::key), remote.associateBy(::key)) {
-        a, b -> if (a.updatedAt >= b.updatedAt) a else b
-    }.values.toList()
-}
+private data class AnnotationSelection(val owner: String, val path: String, val volume: String, val range: NovelTextRange)
+private val annotationOrder = compareBy<NovelAnnotation>({ it.updatedAt }, { it.id }, { it.mode }, { it.note }, { it.style })
+private fun List<NovelAnnotation>.bySelection() = groupingBy { AnnotationSelection(it.owner, it.path, it.volume, it.range) }
+    .reduce { _, a, b -> maxOf(a, b, annotationOrder) }
+
+internal fun List<NovelAnnotation>.uniqueSelections() = bySelection().values.toList()
+
+internal fun mergeWebDavAnnotations(base: List<NovelAnnotation>, local: List<NovelAnnotation>, remote: List<NovelAnnotation>) =
+    mergeEntries(base.bySelection(), local.bySelection(), remote.bySelection()) { a, b -> maxOf(a, b, annotationOrder) }.values.toList()
 
 internal fun mergeWebDavProgress(base: ProgressDocument, local: ProgressDocument, remote: ProgressDocument): ProgressDocument {
     val cleared = latestTimes(local.cleared, remote.cleared)

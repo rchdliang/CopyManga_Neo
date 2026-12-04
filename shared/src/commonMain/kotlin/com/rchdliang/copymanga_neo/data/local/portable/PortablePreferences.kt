@@ -156,22 +156,27 @@ class PortableNovelPreferences(storage: DocumentStorage) : NovelReaderPreference
 }
 class PortableNovelAnnotations(storage: DocumentStorage, private val onSyncBoundary: () -> Unit = {}) : NovelAnnotationRepository {
     private val document = DocumentStore(storage, "novel-annotations.json", ListSerializer(NovelAnnotation.serializer()), emptyList())
-    internal val webDav = WebDavSection(document, mergeValues = ::mergeWebDavAnnotations)
-    override val annotations = document.loadedState()
+    internal val webDav = WebDavSection(document, portable = { it.uniqueSelections() },
+        restoreLocal = { _, merged -> merged.uniqueSelections() }, mergeValues = ::mergeWebDavAnnotations)
+    override val annotations = document.loadedState().map { it.uniqueSelections() }
     suspend fun initialize() = document.ensureLoaded()
     override suspend fun save(annotation: NovelAnnotation) = document.update { current ->
         require(annotation.range.valid && annotation.id.isNotBlank() && annotation.owner.isNotBlank() &&
             annotation.mode.isNotBlank() && annotation.path.isNotBlank() && annotation.volume.isNotBlank() &&
             annotation.text.isNotBlank() && annotation.style in setOf("PRIMARY", "SECONDARY", "TERTIARY")) { "标注内容无效" }
-        val same = current.firstOrNull {
+        val notes = current.uniqueSelections()
+        val same = notes.firstOrNull {
             it.owner == annotation.owner && it.path == annotation.path &&
                 it.volume == annotation.volume && (it.id == annotation.id || it.range == annotation.range)
         }
         val updated = annotation.copy(id = same?.id ?: annotation.id, createdAt = same?.createdAt ?: annotation.createdAt)
-        current.filterNot { it.id == updated.id && it.owner == updated.owner &&
+        notes.filterNot { it.id == updated.id && it.owner == updated.owner &&
             it.path == updated.path && it.volume == updated.volume } + updated
     }.onSuccess { onSyncBoundary() }
     override suspend fun remove(annotation: NovelAnnotation) = document.update { current ->
-        current.filterNot { it.id == annotation.id && it.owner == annotation.owner && it.path == annotation.path && it.volume == annotation.volume }
+        current.filterNot {
+            it.owner == annotation.owner && it.path == annotation.path && it.volume == annotation.volume &&
+                (it.id == annotation.id || it.range == annotation.range)
+        }
     }.onSuccess { onSyncBoundary() }
 }
