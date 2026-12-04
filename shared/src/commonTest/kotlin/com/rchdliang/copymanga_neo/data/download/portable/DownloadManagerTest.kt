@@ -299,6 +299,44 @@ class DownloadManagerTest {
         assertTrue(f.records.hasCompleteFiles(assertNotNull(f.records.getChapter("chapter"))))
     }
 
+    @Test fun startupRemovesOnlyRecognizedOrphanPagesFromKnownBooks() = runTest {
+        val docs = Documents()
+        val files = Files()
+        val records = DownloadRecords(docs, files)
+        val queued = task()
+        val book = queued.pathWord
+        records.insertComic(DownloadedComicInfo(book, "作品", null, "", "", null, null, null, 1, 1, 1))
+        val receipts = DownloadImageReceipts(files)
+        suspend fun page(chapter: String, path: String = book): String {
+            val key = downloadChapterPrefix(path, chapter) + "000.jpg"
+            files.write(key, byteArrayOf(1, 2, 3))
+            receipts.record(key, "https://test.invalid/000.jpg")
+            return key
+        }
+        val completed = page("finished")
+        val paused = page("chapter")
+        val orphan = page("cancelled")
+        val foreign = page("not-owned", "unknown-book")
+        val bad = page("bad-receipt")
+        files.write("$bad.complete", byteArrayOf(1))
+        val extra = downloadChapterPrefix(book, "cancelled") + "notes.txt"
+        files.write(extra, byteArrayOf(7))
+        val stage = "downloads/.copymanga-export-stage/000.jpg"
+        files.write(stage, byteArrayOf(7))
+        records.insertChapter(DownloadedChapterRecord("finished", book, "", 0, 1, listOf(completed), "downloaded", 1))
+        DownloadQueueStore(docs).save(queued)
+        val readable = docs.rows.getValue("download-queue")
+        docs.rows["download-queue"] = readable.replace("task_id", "broken_id")
+        Fixture(backgroundScope, docs, files).manager.awaitRestoration()
+        assertTrue(orphan in files.rows)
+        docs.rows["download-queue"] = readable
+        val f = Fixture(backgroundScope, docs, files)
+        f.manager.awaitRestoration()
+        assertFalse(orphan in files.rows)
+        assertFalse("$orphan.complete" in files.rows)
+        assertTrue(listOf(completed, paused, foreign, bad, extra, stage).all { it in files.rows })
+    }
+
     @Test fun restartReusesReceiptsFromThePreviousDownloadProcess() = runTest {
         val first = Fixture(backgroundScope)
         val urls = listOf("https://test.invalid/first.jpg", "https://test.invalid/second.jpg")

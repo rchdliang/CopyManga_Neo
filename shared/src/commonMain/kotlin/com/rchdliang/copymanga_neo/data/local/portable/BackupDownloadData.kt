@@ -19,10 +19,9 @@ private data class ComicBackupIndex(val comics: Map<String, DownloadedComicInfo>
 private data class ChapterBackup(val record: DownloadedChapterRecord, val comments: DownloadedChapterComments? = null)
 private fun chapterMember(id: String) = "chapters/${ReadingContentHash.sha256(id.encodeToByteArray())}.json"
 internal val chapterMemberPattern = Regex("chapters/[0-9a-f]{64}\\.json")
-private val comicAsset = Regex("downloads/[0-9a-f]{64}/[0-9a-f]{64}/[0-9]{3,10}\\.[a-z0-9]{1,8}(\\.complete)?")
 private val novelAsset = Regex("novel/shared-volumes/[0-9a-f]{64}/(manifest\\.json|text\\.[0-9a-f]{64}\\.txt|[0-9a-f]{64}\\.img)")
 internal fun assetScope(path: String): BackupScope? = when {
-    comicAsset.matches(path) -> BackupScope.COMICS
+    comicDownloadAssetPattern.matches(path) -> BackupScope.COMICS
     novelAsset.matches(path) -> BackupScope.NOVELS
     else -> null
 }
@@ -57,7 +56,7 @@ internal class BackupDownloadData(
                 chapter.status == "downloaded" && chapter.imageCount > 0 && chapter.imageCount == chapter.imagePaths.size)
             val prefix = downloadChapterPrefix(chapter.comicPathWord, id)
             chapter.imagePaths.forEachIndexed { i, path ->
-                require(comicAsset.matches(path) && !path.endsWith(".complete") &&
+                require(comicDownloadAssetPattern.matches(path) && !path.endsWith(".complete") &&
                     path.substringBeforeLast('.') == prefix + i.toString().padStart(3, '0') && result.add(path)) {
                     "漫画章节与图片清单不匹配"
                 }
@@ -119,8 +118,8 @@ internal class BackupDownloadData(
         for (path in referenced) {
             require(stage.size(path) > 0)
             if ("$path.complete" in present) {
-                val r = requireNotNull(stage.read("$path.complete", 256)).decodeToString().lines()
-                require(r.size == 3 && r[0] == "1" && r[1].matches(Regex("[0-9a-f]{64}")) && r[2].toLongOrNull() == stage.size(path)) {
+                val receipt = requireNotNull(stage.read("$path.complete", 256))
+                require(receiptMatchesSize(receipt, stage.size(path))) {
                     "下载图片回执与文件不匹配"
                 }
             }

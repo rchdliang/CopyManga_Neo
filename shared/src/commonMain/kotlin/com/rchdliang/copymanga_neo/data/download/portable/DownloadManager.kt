@@ -229,6 +229,13 @@ class DownloadManager(
     private suspend fun restoreQueue() {
         records.awaitReady()
         val saved = queueStore.load()
+        try {
+            queueStore.cleanPreviousPartialPages(saved) { cleanPreviousPartialPages(saved) }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            DownloadLog.w(TAG, "旧下载残留清理未完成，将在下次启动时重试", error)
+        }
         if (saved.any { it is NovelDownloadTask }) novels.awaitCachedVolumes().getOrThrow()
         stateMutex.withLock {
             saved.forEach { task ->
@@ -261,6 +268,32 @@ class DownloadManager(
                         statusText = "队列已恢复，点击继续下载", speedBytesPerSecond = 0L
                     )
                 }
+            }
+        }
+    }
+
+    private suspend fun cleanPreviousPartialPages(saved: List<BookDownloadTask>) {
+        val knownBooks = records.getAllComics().first().mapTo(mutableSetOf()) { downloadComicPrefix(it.pathWord).trimEnd('/') }
+        if (knownBooks.isEmpty()) return
+        val retainedDirectories = records.getAllChapters().first().flatMapTo(mutableSetOf()) { chapter ->
+            chapter.imagePaths.map { it.substringBeforeLast('/') } +
+                downloadChapterPrefix(chapter.comicPathWord, chapter.uuid).trimEnd('/')
+        }
+        saved.filterIsInstance<ComicDownloadTask>().forEach { task ->
+            task.items.forEach { retainedDirectories += downloadChapterPrefix(task.pathWord, it.id).trimEnd('/') }
+        }
+        val files = storage.list("downloads").toHashSet()
+        for (receipt in files) {
+            if (!receipt.endsWith(".complete") || !comicDownloadAssetPattern.matches(receipt)) continue
+            val page = receipt.removeSuffix(".complete")
+            val directory = page.substringBeforeLast('/')
+            if (directory in retainedDirectories || directory.substringBeforeLast('/') !in knownBooks) continue
+            if (page !in files || (storage.sizeOrNull(receipt) ?: 0L) !in 1L..256L) continue
+            val bytes = storage.read(receipt, 256) ?: continue
+            val size = storage.sizeOrNull(page) ?: continue
+            if (receiptMatchesSize(bytes, size)) {
+                storage.remove(page)
+                storage.remove(receipt)
             }
         }
     }

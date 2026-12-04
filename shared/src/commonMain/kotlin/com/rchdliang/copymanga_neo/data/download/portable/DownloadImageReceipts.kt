@@ -4,6 +4,15 @@ import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.reading.ReadingContentHash
 import kotlinx.coroutines.CancellationException
 
+internal val comicDownloadAssetPattern = Regex("downloads/[0-9a-f]{64}/[0-9a-f]{64}/[0-9]{3,10}\\.[a-z0-9]{1,8}(\\.complete)?")
+private val receiptHash = Regex("[0-9a-f]{64}")
+
+internal fun receiptMatchesSize(bytes: ByteArray, size: Long): Boolean {
+    val fields = bytes.decodeToString().lines()
+    return size > 0 && fields.size == 3 && fields[0] == "1" && receiptHash.matches(fields[1]) &&
+        fields[2] == size.toString()
+}
+
 /** 仅复用已完整发布、来源和长度均匹配的图片；临时文件和无回执文件重新下载。 */
 internal class DownloadImageReceipts(private val storage: CacheStorage) {
     suspend fun isComplete(path: String, url: String): Boolean = try {
