@@ -122,6 +122,24 @@ class ComicExploreTopicNavigationTest {
         }
     }
 
+    @Test fun rankingRestoresTheLastSelectedAudienceAndPeriod() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val handle = SavedStateHandle(mapOf("section" to "ranks", "audience" to "male", "period" to "day"))
+        val model = ComicExploreViewModel(Discovery(), handle, autoStart = false)
+        try {
+            model.selectRankAudience("female")
+            model.selectRankPeriod("month")
+            val restored = ComicExploreViewModel(Discovery(), handle, autoStart = false)
+            try {
+                assertEquals("female", restored.uiState.value.rankAudience)
+                assertEquals("month", restored.uiState.value.rankPeriod)
+            } finally { restored.viewModelScope.cancel() }
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun refreshIgnoresAnOlderTopicPageEvenWhenTheRequestCompletesAfterCancellation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val discovery = Discovery()

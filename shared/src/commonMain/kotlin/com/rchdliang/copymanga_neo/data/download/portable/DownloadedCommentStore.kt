@@ -7,6 +7,6 @@ class DownloadedCommentStore(private val records: DownloadRecords) : PortableDow
     override suspend fun hasCompleteChapter(uuid: String): Boolean =
         records.getChapter(uuid)?.let { records.hasCompleteFiles(it) } == true
     override suspend fun read(uuid: String): DownloadedChapterComments? =
-        if (hasCompleteChapter(uuid)) records.readComments(uuid) else null
+        records.readComments(uuid)
     override suspend fun save(uuid: String, value: DownloadedChapterComments) = records.saveComments(uuid, value)
 }

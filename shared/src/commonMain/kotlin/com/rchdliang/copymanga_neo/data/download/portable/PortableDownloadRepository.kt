@@ -32,9 +32,8 @@ class PortableDownloadRepository(
 
 
     override fun getAllDownloadedComics(): Flow<List<DownloadedComicInfo>> {
-        return combine(records.getAllComics(), records.getAllChapters()) { comics, chapters ->
-            val counts = chapters.filter { records.hasCompleteFiles(it) }
-                .groupingBy { it.comicPathWord }.eachCount()
+        return combine(records.getAllComics(), records.publishedChapters()) { comics, chapters ->
+            val counts = chapters.groupingBy { it.comicPathWord }.eachCount()
             comics.mapNotNull { comic ->
                 val count = counts[comic.pathWord] ?: return@mapNotNull null
                 comic.copy(downloadedChapters = count, totalChapters = count)
@@ -44,14 +43,13 @@ class PortableDownloadRepository(
 
     override suspend fun getDownloadedComic(pathWord: String): DownloadedComicInfo? {
         val comic = records.getComic(pathWord) ?: return null
-        val count = getDownloadedChapters(pathWord).size
+        val count = records.listedChapters(pathWord).size
         return comic.copy(downloadedChapters = count, totalChapters = count)
     }
 
     override suspend fun getDownloadedChapters(comicPathWord: String): List<DownloadedChapterInfo> {
         return withContext(Dispatchers.Default) {
-            records.getChaptersOnce(comicPathWord)
-                .filter { records.hasCompleteFiles(it) }.map { records.toInfo(it) }
+            records.listedChapters(comicPathWord).map { records.toInfo(it) }
         }
     }
 
@@ -62,14 +60,14 @@ class PortableDownloadRepository(
     }
 
     override suspend fun getDownloadedChapterUuids(comicPathWord: String): Set<String> {
-        return getDownloadedChapters(comicPathWord).map { it.uuid }.toSet()
+        return records.listedChapters(comicPathWord).mapTo(mutableSetOf()) { it.uuid }
     }
 
     override fun observeDownloadedChapterUuids(comicPathWord: String): Flow<Set<String>> =
         records.observeVerifiedChapterUuids(comicPathWord).flowOn(Dispatchers.Default)
 
     override suspend fun isComicDownloaded(pathWord: String): Boolean {
-        return getDownloadedChapters(pathWord).isNotEmpty()
+        return records.listedChapters(pathWord).isNotEmpty()
     }
 
     override suspend fun saveComicCache(info: DownloadedComicInfo) {

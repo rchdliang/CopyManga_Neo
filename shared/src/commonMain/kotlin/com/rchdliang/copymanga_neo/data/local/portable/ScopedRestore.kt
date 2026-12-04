@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
 import com.rchdliang.copymanga_neo.data.backup.*
+import com.rchdliang.copymanga_neo.data.download.portable.chapterCommentsFilePattern
 import com.rchdliang.copymanga_neo.data.repository.portable.*
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
@@ -111,7 +112,10 @@ internal class ScopedRestore(
     }
 
     private fun checkTarget(target: String, choices: Map<BackupScope, RestoreMode>) {
-        if (target.startsWith("files/")) require(assetScope(target.removePrefix("files/")) in choices)
+        if (target.startsWith("files/")) {
+            val path = target.removePrefix("files/")
+            require(assetScope(path) in choices || (BackupScope.COMICS in choices && chapterCommentsFilePattern.matches(path)))
+        }
         else {
             require(target.startsWith("docs/"))
             val name = target.removePrefix("docs/")

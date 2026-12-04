@@ -192,7 +192,9 @@ internal fun NovelReaderImage(
     val platform = LocalUiPlatform.current
     val imageQuality = if (isGridPreview) platform?.illustrationPreviewQuality else platform?.coverImageQuality
     var retry by remember(image.key) { mutableIntStateOf(0) }
-    val source = volume.cachedImages[image.image] ?: image.image
+    val localImage = volume.cachedImages[image.image]
+    var localFailed by remember(image.key, localImage, retry) { mutableStateOf(false) }
+    val source = if (localFailed) image.image else localImage ?: image.image
     val bounds = rememberConstraintsSizeResolver()
     var previousPainter by remember(source, retry) { mutableStateOf<Painter?>(null) }
     val request = remember(context, source, retry, decodeSize, isGridPreview) {
@@ -213,6 +215,9 @@ internal fun NovelReaderImage(
             modifier = imageModifier.then(bounds),
             contentScale = ContentScale.Fit,
             filterQuality = if (decodeSize == null) FilterQuality.Medium else FilterQuality.High,
+            onError = {
+                if (source == localImage && localImage != null && image.image != localImage) localFailed = true
+            },
             onSuccess = {
                 thumbnail?.painter = it.painter
                 if (decodeSize != null) previousPainter = it.painter

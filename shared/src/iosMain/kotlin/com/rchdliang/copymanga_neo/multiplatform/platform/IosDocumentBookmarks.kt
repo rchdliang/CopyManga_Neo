@@ -23,6 +23,8 @@ object IosDocumentBookmarks {
             require(url.fileURL) { "请选择系统文件位置" }
             liveUrls[reference] = url
             save(reference, url)
+            liveUrls.remove(reference)
+            Unit
         }
     }
 
@@ -36,12 +38,12 @@ object IosDocumentBookmarks {
         for (key in keys) {
             val original = NSURL.URLWithString(key) ?: continue
             var stale = false
-            val resolved = bookmarks[key]?.let { data -> memScoped {
+            val resolved = liveUrls[key] ?: bookmarks[key]?.let { data -> memScoped {
                 val isStale = alloc<BooleanVar>().apply { value = false }
                 val result = NSURL.URLByResolvingBookmarkData(data, NSURLBookmarkResolutionWithoutUI, null, isStale.ptr, null)
                 stale = isStale.value
                 result
-            } } ?: liveUrls[key] ?: continue
+            } } ?: continue
             val originalPath = original.path?.trimEnd('/') ?: continue
             val resolvedPath = resolved.path?.trimEnd('/') ?: continue
             val base = when {

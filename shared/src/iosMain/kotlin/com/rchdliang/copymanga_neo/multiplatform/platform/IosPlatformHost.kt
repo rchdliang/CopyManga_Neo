@@ -42,7 +42,7 @@ fun interface IosReaderWindowPolicy {
     fun acquire(hiddenBars: Boolean, lightBars: Boolean, orientation: ScreenOrientationSetting?): Result<AutoCloseable>
 }
 
-/** UIKit host. Keep this instance alive for the graph lifetime, then close security-scoped URLs. */
+/** UIKit host for the lifetime of the application graph. */
 class IosPlatformHost(
     private val presenter: () -> UIViewController,
     private val windowPolicy: IosReaderWindowPolicy? = null
@@ -55,10 +55,10 @@ class IosPlatformHost(
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
     override val supportedProxyModes = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT)
     override val supportsPredictiveBack = true
+    override val supportsScreenOrientation get() = windowPolicy != null
     override fun batteryStatuses() = iosReaderBatteryStatuses()
     private val warnings = MutableStateFlow<List<String>>(emptyList())
     val capabilityWarnings: StateFlow<List<String>> = warnings
-    private val securityScopedUrls = mutableListOf<NSURL>()
     private val delegates = mutableSetOf<NSObject>()
     private var awakeLeases = 0
     private var previousIdleDisabled = false
@@ -95,7 +95,6 @@ class IosPlatformHost(
         return AutoCloseable { if (!closed) { closed = true; if (--awakeLeases == 0) application.idleTimerDisabled = previousIdleDisabled } }
     }
     override fun close() {
-        securityScopedUrls.forEach { it.stopAccessingSecurityScopedResource() }; securityScopedUrls.clear()
         if (awakeLeases > 0) { awakeLeases = 0; UIApplication.sharedApplication.idleTimerDisabled = previousIdleDisabled }
     }
     override fun formatDate(epochMilliseconds: Long): String = NSDateFormatter().apply {
@@ -158,8 +157,12 @@ class IosPlatformHost(
                     if (!continuation.isActive) return
                     val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL
                     if (url != null) {
-                        if (url.startAccessingSecurityScopedResource()) securityScopedUrls += url
-                        IosDocumentBookmarks.remember(url).onFailure { warn(it.message ?: "无法保存文件位置权限，重启后请重新选择") }
+                        val scoped = url.startAccessingSecurityScopedResource()
+                        try {
+                            IosDocumentBookmarks.remember(url).onFailure { warn(it.message ?: "无法保存文件位置权限，重启后请重新选择") }
+                        } finally {
+                            if (scoped) url.stopAccessingSecurityScopedResource()
+                        }
                     }
                     if (continuation.isActive) continuation.resume(Result.success(url?.absoluteString))
                 }

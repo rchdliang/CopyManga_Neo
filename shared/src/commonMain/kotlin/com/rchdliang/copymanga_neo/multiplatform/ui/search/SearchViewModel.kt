@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -340,14 +341,26 @@ class SearchViewModel(
                 hasMore = false, nextOffset = null, currentPage = 1
             )
         }
-        contentJob = viewModelScope.launch(exceptionHandler) { loadPage(append = false) }
+        requestPage(append = false)
     }
 
     fun loadMore() {
         val state = _uiState.value
         if (state.isLoading || state.isLoadingMore || !state.hasMore || state.nextOffset == null) return
         _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
-        contentJob = viewModelScope.launch(exceptionHandler) { loadPage(append = true) }
+        requestPage(append = true)
+    }
+
+    private fun requestPage(append: Boolean) {
+        contentJob = viewModelScope.launch(exceptionHandler) {
+            try {
+                loadPage(append)
+            } catch (cancel: CancellationException) {
+                // The transport can cancel its child request while this page still owns the UI.
+                if (isActive) showPageError("请求已取消，请重试", append)
+                throw cancel
+            }
+        }
     }
 
     private suspend fun loadPage(append: Boolean) {
@@ -408,11 +421,15 @@ class SearchViewModel(
     private suspend fun publishError(error: Throwable, append: Boolean) {
         if (error is CancellationException) throw error
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        showPageError(error.message ?: if (append) "加载更多失败" else "加载失败", append)
+    }
+
+    private fun showPageError(message: String, append: Boolean) {
         _uiState.update {
             it.copy(
                 isLoading = false, isRefreshing = false, isLoadingMore = false,
-                error = if (append) it.error else error.message ?: "加载失败",
-                loadMoreError = if (append) error.message ?: "加载更多失败" else null
+                error = if (append) it.error else message,
+                loadMoreError = if (append) message else null
             )
         }
     }

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -81,29 +82,42 @@ class FavoritesViewModel(
 
     private val _uiState = MutableStateFlow(FavoritesUiState(
         isLoggedIn = userRepository.isLoggedInSync(), isLoading = userRepository.isLoggedInSync()))
-    val uiState: StateFlow<FavoritesUiState> =
-        combine(_uiState, readingProgress.progress, localReading.snapshot, sessions.sessionChanges, shelfReading.snapshot) { state, progress, local, _, shelf ->
+    private val shelfState = combine(_uiState, sessions.sessionChanges, shelfReading.snapshot) { state, _, shelf ->
+        if (!state.isLoggedIn) state else {
             val session = sessions.getReadingSessionSync()
-            val latestNovels = local.records.asSequence()
-                .filter { state.isLoggedIn && session != null && it.kind == "novel" && it.owner == session.owner }
-                .groupBy { it.path }
-                .mapValues { (_, records) -> records.maxBy { it.updatedAt } }
-            val withNovelUpdates = state.copy(
-                comicReadingStates = if (state.isLoggedIn) shelf.books(session, "comic") else emptyMap(),
-                novelReadingStates = if (state.isLoggedIn) shelf.books(session, "novel") else emptyMap(),
-                novelReadingProgress = latestNovels
+            state.copy(
+                comicReadingStates = shelf.books(session, "comic"),
+                novelReadingStates = shelf.books(session, "novel")
             )
-            if (!state.isLoggedIn || progress.owner != readingProgress.currentOwner) withNovelUpdates else withNovelUpdates.copy(
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), _uiState.value)
+
+    // The navigation badge needs membership and tracking state, but never chapter positions.
+    val updatedCount = shelfState.map { it.updatedCount }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 0)
+
+    val uiState: StateFlow<FavoritesUiState> =
+        combine(shelfState, readingProgress.progress, localReading.snapshot) { state, progress, library ->
+            val owner = sessions.getReadingSessionSync()?.owner
+            if (!state.isLoggedIn || owner == null || progress.owner != owner) return@combine state
+            val latestNovels = buildMap<String, LocalReadingRecord> {
+                for (record in library.records) {
+                    if (record.kind == "novel" && record.owner == owner &&
+                        (get(record.path)?.updatedAt ?: Long.MIN_VALUE) < record.updatedAt
+                    ) put(record.path, record)
+                }
+            }
+            state.copy(
+                novelReadingProgress = latestNovels,
                 favorites = state.favorites.map { item ->
-                    val local = progress.records[item.comic.pathWord]
-                    if (local == null) item else item.copy(
-                        comic = item.comic.copy(
-                            browse = local.toBrowseInfo(item.comic.pathWord)
-                        )
+                    val position = progress.records[item.comic.pathWord]
+                    if (position == null) item else item.copy(
+                        comic = item.comic.copy(browse = position.toBrowseInfo(item.comic.pathWord))
                     )
                 }
             )
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, _uiState.value)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), _uiState.value)
+
     private var loadJob: Job? = null
     private var deleteJob: Job? = null
     private var novelLoadJob: Job? = null

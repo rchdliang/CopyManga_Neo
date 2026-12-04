@@ -293,23 +293,25 @@ internal fun SettingsPage(
 //                    color = MaterialTheme.colorScheme.onSurfaceVariant,
 //                    style = MaterialTheme.typography.bodyMedium
 //                )
+                val showOrientation = LocalUiPlatform.current?.supportsScreenOrientation != false
+                val defaultCount = if (showOrientation) 4 else 3
                 ProfileSectionTitle("全局漫画默认值")
                 ReadingDefaultMenu(
-                    Icons.Outlined.SwapHoriz, "阅读方向", 0, reader.readingDirection,
+                    Icons.Outlined.SwapHoriz, "阅读方向", 0, defaultCount, reader.readingDirection,
                     ReadingDirection.entries, ReadingDirection::label, enabled, onDirectionChange
                 )
                 ReadingDefaultMenu(
-                    Icons.Outlined.AspectRatio, "页面缩放", 1, reader.pageScale,
+                    Icons.Outlined.AspectRatio, "页面缩放", 1, defaultCount, reader.pageScale,
                     PageScale.entries, PageScale::label, enabled, onScaleChange
                 )
-                ReadingDefaultMenu(
-                    Icons.Outlined.ScreenRotation, "屏幕方向", 2, reader.screenOrientation,
+                if (showOrientation) ReadingDefaultMenu(
+                    Icons.Outlined.ScreenRotation, "屏幕方向", 2, defaultCount, reader.screenOrientation,
                     ScreenOrientationSetting.entries, ScreenOrientationSetting::label, enabled, onOrientationChange,
                     fallbackLabel = ScreenOrientationSetting.fromName(reader.screenOrientation).label
                 )
                 ProfileListItem(
                     Icons.Outlined.ViewWeek, "每章首张单页", "双页布局下，每章第一张图单独显示",
-                    index = 3, count = 4, enabled = enabled,
+                    index = defaultCount - 1, count = defaultCount, enabled = enabled,
                     onClick = { onFirstPageSingleChange(!reader.keepFirstPageSingle) },
                     trailingContent = { Switch(reader.keepFirstPageSingle, onCheckedChange = null, enabled = enabled) }
                 )
@@ -410,6 +412,7 @@ private fun <T : Enum<T>> ReadingDefaultMenu(
     icon: ImageVector,
     title: String,
     index: Int,
+    count: Int,
     selected: String,
     choices: List<T>,
     label: (T) -> String,
@@ -423,7 +426,7 @@ private fun <T : Enum<T>> ReadingDefaultMenu(
         enabled = enabled, onSelect = onSelect
     ) { openMenu ->
         ProfileListItem(
-            icon, title, supportingText = null, index = index, count = 4, enabled = enabled, onClick = openMenu,
+            icon, title, supportingText = null, index = index, count = count, enabled = enabled, onClick = openMenu,
             trailingContent = { SelectionMenuValue(labels[selected] ?: fallbackLabel, enabled) }
         )
     }

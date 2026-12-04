@@ -105,7 +105,6 @@ import com.rchdliang.copymanga_neo.domain.reading.NovelReaderEntry
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.reading.textIn
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val LocalNovelDisplay = staticCompositionLocalOf<NovelDisplayDocument?> { null }
@@ -422,8 +421,7 @@ private fun NovelReaderBody(
     val gridImages = if (sheet == "images") remember(imageGrid) { NovelGallerySource(imageGrid) } else null
     val chapterTitle = chapters.getOrNull(chapter)?.name?.trim() ?: volume.volume.name
     val isBookmarked = bookmarks.any {
-        it.chapter == volume.volume.id && it.line == location.line && it.character == location.character &&
-                it.section == location.section && abs(it.fraction - location.fraction) < .02
+        it.chapter == volume.volume.id && it.hasBookmarkCoordinates(0, location.section, location.line, location.character)
     }
     val fraction = if (location.completed) 1f else {
         val length =

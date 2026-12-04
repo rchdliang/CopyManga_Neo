@@ -21,6 +21,13 @@ interface CacheStorage {
         if (publish == null) write(path, bytes) else publish { write(path, bytes) }
     }
     suspend fun list(prefix: String = ""): List<String>
+    /** Immediate child directories, returned as paths relative to the cache root. */
+    suspend fun childDirectories(prefix: String): List<String> {
+        val parent = if (prefix.isEmpty()) "" else "$prefix/"
+        return list(prefix).mapNotNull { file ->
+            file.removePrefix(parent).substringBefore('/', "").takeIf(String::isNotEmpty)?.let { parent + it }
+        }.distinct()
+    }
     suspend fun remove(path: String)
     suspend fun size(path: String): Long
     suspend fun sizeOrNull(path: String): Long? = if (path in list(path)) size(path) else null

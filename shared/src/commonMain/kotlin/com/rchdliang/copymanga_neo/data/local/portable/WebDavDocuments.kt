@@ -38,12 +38,13 @@ internal class WebDavSection<T : Any>(
     fun validate(rows: JsonObject) {
         if (rows === validated || rows === capturedRows) return
         val value = WebDavRows.document(key, rows)
-        val limit = if (key == WebDavRows.LIBRARY) PortableBackupCodec.MAX_READING_BYTES else 16 * 1024 * 1024
-        if (value.toString().utf8Size() > limit) {
-            throw WebDavFailure(if (key == WebDavRows.LIBRARY) "阅读历史和书签超过 8 MiB，请清理部分记录后重试"
-                else "单项阅读数据超过 16 MiB，请清理部分记录后重试")
+        if (key != WebDavRows.LIBRARY && value.toString().utf8Size() > 16 * 1024 * 1024) {
+            throw WebDavFailure("单项阅读数据超过 16 MiB，请清理部分记录后重试")
         }
         val model = webDavJson.decodeFromJsonElement(store.serializer, value)
+        if (key == WebDavRows.LIBRARY && !store.fitsDiskEnvelope(model)) {
+            throw WebDavFailure("阅读历史和书签超过 8 MiB，请清理部分记录后重试")
+        }
         validateUserDataValue(key, model)
         if (model is ProgressDocument) {
             require(model.cleared.values.all { it in 0..253402300799999L })

@@ -231,7 +231,7 @@ fun CopyMangaApp(
     val avatar by session.avatar.collectAsStateWithLifecycle()
     val favorites = models.get("tab:FAVORITES") { startupTrace.measureSync("favorites_model") { FavoritesViewModel(repositories.manga, repositories.users, repositories.readingProgress, repositories.novelShelf, repositories.appSettings, repositories.localReading, repositories.sessions, repositories.shelfReading, autoStart = false) } }
     LaunchedEffect(favorites, shellDrawn) { if (shellDrawn) favorites.start() }
-    val favoritesState by favorites.uiState.collectAsStateWithLifecycle()
+    val shelfUpdates by favorites.updatedCount.collectAsStateWithLifecycle()
     val exports = models.get("application", "export") { handle -> startupTrace.measureSync("export_model") { ComicExportViewModel(repositories.export, handle) } }
     val exportState by repositories.export.state.collectAsStateWithLifecycle()
     val downloads by repositories.downloads.getDownloadProgress().collectAsStateWithLifecycle()
@@ -297,7 +297,7 @@ fun CopyMangaApp(
                                         if (route.destination == "main") {
                                             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repositories.readingProgress.retryPending() }
                                             Box(Modifier.statusBarsPadding()) {
-                                                MainNavigationShell(navigation.tab, navigation::select, loggedIn, avatar, favoritesState.updatedCount) {
+                                                MainNavigationShell(navigation.tab, navigation::select, loggedIn, avatar, shelfUpdates) {
                                                     MainTabContent(navigation) { tab ->
                                                         stateHolder.SaveableStateProvider("tab:${tab.name}") {
                                                             RouteContent(AppRoute("tab", "tab:${tab.name}"), navigation, repositories, platforms, models, favorites) { if (!shellDrawn) shellDrawn = true }

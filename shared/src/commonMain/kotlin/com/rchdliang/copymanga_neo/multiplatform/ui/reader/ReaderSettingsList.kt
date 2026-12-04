@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfileListItem
 
 @Composable
@@ -42,8 +43,10 @@ internal fun ReaderDisplaySettings(direction: ReadingDirection, scale: PageScale
         layout?.invoke()
         ReaderDisplayChoice(Icons.Outlined.SwapHoriz, "阅读方向", direction, ReadingDirection.entries,
             { it.label }, first = layout == null, last = false, onSelect = directionChange)
-        ReaderDisplayChoice(Icons.Outlined.ScreenRotation, "屏幕方向", orientation, ScreenOrientationSetting.entries,
-            { it.label }, first = false, last = false, onSelect = orientationChange)
+        if (LocalUiPlatform.current?.supportsScreenOrientation != false) {
+            ReaderDisplayChoice(Icons.Outlined.ScreenRotation, "屏幕方向", orientation, ScreenOrientationSetting.entries,
+                { it.label }, first = false, last = false, onSelect = orientationChange)
+        }
         ReaderDisplayChoice(Icons.Outlined.AspectRatio, "页面缩放", scale, PageScale.entries,
             { it.label }, first = false, onSelect = scaleChange)
     }

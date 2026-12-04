@@ -62,6 +62,7 @@ class DownloadManagerTest {
     private object Novels : NovelRepository {
         override val cachedVolumes = MutableStateFlow<List<NovelCachedVolume>>(emptyList())
         override suspend fun refreshCachedVolumes() = Result.success(Unit)
+        override suspend fun completedDownloadVolumes(path: String, ids: List<String>) = emptySet<String>()
         override suspend fun discover(mode: RequestMode, owner: String, offset: Int, order: String, theme: String, author: String): Nothing = error("unused")
         override suspend fun search(mode: RequestMode, owner: String, offset: Int, query: String, type: String): Nothing = error("unused")
         override suspend fun tags(mode: RequestMode, owner: String): Nothing = error("unused")

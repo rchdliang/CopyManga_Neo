@@ -75,6 +75,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     override val illustrationPreviewQuality = androidIllustrationPreviewQuality
     @Composable override fun isPhone(): Boolean = LocalConfiguration.current.smallestScreenWidthDp in 1 until 600
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    override val supportsScreenOrientation = true
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())
     override fun batteryStatuses() = androidReaderBatteryStatuses(app)
     override val notificationSettingsUnavailableReason: String? = null

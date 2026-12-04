@@ -170,7 +170,7 @@ class PortableNovelRepository(
                     if (savedImage) withContext(NonCancellable) {
                         indexMutex.withLock {
                             if (cacheIsCurrent()) {
-                                current = requireNotNull(updateCachedVolume(path, id)) { "小说缓存已清理" }
+                                updateCachedVolume(path, id)
                             }
                         }
                     }
@@ -205,6 +205,11 @@ class PortableNovelRepository(
         }
     }
     private var cacheIndexed = false
+    override suspend fun completedDownloadVolumes(path: String, ids: List<String>): Set<String> =
+        ids.filterTo(mutableSetOf()) { id ->
+            cache.info(path, id)?.let { it.visibleInDownloads && it.offlineReady } == true
+        }
+
     override suspend fun awaitCachedVolumes(): Result<Unit> = result {
         indexMutex.withLock { if (!cacheIndexed) { publishCached(); cacheIndexed = true } }
     }
@@ -221,11 +226,10 @@ class PortableNovelRepository(
             cacheIndexed = true
         }
     } }
-    private suspend fun updateCachedVolume(path: String, id: String): NovelReadingVolume? {
-        val updated = cache.snapshot(path, id)
+    private suspend fun updateCachedVolume(path: String, id: String) {
+        val updated = cache.info(path, id)
         val others = mutableCached.value.filterNot { it.book.path == path && it.volume.id == id }
-        mutableCached.value = (others + listOfNotNull(updated?.info)).sortedByDescending { it.lastAccessedAt }
-        return updated?.reading
+        mutableCached.value = (others + listOfNotNull(updated)).sortedByDescending { it.lastAccessedAt }
     }
     private suspend fun publishCached(){mutableCached.value=cache.list().sortedByDescending{it.lastAccessedAt}}
     private fun page(o:JsonObject)=NovelPage(requireNotNull(o["list"] as? JsonArray).map{PortableNovelJson.book(it.jsonObject)},requireNotNull(o["total"]).jsonPrimitive.int,requireNotNull(o["offset"]).jsonPrimitive.int,requireNotNull(o["limit"]).jsonPrimitive.int)

@@ -21,6 +21,7 @@ interface UiPlatform {
     val backDispatcher: UiBackDispatcher
     @Composable fun isPhone(): Boolean = false
     val supportsPredictiveBack: Boolean get() = false
+    val supportsScreenOrientation: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)
     /** 没有兼容原生安装包的平台保留发布页入口。 */
     val appReleaseTarget: com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget? get() = null

@@ -161,7 +161,7 @@ class PortableAppGraph private constructor(
                 val users = PortableUserRepository(client, services.secureCredentials,
                     persistImportedConfiguration = { settings, generation -> network.persistImportedConfiguration(settings, generation) })
                 network = PortableNetworkSettings(documents, state, identity, KtorNetworkDiagnostics({ engine(it) }, risk) { identity.tapString.isNotEmpty() }, risk,
-                    clearAppSession = { users.clearModeSecureSession(RequestMode.OFFICIAL_APP, it) })
+                    clearAppSession = { generation, commit -> users.clearModeSecureSession(RequestMode.OFFICIAL_APP, generation, commit) })
                 withContext(Dispatchers.Default) {
                     probe.measure("network_settings") { network.initialize().getOrThrow() }
                     probe.measure("secure_sessions") { users.restoreSecureSessions() }

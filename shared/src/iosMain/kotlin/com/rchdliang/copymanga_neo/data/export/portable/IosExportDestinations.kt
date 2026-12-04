@@ -2,6 +2,7 @@
 package com.rchdliang.copymanga_neo.data.export.portable
 
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
+import com.rchdliang.copymanga_neo.multiplatform.platform.IosDocumentBookmarks
 import kotlinx.cinterop.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -41,11 +42,12 @@ object IosExportDestinations {
         else reference.also { require(it.startsWith('/')) { "导出地址无效" } }
     private fun path(reference: String) = localPath(reference)
     fun reserve(reference: String) {
-        val selected = path(reference)
-        val fd = open(selected, O_RDONLY or O_NOFOLLOW)
-        if (fd < 0) throw PlatformIOException("无法验证所选导出文件")
-        val identity = try { checkIdentity(fd, null) } finally { close(fd) }
-        reservations.update { it + (selected to identity) }
+        val identity = IosDocumentBookmarks.acquire(reference).use { lease ->
+            val fd = open(requireNotNull(lease.url.path), O_RDONLY or O_NOFOLLOW)
+            if (fd < 0) throw PlatformIOException("无法验证所选导出文件")
+            try { checkIdentity(fd, null) } finally { close(fd) }
+        }
+        reservations.update { it + (path(reference) to identity) }
     }
     internal fun claim(reference: String): Reservation {
         val selected = path(reference)

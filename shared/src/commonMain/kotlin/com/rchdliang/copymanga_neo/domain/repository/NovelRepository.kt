@@ -56,6 +56,8 @@ interface NovelRepository {
     ): Result<Unit>
 
     suspend fun removeBook(mode: RequestMode, owner: String, path: String): Result<Unit>
+    /** 恢复下载队列只读取本任务涉及的分卷清单。 */
+    suspend fun completedDownloadVolumes(path: String, ids: List<String>): Set<String>
     suspend fun refreshCachedVolumes(): Result<Unit>
     /** 等待首次索引；多处同时进入页面时共享已加载的结果。 */
     suspend fun awaitCachedVolumes(): Result<Unit> = refreshCachedVolumes()

@@ -74,14 +74,16 @@ internal class BackupDownloadData(
             val index = ComicBackupIndex(snapshot.comics, snapshot.chapters.keys.toList())
             zip.put("comics.json", backupJson.encodeToString(index).encodeToByteArray())
             for ((id, chapter) in snapshot.chapters) {
-                val record = ChapterBackup(chapter, snapshot.comments[id])
+                val record = ChapterBackup(chapter, snapshot.comments[id] ?: files.readChapterComments(chapter))
                 zip.put(chapterMember(id), backupJson.encodeToString(record).encodeToByteArray())
             }
             for (path in paths) {
                 val bytes = requireNotNull(files.read(path, memberLimit)) { "已下载漫画缺少图片" }
                 require(bytes.isNotEmpty()) { "已下载漫画图片为空" }
+                val receipt = files.read("$path.complete", 256)
+                require(receipt == null || receiptMatchesSize(receipt, bytes.size.toLong())) { "已下载漫画图片长度与回执不符" }
                 zip.put("files/$path", bytes)
-                files.read("$path.complete", 256)?.let { zip.put("files/$path.complete", it) }
+                receipt?.let { zip.put("files/$path.complete", it) }
             }
         }
     }
@@ -147,7 +149,9 @@ internal class BackupDownloadData(
             val selected = incoming.chapters.filter { (id, chapter) ->
                 val duplicate = local.chapters[id]
                 require(duplicate == null || duplicate.comicPathWord == chapter.comicPathWord) { "漫画章节身份冲突" }
-                mode == RestoreMode.REPLACE || duplicate == null || duplicate.imagePaths.any { (files.sizeOrNull(it) ?: 0L) == 0L }
+                mode == RestoreMode.REPLACE || duplicate == null || duplicate.imagePaths.any {
+                    !files.hasCompleteDownloadPage(it, files.sizeOrNull(it) ?: 0L)
+                }
             }
             val replaced = if (mode == RestoreMode.REPLACE) before else local.chapters
                 .filterKeys { it in selected }.values.flatMap { it.imagePaths }.toSet()
@@ -157,10 +161,25 @@ internal class BackupDownloadData(
                 assets[path] = true
                 if ("$path.complete" in stagedPaths) assets["$path.complete"] = true
             }
-            val after = if (mode == RestoreMode.REPLACE) incoming else {
-                val chapters = local.chapters + selected
-                DownloadRecordsSnapshot(comics = incoming.comics + local.comics, chapters = chapters,
-                    comments = incoming.comments + local.comments + incoming.comments.filterKeys { it in selected })
+            val after = if (mode == RestoreMode.REPLACE) incoming.copy(comments = emptyMap()) else
+                DownloadRecordsSnapshot(comics = incoming.comics + local.comics, chapters = local.chapters + selected)
+            for ((id, chapter) in local.chapters) {
+                if (id !in after.chapters) assets[chapter.commentsPath()] = false
+            }
+            for ((id, chapter) in after.chapters) {
+                val path = chapter.commentsPath()
+                val restored = incoming.comments[id]
+                // Existing ZIPs keep comments in their chapter entry. A legacy live index may
+                // still hold inline comments if recovery runs before DownloadRecords opens.
+                val comments = when {
+                    mode == RestoreMode.REPLACE -> restored
+                    id in selected && restored != null -> restored
+                    id in local.comments -> local.comments.getValue(id)
+                    restored != null && files.sizeOrNull(path) == null -> restored
+                    else -> continue
+                }
+                assets[path] = comments != null
+                if (comments != null) composeFile(path, comments.fileBytes())
             }
             val counts = after.chapters.values.groupingBy { it.comicPathWord }.eachCount()
             documents[comicIndex] = backupDocument(comicIndex, after.copy(comics = after.comics.mapValues { (id, comic) ->

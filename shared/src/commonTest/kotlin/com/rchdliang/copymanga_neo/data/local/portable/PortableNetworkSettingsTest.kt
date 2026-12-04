@@ -93,9 +93,14 @@ class PortableNetworkSettingsTest {
     }
     private class Storage : DocumentStorage {
         val files = mutableMapOf<String, String>()
+        var beforeWrite: (() -> Unit)? = null
         var afterWrite: (() -> Unit)? = null
         override suspend fun read(key: String) = files[key]
-        override suspend fun write(key: String, value: String) { files[key] = value; afterWrite?.invoke() }
+        override suspend fun write(key: String, value: String) {
+            beforeWrite?.invoke()
+            files[key] = value
+            afterWrite?.invoke()
+        }
         override suspend fun remove(key: String) { files.remove(key) }
     }
     private val identity = object : PortableOfficialIdentity {
@@ -114,7 +119,7 @@ class PortableNetworkSettingsTest {
         override fun officialReport(settings: NetworkSettings) = "test"
     }
     private fun repository(storage: Storage, state: PortableNetworkState) = PortableNetworkSettings(
-        storage, state, identity, diagnostics, PortableRiskControlGate(), clearAppSession = {})
+        storage, state, identity, diagnostics, PortableRiskControlGate(), clearAppSession = { _, commit -> commit() })
 
     @Test fun discoveredShareHostSurvivesRestartWithoutNetworkOrGenerationChange() = runTest {
         val storage = Storage(); val state = PortableNetworkState(); val repo = repository(storage, state)
@@ -203,6 +208,37 @@ class PortableNetworkSettingsTest {
         assertFails { repo.persistImportedConfiguration(state.snapshot.settings.copy(proxyMode = ProxyMode.DIRECT), generation) }
         assertEquals(before, storage.files["network-settings.json"])
     }
+    @Test fun preparedIdentityChangesRecoverAndFailedSettingsWritesKeepTheSession() = runTest {
+        val storage = Storage()
+        val state = PortableNetworkState()
+        var clearCount = 0
+        var prepared: String? = null
+        val repo = PortableNetworkSettings(storage, state, identity, diagnostics, PortableRiskControlGate()) { _, commit ->
+            prepared = storage.files.getValue("network-settings.json")
+            clearCount++
+            commit()
+        }
+        repo.initialize().getOrThrow()
+        val session = PortableSession("token", "user:alice")
+        state.update { it.copy(appSession = session) }
+        val old = state.snapshot.settings
+        val changed = old.copy(officialApp = old.officialApp.copy(device = "changed"))
+        storage.beforeWrite = { error("disk full") }
+        assertTrue(repo.save(changed).isFailure)
+        assertEquals(0, clearCount)
+        assertEquals(session, state.snapshot.appSession)
+        storage.beforeWrite = null
+        repo.save(changed).getOrThrow()
+        assertEquals(1, clearCount)
+        assertEquals(PortableSession(), state.snapshot.appSession)
+        storage.files["network-settings.json"] = requireNotNull(prepared)
+        repo.initialize().getOrThrow()
+        assertEquals(2, clearCount)
+        repo.initialize().getOrThrow()
+        assertEquals(2, clearCount)
+        assertEquals(changed, state.snapshot.settings)
+    }
+
     @Test fun successfulSettingsSaveAndRollbackRemainDurable() = runTest {
         val storage = Storage(); val state = PortableNetworkState(); val repo = repository(storage, state)
         repo.initialize().getOrThrow()

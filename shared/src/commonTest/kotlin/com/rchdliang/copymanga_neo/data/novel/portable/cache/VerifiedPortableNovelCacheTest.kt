@@ -10,7 +10,11 @@ class VerifiedPortableNovelCacheTest {
     private class Files : CacheStorage {
         val data = mutableMapOf<String, ByteArray>()
         val reads = mutableListOf<String>()
+        val recursiveLists = mutableListOf<String>()
+        val sizes = mutableListOf<String>()
+        val directories = mutableSetOf<String>()
         var rejectManifest = false
+        var denyImageLocation = false
         override suspend fun read(path: String, limit: Int): ByteArray? = data[path]?.copyOf()?.also {
             reads += path
             if (it.size > limit) throw PlatformIOException("too large")
@@ -18,12 +22,23 @@ class VerifiedPortableNovelCacheTest {
         override suspend fun write(path: String, bytes: ByteArray) {
             if (rejectManifest && path.endsWith("/manifest.json")) throw PlatformIOException("disk full")
             data[path] = bytes.copyOf()
+            directories += path.substringBeforeLast('/')
         }
-        override suspend fun list(prefix: String) = data.keys.filter { prefix.isEmpty() || it == prefix || it.startsWith("$prefix/") }
+        override suspend fun childDirectories(prefix: String) = directories.filter { it.substringBeforeLast('/') == prefix }
+        override suspend fun list(prefix: String): List<String> {
+            recursiveLists += prefix
+            return data.keys.filter { prefix.isEmpty() || it == prefix || it.startsWith("$prefix/") }
+        }
         override suspend fun remove(path: String) { data.keys.filter { it == path || it.startsWith("$path/") }.toList().forEach(data::remove) }
-        override suspend fun size(path: String) = data.getValue(path).size.toLong()
+        override suspend fun size(path: String): Long {
+            sizes += path
+            return data.getValue(path).size.toLong()
+        }
         override suspend fun availableBytes() = 1_000_000L
-        override suspend fun imageLocation(path: String) = "memory://$path"
+        override suspend fun imageLocation(path: String): String {
+            if (denyImageLocation) throw PlatformIOException("temporarily unavailable")
+            return "memory://$path"
+        }
     }
     private val mode = RequestMode.WEB
     private fun metadata(image: Boolean = false) = """{"book":{"path_word":"book","name":"标题","author":[]},"volume":{"id":"v1","name":"第一卷","txt_encoding":"UTF-8","contents":[{"content_type":1,"name":"章","start_lines":0,"end_lines":1}${if (image) ",{\"content_type\":2,\"name\":\"插图\",\"start_lines\":0,\"end_lines\":1,\"content\":\"https://example.org/image\"}" else ""}]}}"""
@@ -68,7 +83,7 @@ class VerifiedPortableNovelCacheTest {
     }
 
     @Test
-    fun verifiedOfflineImagesBecomeMissingWhenTamperedWith() = runTest {
+    fun listsReadOnlyManifestsAndBackupVerifiesSelectedImages() = runTest {
         val files = Files(); val cache = VerifiedPortableNovelCache(files)
         assertFalse(cache.publish(mode, "owner", "book", "v1", metadata(true), "正文".encodeToByteArray()).offlineReady)
         val cached = cache.writeImage(mode, "owner", "book", "v1", "https://example.org/image", byteArrayOf(1, 2, 3))
@@ -76,16 +91,42 @@ class VerifiedPortableNovelCacheTest {
         val shared = cache.read(RequestMode.OFFICIAL_APP, "another-account", "book", "v1")!!
         assertEquals(cached.cachedImages, shared.cachedImages)
         cache.markDownloadRequested(RequestMode.OFFICIAL_APP, "another-account", "book", "v1")
+        files.reads.clear()
+        files.recursiveLists.clear()
+        files.sizes.clear()
         val entry = cache.list().single()
+        assertTrue(files.reads.all { it.endsWith("/manifest.json") })
+        assertTrue(files.recursiveLists.isEmpty())
+        assertTrue(files.sizes.isEmpty())
+        files.reads.clear()
+        assertEquals(0, cache.usage().volumes)
+        assertTrue(files.reads.all { it.endsWith("/manifest.json") })
         assertTrue(entry.downloadRequested)
         assertEquals(1, entry.chapterCount)
         assertTrue(cached.cachedImages.values.single().startsWith("memory://"))
         val image = files.data.keys.single { it.endsWith(".img") }
         files.data[image] = byteArrayOf(9)
-        val repaired = cache.read(mode, "owner", "book", "v1")!!
-        assertFalse(repaired.offlineReady)
-        assertTrue(repaired.cachedImages.isEmpty())
-        assertEquals(listOf("正文"), repaired.document.lines)
+        val reading = cache.read(mode, "owner", "book", "v1")!!
+        assertEquals(listOf("正文"), reading.document.lines)
+        assertTrue(files.reads.none { it.endsWith(".img") })
+        assertFailsWith<IllegalArgumentException> { cache.withDownloadFiles { } }
+        assertTrue(files.reads.any { it.endsWith(".img") })
+    }
+
+    @Test
+    fun optionalAccessFailuresKeepTextAndIllustrationReceipt() = runTest {
+        val files = Files()
+        val cache = VerifiedPortableNovelCache(files)
+        val url = "https://example.org/image"
+        cache.publish(mode, "owner", "book", "v1", metadata(true), "正文".encodeToByteArray())
+        val images = cache.writeImage(mode, "owner", "book", "v1", url, byteArrayOf(1, 2, 3)).cachedImages
+        files.denyImageLocation = true
+        assertTrue(cache.read(mode, "owner", "book", "v1")!!.cachedImages.isEmpty())
+        files.denyImageLocation = false
+        files.rejectManifest = true
+        val recovered = cache.read(mode, "owner", "book", "v1")!!
+        assertEquals(listOf("正文"), recovered.document.lines)
+        assertEquals(images, recovered.cachedImages)
     }
     @Test
     fun damagedTextIsNotSilentlyTrustedOrDeleted() = runTest {
@@ -93,7 +134,7 @@ class VerifiedPortableNovelCacheTest {
         cache.publish(mode, "owner", "book", "v1", metadata(), "正文".encodeToByteArray())
         files.data[files.data.keys.single { it.endsWith(".txt") }] = "tampered".encodeToByteArray()
         assertFailsWith<IllegalArgumentException> { cache.read(mode, "owner", "book", "v1") }
-        assertTrue(cache.list().isEmpty())
+        assertEquals("v1", cache.list().single().volume.id)
         assertTrue(files.data.keys.any { it.endsWith("/manifest.json") })
         cache.removeBook(mode, "owner", "book")
         assertTrue(files.data.isEmpty())

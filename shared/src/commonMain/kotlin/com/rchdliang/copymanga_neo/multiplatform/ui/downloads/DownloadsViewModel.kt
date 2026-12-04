@@ -19,11 +19,14 @@ import com.rchdliang.copymanga_neo.domain.repository.NovelRepository
 import com.rchdliang.copymanga_neo.domain.repository.ReadingSessionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -81,15 +84,31 @@ class DownloadsViewModel(
     }
 
     private var contentsJob: Job? = null
-    init { reload() }
+    init { loadContents(refresh = false) }
 
-    fun reload() {
+    fun reload() = loadContents(refresh = true)
+
+    private fun loadContents(refresh: Boolean) {
         contentsJob?.cancel()
         _uiState.update { it.copy(isLoading = true, loadError = null) }
         contentsJob = viewModelScope.launch(exceptionHandler) {
-            val restored = downloadRepository.awaitReady()
-            val indexed = novels.refreshCachedVolumes()
-            _uiState.update { it.copy(loadError = if (restored.isFailure || indexed.isFailure) userFacingError(restored.exceptionOrNull() ?: indexed.exceptionOrNull(), "部分下载记录无法读取，原文件已保留。请重新读取；仍失败时检查存储后重启。") else null) }
+            val ready = flow {
+                emit(false)
+                val failure = coroutineScope {
+                    val index = async { if (refresh) novels.refreshCachedVolumes() else novels.awaitCachedVolumes() }
+                    val queue = downloadRepository.awaitReady()
+                    val indexed = index.await()
+                    queue.exceptionOrNull() ?: indexed.exceptionOrNull()
+                }
+                if (failure != null) _uiState.update { it.copy(loadError = userFacingError(failure, "部分下载记录无法读取，原文件已保留。请重新读取；仍失败时检查存储后重启。")) }
+                emit(true)
+            }
+            launch {
+                downloadRepository.getDownloadProgress().collect { progress ->
+                    val active = progress.values.filter { it.status != DownloadTaskStatus.COMPLETED }.associateBy { it.taskKey }
+                    _uiState.update { it.copy(activeDownloads = active) }
+                }
+            }
             val contents = combine(
                 downloadRepository.getAllDownloadedComics().catch { error ->
                     if (error is CancellationException) throw error
@@ -110,19 +129,14 @@ class DownloadsViewModel(
                         }
                 Contents(session, books.sortedByDescending { it.updatedAt })
             }
-            combine(contents, downloadRepository.getDownloadProgress()) { content, progress ->
-                content to progress.values.filter {
-                    it.status != DownloadTaskStatus.COMPLETED
-                }.associateBy { it.taskKey }
-            }.collect { (content, progress) ->
+            combine(contents, ready) { content, restored -> content to restored }.collect { (content, restored) ->
                 val validKeys = content.books.map { it.key }.toSet()
                 _uiState.update { state ->
                     val selected =
                         state.selectedKeys.intersect(validKeys)
                     state.copy(
-                        isLoading = false,
+                        isLoading = !restored,
                         downloadedBooks = content.books,
-                        activeDownloads = progress,
                         selectedKeys = selected,
                         isSelectionMode = state.isSelectionMode && content.books.isNotEmpty()
                     )

@@ -77,6 +77,14 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
             if (publish == null) commit() else publish(commit)
         } finally { Files.deleteIfExists(temporary.toPath()) }
     }
+    override suspend fun childDirectories(prefix: String): List<String> = withContext(Dispatchers.IO) {
+        val parent = file(prefix, allowEmpty = true).toPath()
+        if (Files.notExists(parent)) return@withContext emptyList()
+        Files.newDirectoryStream(parent).use { children ->
+            children.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
+                .map { root.toPath().relativize(it).toFile().invariantSeparatorsPath }
+        }
+    }
     override suspend fun list(prefix: String): List<String> = withContext(Dispatchers.IO) {
         val parent = file(prefix, allowEmpty = true)
         if (!parent.exists()) emptyList()
@@ -109,7 +117,7 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
         val volume = volume()
         StorageSpace(volume.usableSpace, volume.totalSpace.takeIf { it > 0 }, appDataRoot.appDataBytes())
     }
-    override suspend fun imageLocation(path: String): String = file(path).toURI().toString()
+    override suspend fun imageLocation(path: String): String = file(path).toPath().toUri().toString()
 }
 
 actual fun platformCacheStorage(directory: String, appDataDirectory: String): CacheStorage = FileCacheStorage(directory, appDataDirectory)

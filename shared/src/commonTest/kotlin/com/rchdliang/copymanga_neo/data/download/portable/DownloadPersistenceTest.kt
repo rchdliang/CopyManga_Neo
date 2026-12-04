@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.data.download.portable
 
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
+import com.rchdliang.copymanga_neo.data.local.portable.DocumentStore
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.DownloadedChapterComments
 import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,7 +32,11 @@ class DownloadPersistenceTest {
     private class Files : CacheStorage {
         val files = mutableMapOf<String, ByteArray>()
         val sizeReads = mutableListOf<String>()
-        override suspend fun read(path: String, limit: Int) = files[path]?.also { require(it.size <= limit) }
+        val contentReads = mutableListOf<String>()
+        override suspend fun read(path: String, limit: Int): ByteArray? {
+            contentReads += path
+            return files[path]?.also { require(it.size <= limit) }
+        }
         override suspend fun write(path: String, bytes: ByteArray) { files[path] = bytes }
         override suspend fun list(prefix: String) = files.keys.filter { it.startsWith(prefix) }
         override suspend fun remove(path: String) { files.remove(path) }
@@ -80,6 +86,62 @@ class DownloadPersistenceTest {
         testScheduler.runCurrent()
         assertEquals(emptySet(), seen.last())
         collector.cancelAndJoin()
+    }
+
+    @Test fun receiptChecksLengthWithoutRequiringReceiptsForOlderPages() = runTest {
+        val files = Files()
+        val records = DownloadRecords(Documents(), files)
+        files.write("one.jpg", byteArrayOf(1, 2, 3))
+        files.write("two.jpg", byteArrayOf(4))
+        DownloadImageReceipts(files).record("one.jpg", "https://example.invalid/page")
+        records.insertChapter(chapter)
+        files.contentReads.clear()
+        files.sizeReads.clear()
+        assertEquals(listOf(chapter), records.publishedChapters().first())
+        assertTrue(files.contentReads.isEmpty() && files.sizeReads.isEmpty())
+        files.write("one.jpg", byteArrayOf(1))
+        assertFalse(records.hasCompleteFiles(chapter))
+        assertTrue(records.publishedChapters().first().isEmpty())
+        files.write("one.jpg", byteArrayOf(1, 2, 3))
+        files.write("one.jpg.complete", "invalid".encodeToByteArray())
+        assertFalse(records.hasCompleteFiles(chapter))
+    }
+
+    @Test fun migratedCommentsAndNewCommentPagesDoNotRewriteOrRescanTheDownloadLibrary() = runTest {
+        val files = Files()
+        val documents = Documents()
+        for (path in chapter.imagePaths) files.write(path, byteArrayOf(1))
+        val original = DownloadedChapterComments(emptyList(), 0, false, savedAt = 5)
+        val oldIndex = DocumentStore(documents, "download-records", DownloadRecordsSnapshot.serializer(), DownloadRecordsSnapshot())
+        oldIndex.update { it.copy(chapters = mapOf(chapter.uuid to chapter), comments = mapOf(chapter.uuid to original)) }.getOrThrow()
+        val inlineDocument = documents.data.getValue("download-records")
+        documents.failWrites = true
+        assertTrue(runCatching { DownloadRecords(documents, files).awaitReady() }.isFailure)
+        assertEquals(inlineDocument, documents.data.getValue("download-records"))
+        documents.failWrites = false
+        val records = DownloadRecords(documents, files)
+        records.awaitReady()
+        assertEquals(original, records.readComments(chapter.uuid))
+        val other = chapter.copy(uuid = "other", comicPathWord = "other", imageCount = 1, imagePaths = listOf("other.jpg"))
+        files.write("other.jpg", byteArrayOf(2))
+        records.insertChapter(other)
+        val observer = backgroundScope.launch { records.publishedChapters().collect {} }
+        testScheduler.runCurrent()
+        files.sizeReads.clear()
+        files.contentReads.clear()
+        documents.failWrites = true
+        val finalPage = original.copy(complete = true, savedAt = 8)
+        records.saveComments(chapter.uuid, finalPage)
+        testScheduler.runCurrent()
+        assertTrue(files.sizeReads.isEmpty())
+        assertTrue(files.contentReads.isEmpty())
+        assertEquals(finalPage, DownloadRecords(documents, files).readComments(chapter.uuid))
+        documents.failWrites = false
+        files.sizeReads.clear()
+        records.deleteChaptersByUuids(listOf(other.uuid))
+        testScheduler.runCurrent()
+        assertTrue(files.sizeReads.isEmpty())
+        observer.cancelAndJoin()
     }
 
     @Test fun metadataFailureDoesNotPublishAndCorruptDocumentIsPreserved() = runTest {

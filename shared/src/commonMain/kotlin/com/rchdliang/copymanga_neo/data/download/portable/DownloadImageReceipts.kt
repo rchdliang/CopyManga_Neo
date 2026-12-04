@@ -13,6 +13,15 @@ internal fun receiptMatchesSize(bytes: ByteArray, size: Long): Boolean {
         fields[2] == size.toString()
 }
 
+/** Older downloads and backups can legitimately lack a receipt. Never read image bytes here. */
+internal suspend fun CacheStorage.hasCompleteDownloadPage(path: String, size: Long): Boolean {
+    if (size <= 0) return false
+    val receipt = "$path.complete"
+    val receiptSize = sizeOrNull(receipt) ?: return true
+    if (receiptSize !in 1L..256L) return false
+    return read(receipt, 256)?.let { receiptMatchesSize(it, size) } ?: false
+}
+
 /** 仅复用已完整发布、来源和长度均匹配的图片；临时文件和无回执文件重新下载。 */
 internal class DownloadImageReceipts(private val storage: CacheStorage) {
     suspend fun isComplete(path: String, url: String): Boolean = try {

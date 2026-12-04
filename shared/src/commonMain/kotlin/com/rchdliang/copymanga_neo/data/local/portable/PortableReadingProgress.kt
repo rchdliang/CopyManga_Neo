@@ -58,6 +58,9 @@ class PortableReadingProgress(
         }) },
         update = { transform -> document.update { current -> transform(current).also(::observeVersions) } })
     private val syncMutex = Mutex()
+    private data class Confirmations(val generation: Long, val requests: Map<String, Long>)
+    private val confirmationMutex = Mutex()
+    private val confirmations = MutableStateFlow(Confirmations(-1, emptyMap()))
     private val signals = Channel<Unit>(Channel.CONFLATED)
     override val currentOwner: String get() = state.snapshot.session().owner
     override val progress = combine(state.snapshots, document.state, document.error, load) { session, data, error, loading ->
@@ -155,22 +158,34 @@ class PortableReadingProgress(
         val epoch = observeGeneration()
         if (owner != currentOwner || requestVersion <= epoch.previousGenerationCeiling) return Result.success(Unit)
         firstLoad.await()
-        return document.update { data ->
-            if (owner != currentOwner || epoch.generation != state.snapshot.generation || requestVersion <= (data.cleared[owner] ?: 0)) data
-            else {
+        return confirmationMutex.withLock {
+            val previousChecks = confirmations.value.takeIf { it.generation == epoch.generation }?.requests.orEmpty()
+            val confirmed = mutableMapOf<String, Long>()
+            val result = document.update { data ->
+                if (owner != currentOwner || epoch.generation != state.snapshot.generation ||
+                    requestVersion <= (data.cleared[owner] ?: 0)) return@update data
                 val local = data.owners[owner].orEmpty().toMutableMap()
                 records.forEach { (path, browse) ->
                     val previous = local[path]
+                    if (requestVersion <= (previousChecks[path] ?: -1L)) return@forEach
                     if (onlyMissing && previous != null) return@forEach
                     if (previous != null && previous.version >= requestVersion) return@forEach
                     if (previous?.pendingSync == true && previous.chapterUuid != browse?.chapterUuid) return@forEach
-                    val uuid = browse?.chapterUuid?.takeIf { it.isNotBlank() }
-                    if (uuid != null) local[path] = ReadingProgress(uuid,
-                        browse.chapterName.orEmpty().ifBlank { previous?.takeIf { it.chapterUuid == uuid }?.chapterName.orEmpty() },
-                        previous?.takeIf { it.chapterUuid == uuid }?.groupPathWord, requestVersion, false, previous?.lastReadGroupPathWord)
+                    val uuid = browse?.chapterUuid?.takeIf { it.isNotBlank() } ?: return@forEach
+                    val sameChapter = previous?.takeIf { it.chapterUuid == uuid }
+                    val position = ReadingProgress(uuid, browse.chapterName.orEmpty().ifBlank { sameChapter?.chapterName.orEmpty() },
+                        sameChapter?.groupPathWord, requestVersion, false, previous?.lastReadGroupPathWord)
+                    // A later confirmation fences older responses without advertising another reading change to WebDAV.
+                    local[path] = if (previous != null && previous.copy(version = requestVersion, pendingSync = false) == position)
+                        previous.copy(pendingSync = false) else position
+                    confirmed[path] = requestVersion
                 }
-                data.copy(owners = data.owners + (owner to local))
+                if (confirmed.isEmpty()) data else data.copy(owners = data.owners + (owner to local))
             }
+            if (result.isSuccess && confirmed.isNotEmpty()) {
+                confirmations.value = Confirmations(epoch.generation, previousChecks + confirmed)
+            }
+            result
         }
     }
 
@@ -178,7 +193,8 @@ class PortableReadingProgress(
     fun matchesRemote(owner: String, path: String, chapter: String, requestVersion: Long): Boolean {
         if (owner != currentOwner) return false
         val record = document.state.value.owners[owner]?.get(path) ?: return false
-        return !record.pendingSync && record.version >= requestVersion && record.chapterUuid == chapter
+        val checked = confirmations.value.takeIf { it.generation == state.snapshot.generation }?.requests?.get(path) ?: -1L
+        return !record.pendingSync && maxOf(record.version, checked) >= requestVersion && record.chapterUuid == chapter
     }
 
     override fun retryPending() { signals.trySend(Unit) }

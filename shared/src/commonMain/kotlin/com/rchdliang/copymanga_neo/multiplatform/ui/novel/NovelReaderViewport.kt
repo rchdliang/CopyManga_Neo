@@ -284,10 +284,18 @@ private fun NovelScrollViewport(
             contentPadding = PaddingValues(horizontal = preferences.margin.dp, vertical = 12.dp)
         ) {
             itemsIndexed(document.entries, key = { _, entry -> entry.key }) { index, entry ->
+                when (entry) {
+                    is NovelReaderEntry.Text -> DisposableEffect(layouts, entry.line) {
+                        onDispose { layouts.remove(entry.line) }
+                    }
+                    is NovelReaderEntry.Image -> DisposableEffect(heights, index) {
+                        onDispose { heights.remove(index) }
+                    }
+                }
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .onSizeChanged { heights[index] = it.height }
+                        .then(if (entry is NovelReaderEntry.Image) Modifier.onSizeChanged { heights[index] = it.height } else Modifier)
                         .padding(bottom = preferences.paragraphSpacing.dp)) {
                     when (entry) {
                         is NovelReaderEntry.Text -> NovelReaderText(

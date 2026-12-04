@@ -60,7 +60,10 @@ object PortableNetworkValidation {
 }
 
 @Serializable
-private data class NetworkDocument(val current: NetworkSettings = NetworkSettings(), val previous: NetworkSettings? = null)
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private data class NetworkDocument(val current: NetworkSettings = NetworkSettings(), val previous: NetworkSettings? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val pendingAppSessionClear: Boolean = false)
 
 class PortableNetworkSettings(
     storage: DocumentStorage,
@@ -68,7 +71,7 @@ class PortableNetworkSettings(
     private val identity: PortableOfficialIdentity,
     private val diagnostics: NetworkDiagnostics,
     private val risk: RiskControlRepository,
-    private val clearAppSession: suspend (expectedGeneration: Long) -> Unit
+    private val clearAppSession: suspend (expectedGeneration: Long, commit: suspend () -> Unit) -> Unit
 ) : NetworkSettingsRepository {
     private val document = DocumentStore(storage, "network-settings.json", NetworkDocument.serializer(), NetworkDocument())
     @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
@@ -85,8 +88,13 @@ class PortableNetworkSettings(
     suspend fun initialize(): Result<Unit> = document.load().map {
         val loaded = PortableNetworkValidation.normalize(document.state.value.current)
         val resolved = loaded.copy(officialApp = identity.resolve(loaded.officialApp))
-        document.update { it.copy(current = resolved) }.getOrThrow()
-        apply(resolved)
+        val finish: suspend () -> Unit = {
+            document.update { it.copy(current = resolved, pendingAppSessionClear = false) }.getOrThrow()
+            apply(resolved)
+        }
+        if (document.state.value.pendingAppSessionClear) {
+            withContext(NonCancellable) { clearAppSession(network.snapshot.generation, finish) }
+        } else finish()
     }
     private fun apply(value: NetworkSettings) {
         val old = network.snapshot.settings
@@ -97,12 +105,11 @@ class PortableNetworkSettings(
     private suspend fun persist(value: NetworkSettings, remember: Boolean = true): Result<Unit> {
         val resolved = PortableNetworkValidation.normalize(value.copy(officialApp = identity.resolve(value.officialApp)))
         val current = network.snapshot
-        if (current.settings.officialApp != resolved.officialApp) clearAppSession(current.generation)
-        network.requireCurrent(current.generation)
+        val identityChanged = current.settings.officialApp != resolved.officialApp
         val previous = document.state.value
         return attempt {
-            document.update { old -> NetworkDocument(resolved, if (remember) old.current else old.previous) }.getOrThrow()
-            try {
+            val publish: suspend () -> Unit = {
+                if (identityChanged) document.update { it.copy(pendingAppSessionClear = false) }.getOrThrow()
                 val loadingOnly = current.settings.copy(themeFetchConcurrency = resolved.themeFetchConcurrency,
                     themeFetchIntervalMillis = resolved.themeFetchIntervalMillis) == resolved
                 val applied = if (loadingOnly) network.updateThemeLoading(current.generation, resolved)
@@ -111,9 +118,16 @@ class PortableNetworkSettings(
                 check(applied) {
                     "保存期间账号或网络配置已改变，请重试"
                 }
-            } catch (failure: Exception) {
-                withContext(NonCancellable) { document.update { previous }.getOrThrow() }
-                throw failure
+            }
+            withContext(NonCancellable) {
+                // The prepared document lets startup complete an interrupted identity change before exposing credentials.
+                document.update { old -> NetworkDocument(resolved, if (remember) old.current else old.previous, identityChanged) }.getOrThrow()
+                try {
+                    if (identityChanged) clearAppSession(current.generation, publish) else publish()
+                } catch (failure: Exception) {
+                    document.update { previous }.getOrThrow()
+                    throw failure
+                }
             }
             if (current.settings.requestMode != resolved.requestMode || current.settings.officialApp != resolved.officialApp) risk.resumeByUser()
         }

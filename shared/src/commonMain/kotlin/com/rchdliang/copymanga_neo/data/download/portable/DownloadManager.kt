@@ -237,16 +237,16 @@ class DownloadManager(
         } catch (error: Exception) {
             DownloadLog.w(TAG, "旧下载残留清理未完成，将在下次启动时重试", error)
         }
-        if (saved.any { it is NovelDownloadTask }) novels.awaitCachedVolumes().getOrThrow()
         stateMutex.withLock {
             saved.forEach { task ->
                 val complete = when (task) {
-                    is ComicDownloadTask -> records.getChaptersOnce(task.pathWord)
-                        .filter { records.hasCompleteFiles(it) }.map { it.uuid }.toSet()
+                    is ComicDownloadTask -> task.items.mapNotNull { item ->
+                        records.getChapter(item.id)?.takeIf {
+                            it.comicPathWord == task.pathWord && records.hasCompleteFiles(it)
+                        }?.uuid
+                    }.toSet()
 
-                    is NovelDownloadTask -> novels.cachedVolumes.value
-                        .filter { it.book.path == task.pathWord && it.offlineReady && it.visibleInDownloads }
-                        .map { it.volume.id }.toSet()
+                    is NovelDownloadTask -> novels.completedDownloadVolumes(task.pathWord, task.items.map { it.id })
                 }
                 val restored = task.withItems(task.items.map {
                     val done =

@@ -7,6 +7,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
@@ -25,6 +28,32 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NovelFullTextReaderUiTest {
+    @Test
+    fun bookmarkActionMatchesSavedCoordinatesAfterScrollingAwayAndBack() = runSkikoComposeUiTest(size = Size(412f, 580f)) {
+        val raw = (0..200).joinToString("\n") { "第${it}行正文" }
+        val volume = previewNovelVolume().copy(document = NovelTextDocument.decode(raw.encodeToByteArray(), "UTF-8"), sections = emptyList())
+        val saved = LocalReadingRecord("owner", "novel", volume.book.path, volume.volume.id, volume.volume.name, fraction = .65)
+        val reports = mutableListOf<NovelReaderLocation>()
+        val host = DesktopPlatformHost()
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides host) {
+                    NovelReaderContent(
+                        NovelReaderState(reader = volume), NovelReaderPreferences(mode = "SCROLL", keepScreenOn = false),
+                        bookmarks = listOf(saved), initialPosition = saved.copy(fraction = 0.0), initiallyShowControls = true,
+                        actions = NovelReaderActions(position = { reports += it })
+                    )
+                }
+            }
+        }
+        onNode(hasContentDescription("移除当前位置书签")).assertExists()
+        val paragraphs = onNode(hasScrollToIndexAction())
+        paragraphs.performScrollToIndex(120)
+        waitUntil { reports.lastOrNull()?.line == 120 }
+        paragraphs.performScrollToIndex(0)
+        waitUntil { reports.lastOrNull()?.line == 0 }
+    }
+
     @Test
     fun emptyBookSearchShowsSkippedVolumes() = runSkikoComposeUiTest {
         val state = NovelReaderSearchUiState(

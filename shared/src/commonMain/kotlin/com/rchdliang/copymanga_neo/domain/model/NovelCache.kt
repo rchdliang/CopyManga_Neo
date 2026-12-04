@@ -12,14 +12,13 @@ data class NovelCacheProgress(
     val bytes: Long = 0L
 )
 
-/** 经过正文及插图摘要校验的共享本地卷；账号和请求模式仅记录下载来源。 */
+/** 本地分卷清单摘要；账号和请求模式记录下载来源，插图数量用于展示下载状态。 */
 @kotlinx.serialization.Serializable
 data class NovelCachedVolume(
     val mode: RequestMode,
     val owner: String,
     val book: NovelBook,
     val volume: NovelVolume,
-    val bytes: Long,
     val cachedImages: Int,
     val totalImages: Int,
     val lastAccessedAt: Long,

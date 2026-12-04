@@ -65,6 +65,8 @@ class ShelfMembershipTest {
         val model = FavoritesViewModel(manga, user, r.readingProgress, shelf, r.appSettings,
             r.localReading, r.sessions, reading)
         try {
+            model.updatedCount.first { it == 2 }
+            backgroundScope.launch { model.uiState.collect {} }
             model.uiState.first { it.updatedCount == 2 }
             runCurrent()
             test(model, comics, novels)

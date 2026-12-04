@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.*
+import okio.utf8Size
 
 /** App-private persistence. Implementations must replace a document atomically or throw. */
 interface DocumentStorage {
@@ -103,12 +104,17 @@ class DocumentStore<T>(
         }
     }
 
-    private fun encode(value: T): String = DocumentEnvelope.encode(
+    private fun encodeDiskEnvelope(value: T): String = DocumentEnvelope.encode(
         format, schemaVersion, diskJson.encodeToJsonElement(serializer, value)
-    ).also(::checkSize)
+    )
 
+    private fun encode(value: T) = encodeDiskEnvelope(value).also(::checkSize)
+
+    internal fun fitsDiskEnvelope(value: T): Boolean = maximumBytes == null || fitsSize(encodeDiskEnvelope(value))
+
+    private fun fitsSize(encoded: String) = maximumBytes == null || encoded.utf8Size() <= maximumBytes
     private fun checkSize(value: String) {
-        maximumBytes?.let { require(value.encodeToByteArray().size <= it) { "本地数据过大，请清理后重试" } }
+        require(fitsSize(value)) { "本地数据过大，请清理后重试" }
     }
 
     private suspend fun attempt(block: suspend () -> Unit): Result<Unit> = try {

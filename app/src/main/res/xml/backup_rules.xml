@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="shared-data/content/" />
+    <exclude domain="file" path="shared-data/settings/download-records" />
+    <exclude domain="file" path="shared-data/settings/download-queue" />
+    <exclude domain="file" path="shared-data/settings/comic-export-task.json" />
+    <exclude domain="file" path="shared-data/settings/comic-export-progress.json" />
+    <exclude domain="file" path="shared-data/settings/novel-illustration-export-index.json" />
+    <exclude domain="file" path="shared-data/settings/selective-restore.json" />
+    <exclude domain="file" path="shared-data/settings/selective-backup-staging.json" />
 </full-backup-content>

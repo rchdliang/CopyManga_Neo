@@ -55,7 +55,7 @@ data class ComicExploreUiState(
 /** 漫画发现页面的分页、筛选及专题状态。 */
 class ComicExploreViewModel(
     private val repository: ComicDiscoveryRepository,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     autoStart: Boolean = true
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
@@ -68,6 +68,7 @@ class ComicExploreViewModel(
             filters = repository.cachedFilterOptions(),
             theme = savedStateHandle.get<String>("theme")?.takeIf { it.isNotBlank() },
             top = savedStateHandle.get<String>("top")?.takeIf { it.isNotBlank() },
+            ordering = savedStateHandle.get<String>("ordering") ?: "-datetime_updated",
             rankAudience = savedStateHandle.get<String>("audience")
                 ?.takeIf { it in setOf("male", "female") } ?: "male",
             rankPeriod = savedStateHandle.get<String>("period")
@@ -102,6 +103,8 @@ class ComicExploreViewModel(
 
     fun selectSection(section: ExploreSection) {
         if (_uiState.value.section == section && _uiState.value.topic == null) return
+        savedStateHandle["section"] = section.route
+        savedStateHandle["topic"] = ""
         _uiState.update { it.copy(section = section, topic = null) }
         refresh()
     }
@@ -114,12 +117,14 @@ class ComicExploreViewModel(
                 "total"
             )
         ) return
+        savedStateHandle["period"] = period
         _uiState.update { it.copy(rankPeriod = period) }
         refresh()
     }
 
     fun selectRankAudience(audience: String) {
         if (_uiState.value.rankAudience == audience || audience !in setOf("male", "female")) return
+        savedStateHandle["audience"] = audience
         _uiState.update { it.copy(rankAudience = audience) }
         refresh()
     }
@@ -127,18 +132,21 @@ class ComicExploreViewModel(
     fun selectTheme(theme: String?) {
         if (_uiState.value.filters?.themes?.firstOrNull { it.pathWord == theme }?.enabled == false) return
         if (_uiState.value.theme == theme) return
+        savedStateHandle["theme"] = theme.orEmpty()
         _uiState.update { it.copy(theme = theme) }
         refresh()
     }
 
     fun selectTop(top: String?) {
         if (_uiState.value.top == top) return
+        savedStateHandle["top"] = top.orEmpty()
         _uiState.update { it.copy(top = top) }
         refresh()
     }
 
     fun selectOrdering(ordering: String) {
         if (_uiState.value.ordering == ordering) return
+        savedStateHandle["ordering"] = ordering
         _uiState.update { it.copy(ordering = ordering) }
         refresh()
     }
@@ -203,6 +211,7 @@ class ComicExploreViewModel(
                             filterError = null
                         )
                     }
+                    if (selected != null && updated == null) savedStateHandle["theme"] = ""
                     if (selected != null && updated == null &&
                         _uiState.value.section == ExploreSection.FILTER && _uiState.value.topic == null
                     ) refresh()

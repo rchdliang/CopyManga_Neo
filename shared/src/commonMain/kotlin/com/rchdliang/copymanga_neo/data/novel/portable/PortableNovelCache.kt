@@ -15,7 +15,7 @@ interface PortableNovelCache {
     /** Persist explicit user intent independently of text/image completeness. */
     suspend fun markDownloadRequested(mode:RequestMode,owner:String,path:String,id:String)
     suspend fun list():List<NovelCachedVolume>
-    suspend fun snapshot(path: String, id: String): CachedNovelSnapshot?
+    suspend fun info(path: String, id: String): NovelCachedVolume?
     suspend fun removeVolume(mode:RequestMode,owner:String,path:String,id:String)
     suspend fun removeBook(mode:RequestMode,owner:String,path:String)
     /** Clear browsing metadata and passive reading volumes. Explicit downloads stay on disk. */
@@ -28,5 +28,3 @@ interface PortableNovelCache {
 fun interface NovelImageWriter {
     suspend fun write(url: String, bytes: ByteArray): NovelReadingVolume
 }
-
-data class CachedNovelSnapshot(val info: NovelCachedVolume, val reading: NovelReadingVolume)

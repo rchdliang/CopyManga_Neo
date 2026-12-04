@@ -7,6 +7,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import okio.utf8Size
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -91,6 +93,48 @@ class PortableReadingLifecycleTest {
         assertEquals(1, manga.calls)
         assertTrue(repo.awaitReady("user:a").records["book"]!!.pendingSync)
     }
+
+    @Test fun unchangedCloudConfirmationKeepsDiskVersionAndRejectsLateResponses() = runTest {
+        val docs = Documents()
+        val repo = PortableReadingProgress(docs, state(), Manga(), backgroundScope)
+        runCurrent()
+        val chapter = BrowseInfo(null, "book", "one", "第一话")
+        repo.acceptRemote("user:a", mapOf("book" to chapter), repo.requestVersion()).getOrThrow()
+        val before = docs.values.getValue("reading-progress.json")
+        val late = repo.requestVersion()
+        val confirmation = repo.requestVersion()
+        repo.acceptRemote("user:a", mapOf("book" to chapter), confirmation).getOrThrow()
+        assertTrue(repo.matchesRemote("user:a", "book", "one", confirmation))
+        repo.acceptRemote("user:a", mapOf("book" to chapter.copy(chapterUuid = "old")), late).getOrThrow()
+        assertEquals(before, docs.values["reading-progress.json"])
+    }
+
+    @Test fun webDavLibraryIncludesItsEnvelopeWhenCheckingTheDiskLimit() {
+        val defaults = LocalReadingSnapshot()
+        val serializer = LocalReadingSnapshot.serializer()
+        val payload = webDavJson.encodeToJsonElement(serializer, defaults)
+        val limit = DocumentEnvelope.encode("copymanga.document/reading-library.json", 1, payload).length
+        val store = DocumentStore(Documents(), WebDavRows.LIBRARY, serializer, defaults, maximumBytes = limit)
+        val section = WebDavSection(store, mergeValues = ::mergeWebDavReading)
+        section.validate(WebDavRows.index(WebDavRows.LIBRARY, payload))
+        val more = webDavJson.encodeToJsonElement(serializer, defaults.copy(clearedOwners = mapOf("a" to 1L)))
+        assertTrue(more.toString().length < limit)
+        assertFailsWith<WebDavFailure> { section.validate(WebDavRows.index(WebDavRows.LIBRARY, more)) }
+    }
+    @Test fun olderWebDavRowsAreSizedWithRestoredDefaultsBeforeUpload() = runTest {
+        val model = LocalReadingSnapshot(records = listOf(LocalReadingRecord("guest", "comic", "book", "one", "第一话", updatedAt = 1)))
+        val serializer = LocalReadingSnapshot.serializer()
+        val full = webDavJson.encodeToJsonElement(serializer, model).jsonObject
+        val oldRecord = JsonObject(full.getValue("records").jsonArray.single().jsonObject - "atChapterEnd")
+        val older = JsonObject(full + ("records" to JsonArray(listOf(oldRecord))))
+        assertEquals(model, webDavJson.decodeFromJsonElement(serializer, older))
+        val limit = DocumentEnvelope.encode("copymanga.document/reading-library.json", 1, older).utf8Size().toInt()
+        val store = DocumentStore(Documents(), WebDavRows.LIBRARY, serializer, LocalReadingSnapshot(), maximumBytes = limit)
+        val section = WebDavSection(store, mergeValues = ::mergeWebDavReading)
+        assertFailsWith<WebDavFailure> { section.validate(WebDavRows.index(WebDavRows.LIBRARY, older)) }
+        assertTrue(store.update { model }.isFailure)
+    }
+
     @Test fun thrownSyncFailureDoesNotKillExplicitRetryCollector() = runTest {
         val manga = Manga().apply { submit = { error("transport threw") } }
         val repo = PortableReadingProgress(Documents(), state(), manga, backgroundScope)

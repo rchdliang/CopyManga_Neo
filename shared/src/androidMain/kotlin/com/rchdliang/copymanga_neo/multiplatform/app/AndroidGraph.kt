@@ -24,14 +24,17 @@ suspend fun createAndroidAppGraph(
     startupTrace.mark("graph_start")
     val app = context.applicationContext
     val root = app.filesDir.resolve("shared-data")
+    val documents = platformDocumentStorage(root.resolve("settings").absolutePath)
+    val cache = platformCacheStorage(root.resolve("content").absolutePath, app.applicationInfo.dataDir)
+    val credentials = AndroidSecureCredentialStorage(app)
+    val warnings = reconcileAndroidBackup(root, app.noBackupFilesDir, documents, cache, credentials)
     val disk =
         DiskCache.Builder().directory(app.cacheDir.resolve("shared-images").absolutePath.toPath())
             .maxSizeBytes(256L * 1024 * 1024).build()
     return PortableAppGraph.create(
         PortableAppServices(
-            documents = platformDocumentStorage(root.resolve("settings").absolutePath),
-        cache = platformCacheStorage(root.resolve("content").absolutePath, app.applicationInfo.dataDir),
-        secureCredentials = AndroidSecureCredentialStorage(app),
+            documents = documents, cache = cache, startupWarnings = warnings,
+        secureCredentials = credentials,
         deviceName = Build.ID, deviceModel = "${Build.MODEL}-${Build.DEVICE}",
         createHttpClient = { settings, timeout -> createAndroidHttpClient(settings, timeout) },
         proxyPolicy = androidProxyPolicy,

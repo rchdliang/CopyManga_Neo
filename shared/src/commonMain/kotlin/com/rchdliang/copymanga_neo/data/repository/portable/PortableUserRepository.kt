@@ -32,7 +32,7 @@ class PortableUserRepository(
         try {
             val previous=storage.readAll()
             val loaded=previous.mapValues { (mode,stored) ->
-                if(mode==RequestMode.OFFICIAL_APP&&stored.session.token.isNotBlank()&&stored.appIdentity==null)
+                if(stored.session.token.isBlank() || mode==RequestMode.OFFICIAL_APP&&stored.appIdentity==null)
                     stored.copy(session=PortableSession()) else stored
             }
             if(loaded!=previous)storage.writeAll(loaded)
@@ -45,17 +45,20 @@ class PortableUserRepository(
         }finally{ready.value=true}
     }
     /** Invoke before applying a changed official identity; does not mutate network settings. */
-    suspend fun clearModeSecureSession(mode:RequestMode,expectedGeneration:Long) {
+    suspend fun clearModeSecureSession(mode:RequestMode,expectedGeneration:Long, commit: suspend () -> Unit = {}) {
         // Settings owns a different mutex while calling this hook. Never wait in reverse order.
         check(mutex.tryLock()){ "登录凭据操作正在进行，请稍后重试设置修改" }
         try {
             client.state.requireCurrent(expectedGeneration)
             val previous=storage.readAll()
             val cleared=(previous[mode]?:stored(mode)).copy(session=PortableSession())
-            storage.writeAll(previous+(mode to cleared))
-            if(active().generation!=expectedGeneration) {
-                withContext(NonCancellable){storage.writeAll(previous)}
-                error("清理凭据期间会话已改变，请重试设置修改")
+            try {
+                storage.writeAll(previous+(mode to cleared))
+                client.state.requireCurrent(expectedGeneration)
+                commit()
+            } catch (failure: Exception) {
+                withContext(NonCancellable) { storage.writeAll(previous) }
+                throw failure
             }
             credentials.update{it+(mode to cleared)}
         } finally { mutex.unlock() }
@@ -80,8 +83,7 @@ class PortableUserRepository(
             val old = rawStored(other)
             val account = old.session.username ?: old.savedUsername
             if ((account == null || account in names) && (old.savedUsername == null || old.savedUsername in names)) changes[other] = old.copy(
-                session = if (old.session.token.isBlank() && value.session.username != null)
-                    old.session.copy(owner = value.session.owner, username = value.session.username, avatar = value.session.avatar) else old.session,
+                session = if (old.session.token.isBlank()) PortableSession() else old.session,
                 savedUsername = value.savedUsername, savedPassword = value.savedPassword,
                 rememberPassword = value.rememberPassword, autoLogin = value.autoLogin)
         }

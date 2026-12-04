@@ -8,6 +8,34 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
 class PortableUserRepositoryTest {
+    @Test fun credentialPreferencesNeverGiveAnUnauthenticatedModeAnAccountOwner() = runTest {
+        val state = PortableNetworkState(NetworkSnapshot(settings = NetworkSettings(requestMode = RequestMode.WEB)))
+        val storage = object : SecureCredentialStorage {
+            override val persistent = true
+            var values = mapOf(
+                RequestMode.WEB to StoredCredential(PortableSession("token", "user:alice", "alice")),
+                RequestMode.OFFICIAL_APP to StoredCredential(PortableSession("", "user:alice", "alice")))
+            override suspend fun readAll() = values
+            override suspend fun writeAll(values: Map<RequestMode, StoredCredential>) { this.values = values }
+        }
+        val client = CopyMangaClient(HttpClient(MockEngine { error("No request expected") }), state)
+        try {
+            val repository = PortableUserRepository(client, storage)
+            repository.restoreSecureSessions()
+            assertEquals(PortableSession(), state.snapshot.appSession)
+            repository.saveCredentials("alice", "saved", true, false, state.snapshot.generation)
+            assertEquals(PortableSession(), storage.values.getValue(RequestMode.OFFICIAL_APP).session)
+            assertEquals("saved", storage.values.getValue(RequestMode.OFFICIAL_APP).savedPassword)
+            assertFailsWith<IllegalStateException> {
+                repository.clearModeSecureSession(RequestMode.WEB, state.snapshot.generation) { error("commit failed") }
+            }
+            assertEquals("token", storage.values.getValue(RequestMode.WEB).session.token)
+            repository.logout().getOrThrow()
+            assertEquals(PortableSession(), state.snapshot.appSession)
+            assertEquals(PortableSession(), state.snapshot.webSession)
+        } finally { client.close() }
+    }
+
     @Test fun accountPasswordPreferencesAreSharedButModeTokensAndOtherAccountsAreNot() = runTest {
         val identity = AppCredentialIdentity("1.0", "1", "pseudo", "um", "device", "info", "build")
         val storage = object : SecureCredentialStorage {

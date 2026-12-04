@@ -156,6 +156,30 @@ class ScopedBackupTest {
         } }
     }
 
+    @Test fun mergingReplacesTruncatedPagesAndRestoresLegacyChapterComments() = runTest {
+        Device().use { source -> Device().use { target ->
+            val path = source.comic("one", "complete")
+            val saved = DownloadedChapterComments(emptyList(), 0, true, savedAt = 11)
+            val inline = readBackupDocument<DownloadRecordsSnapshot>(comicIndex, source.docs.read(comicIndex)!!)
+            source.docs.write(comicIndex, backupDocument(comicIndex, inline.copy(comments = mapOf("one" to saved))))
+            val backup = source.archive(BackupScope.COMICS)
+            target.comic("one", "previous")
+            DownloadImageReceipts(target.files).record(path, "https://example.invalid/page")
+            target.files.write(path, byteArrayOf(1))
+            target.restore(backup, BackupScope.COMICS to RestoreMode.MERGE)
+            target.transaction.recover()
+            assertContentEquals("complete".encodeToByteArray(), target.files.read(path, 100))
+            assertNull(target.files.read("$path.complete", 256))
+            assertEquals(saved, DownloadRecords(target.docs, target.files).readComments("one"))
+            assertTrue(readBackupDocument<DownloadRecordsSnapshot>(comicIndex, target.docs.read(comicIndex)!!).comments.isEmpty())
+            target.files.write("$path.complete", ByteArray(257))
+            target.restore(backup, BackupScope.COMICS to RestoreMode.MERGE)
+            target.transaction.recover()
+            assertContentEquals("complete".encodeToByteArray(), target.files.read(path, 100))
+            assertNull(target.files.read("$path.complete", 256))
+        } }
+    }
+
     @Test fun desktopDocumentRoundTripCanExceedTheOldJsonArchiveLimit() = runTest {
         Device().use { source -> Device().use { target ->
             val host = DesktopPlatformHost()

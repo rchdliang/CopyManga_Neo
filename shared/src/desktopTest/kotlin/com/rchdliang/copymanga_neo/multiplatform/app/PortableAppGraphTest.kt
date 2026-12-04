@@ -19,6 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
@@ -55,6 +56,47 @@ internal fun services(root: Path) = PortableAppServices(
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PortableAppGraphTest {
+    @Test fun cancelledSearchRequestLeavesFirstPageAndPaginationRetryable() = runTest {
+        val root = Files.createTempDirectory("copymanga-search-cancel-")
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val graph = PortableAppGraph.create(services(root), backgroundScope)
+        var interrupted = true
+        val manga = object : MangaRepository by graph.repositories.manga {
+            override suspend fun searchComicPage(query: String, page: Int, queryType: QueryType?, offset: Int?): Result<ComicPage> {
+                if (interrupted) throw kotlinx.coroutines.CancellationException("retired transport")
+                return Result.success(ComicPage(emptyList(), if (page == 1) 20 else null))
+            }
+        }
+        val model = com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchViewModel(
+            manga, graph.repositories.discovery, androidx.lifecycle.SavedStateHandle(), graph.repositories.appSettings, autoStart = false
+        )
+        try {
+            model.search("comic")
+            runCurrent()
+            assertFalse(model.uiState.value.isLoading)
+            assertNotNull(model.uiState.value.error)
+            interrupted = false
+            model.search("comic")
+            runCurrent()
+            assertTrue(model.uiState.value.hasMore)
+            interrupted = true
+            model.loadMore()
+            runCurrent()
+            assertFalse(model.uiState.value.isLoadingMore)
+            assertNotNull(model.uiState.value.loadMoreError)
+            interrupted = false
+            model.loadMore()
+            runCurrent()
+            assertFalse(model.uiState.value.hasMore)
+            assertNull(model.uiState.value.loadMoreError)
+        } finally {
+            model.viewModelScope.cancel()
+            graph.shutdown()
+            Dispatchers.resetMain()
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun activeHomeCanRequestOffMainBeforeUiCollectionButInactiveHomeWaitsForStart() = runTest {
         val root = Files.createTempDirectory("copymanga-home-start-")
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -211,10 +253,23 @@ class PortableAppGraphTest {
                     .let { if (sort.descending) it else it.reversed() })
             }
         }
+        val settings = graph.repositories.appSettings
+        val savedSort = MutableStateFlow<FavoritesSort?>(null)
+        val savedKind = MutableStateFlow<Boolean?>(null)
+        val observedSettings = object : com.rchdliang.copymanga_neo.domain.repository.AppSettingsRepository by settings {
+            override suspend fun setFavoritesSort(sort: FavoritesSort) =
+                settings.setFavoritesSort(sort).onSuccess { savedSort.value = sort }
+            override suspend fun setFavoritesNovelSelected(selected: Boolean) =
+                settings.setFavoritesNovelSelected(selected).onSuccess { savedKind.value = selected }
+        }
         val model = com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesViewModel(
             manga, users, graph.repositories.readingProgress, novelShelf,
-            graph.repositories.appSettings, localReading, graph.repositories.sessions, graph.repositories.shelfReading, autoStart = false)
+            observedSettings, localReading, graph.repositories.sessions, graph.repositories.shelfReading, autoStart = false)
         try {
+            backgroundScope.launch { model.updatedCount.collect {} }
+            runCurrent()
+            assertEquals(0, localRecords.subscriptionCount.value, "导航角标不订阅本地书库")
+            backgroundScope.launch { model.uiState.collect {} }
             runCurrent()
             assertTrue(model.uiState.value.isLoggedIn)
             assertTrue(model.uiState.value.isLoading)
@@ -263,7 +318,8 @@ class PortableAppGraphTest {
             assertEquals("Latest", model.uiState.value.novelReadingProgress["novel-1"]?.name)
             model.selectKind(com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesKind.NOVEL)
             runCurrent()
-            assertTrue(graph.repositories.appSettings.getFavoritesNovelSelected().getOrThrow())
+            savedKind.first { it == true }
+            assertTrue(settings.getFavoritesNovelSelected().getOrThrow())
             assertEquals(listOf(FavoritesSort.UPDATED), comicSorts.toList())
             assertTrue(novelSorts.all { it == FavoritesSort.UPDATED })
             model.enterSelectionMode(1)
@@ -276,7 +332,8 @@ class PortableAppGraphTest {
             assertEquals(listOf(0, 1, 1, 2, 0, 1, 2), novelOffsets)
             assertEquals(List(3) { FavoritesSort.READ }, novelSorts.takeLast(3))
             assertEquals(listOf(FavoritesSort.UPDATED, FavoritesSort.READ), comicSorts.toList())
-            assertEquals(FavoritesSort.READ, graph.repositories.appSettings.getFavoritesSort().getOrThrow())
+            savedSort.first { it == FavoritesSort.READ }
+            assertEquals(FavoritesSort.READ, settings.getFavoritesSort().getOrThrow())
             val completeComicRequests = calls.get()
             val completeNovelRequests = novelOffsets.size
             model.selectSort(FavoritesSort.READ_ASC)
@@ -285,7 +342,8 @@ class PortableAppGraphTest {
             assertEquals(listOf(3, 2, 1), model.uiState.value.novels.map { it.collectId })
             assertEquals(completeComicRequests, calls.get())
             assertEquals(completeNovelRequests, novelOffsets.size)
-            assertEquals(FavoritesSort.READ_ASC, graph.repositories.appSettings.getFavoritesSort().getOrThrow())
+            savedSort.first { it == FavoritesSort.READ_ASC }
+            assertEquals(FavoritesSort.READ_ASC, settings.getFavoritesSort().getOrThrow())
             delayOldPage = true
             model.selectSort(FavoritesSort.UPDATED)
             runCurrent()
@@ -733,12 +791,22 @@ class PortableAppGraphTest {
                 emit(listOf(book))
             }
         }
-        val model = DownloadsViewModel(repository, graph.repositories.novels, graph.repositories.sessions)
+        val releaseIndex = CompletableDeferred<Unit>()
+        val novels = object : com.rchdliang.copymanga_neo.domain.repository.NovelRepository by graph.repositories.novels {
+            override suspend fun refreshCachedVolumes(): Result<Unit> {
+                releaseIndex.await()
+                return Result.success(Unit)
+            }
+        }
+        val model = DownloadsViewModel(repository, novels, graph.repositories.sessions)
         try {
             model.uiState.first { !it.isLoading }
             assertNotNull(model.uiState.value.loadError)
             assertFalse(model.uiState.value.isLoading)
-            fail = false; model.reload(); model.uiState.first { !it.isLoading }
+            fail = false; model.reload()
+            model.uiState.first { it.isLoading && it.downloadedBooks.isNotEmpty() }
+            releaseIndex.complete(Unit)
+            model.uiState.first { !it.isLoading }
             assertNull(model.uiState.value.loadError)
             assertEquals(1, model.uiState.value.downloadedBooks.size)
             fail = true; model.reload(); model.uiState.first { !it.isLoading }
@@ -991,9 +1059,9 @@ class PortableAppGraphTest {
                 }
             }
             val cache = object : CacheStorage by original.cache {
-                override suspend fun list(prefix: String): List<String> {
+                override suspend fun childDirectories(prefix: String): List<String> {
                     cacheScans.incrementAndGet()
-                    return original.cache.list(prefix)
+                    return original.cache.childDirectories(prefix)
                 }
             }
             val graph = PortableAppGraph.create(original.copy(documents = delayed, cache = cache), backgroundScope)

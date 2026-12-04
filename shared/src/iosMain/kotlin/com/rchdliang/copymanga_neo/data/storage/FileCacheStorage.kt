@@ -5,8 +5,21 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import platform.posix.EINTR
+import platform.posix.O_CREAT
+import platform.posix.O_EXCL
+import platform.posix.O_WRONLY
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.fsync
 import platform.posix.memcpy
+import platform.posix.open
+import platform.posix.rename
+import platform.posix.unlink
 
 /** Foundation atomic replacement in the app sandbox; no image bytes leave the device. */
 class FileCacheStorage(directory: String, appDataDirectory: String = directory) : CacheStorage {
@@ -43,6 +56,45 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
         else bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         check(data.writeToFile(target, true)) { "Atomic cache write failed" }
     }
+    override suspend fun writeStream(
+        path: String, publish: (suspend (suspend () -> Unit) -> Unit)?,
+        produce: suspend (suspend (ByteArray) -> Unit) -> Unit
+    ): Unit = withContext(Dispatchers.IO) {
+        val target = path(path)
+        val parent = target.substringBeforeLast('/')
+        check(files.createDirectoryAtPath(parent, true, null, null)) { "Cannot create cache directory" }
+        val temporary = "$parent/.write-${NSUUID().UUIDString}.tmp"
+        val fd = open(temporary, O_WRONLY or O_CREAT or O_EXCL, 0x180u)
+        check(fd >= 0) { "Cannot create temporary cache file" }
+        try {
+            try {
+                produce { chunk ->
+                    currentCoroutineContext().ensureActive()
+                    chunk.usePinned { pinned ->
+                        var offset = 0
+                        while (offset < chunk.size) {
+                            val count = platform.posix.write(fd, pinned.addressOf(offset), (chunk.size - offset).toULong())
+                            if (count < 0 && errno == EINTR) continue
+                            check(count > 0) { "Cannot write temporary cache file" }
+                            offset += count.toInt()
+                        }
+                    }
+                }
+                check(fsync(fd) == 0) { "Cannot flush temporary cache file" }
+            } finally {
+                check(close(fd) == 0) { "Cannot close temporary cache file" }
+            }
+            val commit: suspend () -> Unit = {
+                currentCoroutineContext().ensureActive()
+                check(rename(temporary, target) == 0) { "Atomic cache publication failed" }
+            }
+            if (publish == null) commit() else publish(commit)
+        } finally {
+            unlink(temporary)
+        }
+        Unit
+    }
+
     override suspend fun list(prefix: String): List<String> {
         val directory = path(prefix, allowEmpty = true)
         if (!files.fileExistsAtPath(directory)) return emptyList()
@@ -58,6 +110,16 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
             }
         }
     }
+    override suspend fun childDirectories(prefix: String): List<String> = withContext(Dispatchers.IO) {
+        val directory = path(prefix, allowEmpty = true)
+        if (!files.fileExistsAtPath(directory)) return@withContext emptyList()
+        val names = files.contentsOfDirectoryAtPath(directory, null) ?: error("Cannot enumerate cache directory")
+        names.filterIsInstance<String>().mapNotNull { name ->
+            if (attributes("$directory/$name")[NSFileType] != NSFileTypeDirectory) null
+            else if (prefix.isEmpty()) name else "$prefix/$name"
+        }
+    }
+
     override suspend fun remove(path: String) {
         val target = path(path, allowEmpty = true)
         if (files.fileExistsAtPath(target)) check(files.removeItemAtPath(target, null)) { "Cache deletion failed" }

@@ -2,7 +2,6 @@ package com.rchdliang.copymanga_neo.data.novel.portable.cache
 
 import com.rchdliang.copymanga_neo.data.novel.portable.PortableNovelCache
 import com.rchdliang.copymanga_neo.data.novel.portable.NovelImageWriter
-import com.rchdliang.copymanga_neo.data.novel.portable.CachedNovelSnapshot
 import com.rchdliang.copymanga_neo.data.novel.portable.PortableNovelJson
 import com.rchdliang.copymanga_neo.data.storage.CacheStorage
 import com.rchdliang.copymanga_neo.domain.model.*
@@ -10,15 +9,14 @@ import com.rchdliang.copymanga_neo.domain.platform.PlatformIOException
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.reading.ReadingContentHash
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.*
 
 @Serializable
 private data class MetadataDocument(val accessed: Long, val value: kotlinx.serialization.json.JsonElement)
@@ -41,8 +39,7 @@ private data class VolumeManifest(
 )
 
 /**
- * Shared public volume cache. Mode and owner retain provenance only; every read validates
- * book/volume identity, raw text digest, official ranges and individual image digests.
+ * Lists read manifests. Opening a volume validates its text, and backups verify all selected bytes.
  */
 class VerifiedPortableNovelCache(
     private val storage: CacheStorage,
@@ -71,40 +68,47 @@ class VerifiedPortableNovelCache(
         storage.write("$directory/manifest.json", bytes)
     }
     private data class Loaded(val manifest: VolumeManifest, val reading: NovelReadingVolume)
-    private suspend fun load(directory: String, repair: Boolean = true): Loaded? {
-        var manifest = manifest(directory) ?: return null
+    private suspend fun load(directory: String, verifyImages: Boolean = false): Loaded? {
+        val manifest = manifest(directory) ?: return null
         require(manifest.version == 3) { "小说缓存格式无效" }
         require(digestPattern.matches(manifest.textHash) && manifest.textFile == "text.${manifest.textHash}.txt") {
             "小说缓存正文身份无效"
         }
         val bytes = storage.read("$directory/${manifest.textFile}", TEXT_LIMIT)
             ?: throw PlatformIOException("小说缓存正文缺失")
-        require(ReadingContentHash.sha256(bytes) == manifest.textHash) { "小说缓存正文校验失败" }
-        val reading = PortableNovelJson.parseReading(manifest.result.toString(), bytes)
+        val reading = withContext(Dispatchers.Default) {
+            require(ReadingContentHash.sha256(bytes) == manifest.textHash) { "小说缓存正文校验失败" }
+            PortableNovelJson.parseReading(manifest.result.toString(), bytes)
+        }
         require(directory == directory(reading.book.path, reading.volume.id)) {
             "小说缓存身份无效"
         }
+        return Loaded(manifest, withImageLocations(directory, manifest, reading, verifyImages))
+    }
+
+    private suspend fun withImageLocations(
+        directory: String, manifest: VolumeManifest, reading: NovelReadingVolume, verifyImages: Boolean = false
+    ): NovelReadingVolume {
         val urls = reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.distinct()
-        val validImages = linkedMapOf<String, String>()
         val locations = linkedMapOf<String, String>()
         for (url in urls) {
             val key = NovelTextDocument.sha256(url)
             val hash = manifest.images[key]?.takeIf { digestPattern.matches(it) } ?: continue
             val imagePath = "$directory/$key.img"
-            try {
-                val image = storage.read(imagePath, IMAGE_LIMIT) ?: continue
-                if (ReadingContentHash.sha256(image) == hash) {
-                    validImages[key] = hash
-                    locations[url] = storage.imageLocation(imagePath)
+            if (verifyImages) {
+                val bytes = requireNotNull(storage.read(imagePath, IMAGE_LIMIT)) { "已下载小说插图缺失" }
+                require(withContext(Dispatchers.Default) { ReadingContentHash.sha256(bytes) } == hash) { "已下载小说插图校验失败" }
+                locations[url] = storage.imageLocation(imagePath)
+            } else {
+                try {
+                    if ((storage.sizeOrNull(imagePath) ?: 0L) > 0) locations[url] = storage.imageLocation(imagePath)
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) {
+                    // A temporary file-provider failure must not remove the manifest entry.
                 }
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { /* Keep the text readable; report this image as uncached. */ }
+            }
         }
-        if (repair && manifest.images != validImages) {
-            manifest = manifest.copy(images = validImages)
-            writeManifest(directory, manifest)
-        }
-        return Loaded(manifest, reading.copy(cachedImages = locations, offlineReady = locations.size == urls.size))
+        return reading.copy(cachedImages = locations, offlineReady = locations.size == urls.size)
     }
     private suspend fun clean(directory: String, manifest: VolumeManifest) {
         val retained = manifest.images.keys.map { "$directory/$it.img" }.toSet() +
@@ -115,7 +119,9 @@ class VerifiedPortableNovelCache(
         val dir = directory(path, id)
         val loaded = load(dir) ?: return@withLock null
         require(loaded.reading.book.path == path && loaded.reading.volume.id == id) { "小说缓存身份不一致" }
-        writeManifest(dir, loaded.manifest.copy(lastAccessed = now()))
+        try { writeManifest(dir, loaded.manifest.copy(lastAccessed = now())) }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { /* Access time is optional for an already readable volume. */ }
         loaded.reading
     }
     override suspend fun publish(
@@ -127,25 +133,27 @@ class VerifiedPortableNovelCache(
         }
         val dir = directory(path, id)
         // Validate before either file is published, retaining the prior revision on any failure.
-        val reading = PortableNovelJson.parseReading(metadataJson, textBytes)
+        val reading = withContext(Dispatchers.Default) { PortableNovelJson.parseReading(metadataJson, textBytes) }
         require(reading.book.path == path && reading.volume.id == id) { "官方返回的小说或分卷标识不一致" }
         // Corrupt metadata must not block a validated network replacement. Do not remove the
         // previous files: the atomic manifest write below remains the publication boundary.
         val previous = try { manifest(dir) }
             catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { null }
-        val hash = ReadingContentHash.sha256(textBytes)
+            catch (_: kotlinx.serialization.SerializationException) { null }
+            catch (_: CharacterCodingException) { null }
+        val hash = withContext(Dispatchers.Default) { ReadingContentHash.sha256(textBytes) }
+        val currentImages = reading.sections.filter { it.type == 2 }.mapNotNull { it.image }
+            .mapTo(hashSetOf()) { NovelTextDocument.sha256(it) }
         val manifest = VolumeManifest(
             mode = mode, owner = owner, lastAccessed = now(),
             result = Json.parseToJsonElement(metadataJson).jsonObject,
-            textHash = hash, textFile = "text.$hash.txt", images = previous?.images.orEmpty(),
+            textHash = hash, textFile = "text.$hash.txt", images = previous?.images.orEmpty().filterKeys { it in currentImages },
             downloadRequested = previous?.downloadRequested ?: false
         )
         storage.write("$dir/${manifest.textFile}", textBytes)
         writeManifest(dir, manifest)
-        val loaded = requireNotNull(load(dir))
-        clean(dir, loaded.manifest)
-        loaded.reading
+        clean(dir, manifest)
+        withImageLocations(dir, manifest, reading)
     }
     override suspend fun imageWriter(path: String, id: String): NovelImageWriter {
         val dir = directory(path, id)
@@ -165,8 +173,7 @@ class VerifiedPortableNovelCache(
                 val manifest = loaded.manifest.copy(lastAccessed = latest.lastAccessed, downloadRequested = latest.downloadRequested,
                     images = loaded.manifest.images + (key to ReadingContentHash.sha256(bytes)))
                 storage.write(imagePath, bytes)
-                // Verify only the newly persisted resource. Explicit reads, backups and full
-                // refreshes still revalidate all text and image hashes from storage.
+                // Verify the newly written resource before publishing its receipt.
                 val persisted = storage.read(imagePath, IMAGE_LIMIT)
                 check(persisted != null && persisted.contentEquals(bytes)) { "小说插图写入校验失败" }
                 writeManifest(dir, manifest)
@@ -180,42 +187,55 @@ class VerifiedPortableNovelCache(
 
     override suspend fun markDownloadRequested(mode: RequestMode, owner: String, path: String, id: String) = mutex.withLock {
         val dir = directory(path, id)
-        val loaded = load(dir) ?: throw PlatformIOException("请先缓存小说正文")
-        writeManifest(dir, loaded.manifest.copy(downloadRequested = true))
+        val stored = manifest(dir) ?: throw PlatformIOException("请先缓存小说正文")
+        if (!stored.downloadRequested) writeManifest(dir, stored.copy(downloadRequested = true))
     }
-    override suspend fun snapshot(path: String, id: String): CachedNovelSnapshot? = mutex.withLock {
-        snapshot(directory(path, id))
+    override suspend fun info(path: String, id: String): NovelCachedVolume? = mutex.withLock {
+        val dir = directory(path, id)
+        withContext(Dispatchers.Default) { readInfo(dir) }
     }
 
-    private suspend fun scan(): List<NovelCachedVolume> = storage.list(root)
-        .filter { it.endsWith("/manifest.json") && digestPattern.matches(it.removeSuffix("/manifest.json").substringAfterLast('/')) }
-        .mapNotNull { path ->
-            val directory = path.removeSuffix("/manifest.json")
-            try {
-                snapshot(directory)?.info
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { null } // Never delete a manifest-backed volume because reading failed.
+    override suspend fun list(): List<NovelCachedVolume> = withContext(Dispatchers.Default) {
+        val directories = mutex.withLock { storage.childDirectories(root) }
+        directories.mapNotNull { dir ->
+            if (!digestPattern.matches(dir.substringAfterLast('/'))) return@mapNotNull null
+            mutex.withLock { readInfo(dir) }
         }.sortedByDescending { it.lastAccessedAt }
+    }
 
-    private suspend fun snapshot(directory: String): CachedNovelSnapshot? {
-        val loaded = load(directory) ?: return null
-        val info = NovelCachedVolume(
-            loaded.manifest.mode, loaded.manifest.owner, loaded.reading.book, loaded.reading.volume,
-            storage.list(directory).sumOf { storage.size(it) }, loaded.reading.cachedImages.size,
-            loaded.reading.sections.filter { it.type == 2 }.mapNotNull { it.image }.distinct().size,
-            loaded.manifest.lastAccessed, loaded.manifest.downloadRequested,
-            chapterCount = loaded.reading.directoryChapters().size
+    private suspend fun readInfo(dir: String): NovelCachedVolume? = try { info(dir) }
+        catch (_: IllegalArgumentException) { null } // An invalid manifest must not hide other volumes.
+        catch (_: CharacterCodingException) { null }
+
+    private suspend fun info(dir: String): NovelCachedVolume? {
+        val stored = manifest(dir) ?: return null
+        val book = PortableNovelJson.book(requireNotNull(stored.result["book"] as? JsonObject))
+        val volumeJson = requireNotNull(stored.result["volume"] as? JsonObject)
+        val volume = PortableNovelJson.volume(volumeJson)
+        require(stored.version == 3 && dir == directory(book.path, volume.id) &&
+            digestPattern.matches(stored.textHash) && stored.textFile == "text.${stored.textHash}.txt")
+        val contents = requireNotNull(volumeJson["contents"] as? JsonArray).map { it.jsonObject }
+        val images = contents.filter { it["content_type"]?.jsonPrimitive?.intOrNull == 2 }
+            .mapNotNull { PortableNovelJson.text(it, "content").takeIf(String::isNotBlank) }.distinct()
+        val cached = images.count { url ->
+            val key = NovelTextDocument.sha256(url)
+            stored.images[key]?.matches(digestPattern) == true
+        }
+        val chapters = contents.filter { it["content_type"]?.jsonPrimitive?.intOrNull == 1 }
+            .distinctBy { it["start_lines"] to it["end_lines"] }
+        return NovelCachedVolume(
+            stored.mode, stored.owner, book, volume, cached,
+            images.size, stored.lastAccessed, stored.downloadRequested, chapterCount = chapters.size
         )
-        return CachedNovelSnapshot(info, loaded.reading)
     }
     /** Holds the existing volume lock from enumeration through the last exported file. */
     internal suspend fun <T> withDownloadFiles(include: Set<String> = emptySet(), block: suspend (Map<String, List<String>>) -> T): T = mutex.withLock {
         val units = linkedMapOf<String, List<String>>()
-        for (path in storage.list(root).filter { it.endsWith("/manifest.json") }) {
-            val dir = path.removeSuffix("/manifest.json")
+        for (dir in storage.childDirectories(root)) {
+            val path = "$dir/manifest.json"
             val index = manifest(dir) ?: continue
             if (!index.downloadRequested && dir !in include) continue
-            val loaded = requireNotNull(load(dir, repair = false)) { "已下载小说正文缺失" }
+            val loaded = requireNotNull(load(dir, verifyImages = true)) { "已下载小说正文缺失" }
             require(loaded.reading.cachedImages.size == index.images.size) { "已下载小说插图校验失败" }
             units[dir] = listOf(path, "$dir/${index.textFile}") + index.images.keys.map { "$dir/$it.img" }
         }
@@ -246,14 +266,12 @@ class VerifiedPortableNovelCache(
         return json.encodeToString(merged).encodeToByteArray() to added.keys
     }
 
-    override suspend fun list(): List<NovelCachedVolume> = mutex.withLock { scan() }
     override suspend fun removeVolume(mode: RequestMode, owner: String, path: String, id: String) = mutex.withLock {
         storage.remove(directory(path, id))
     }
     override suspend fun removeBook(mode: RequestMode, owner: String, path: String) = mutex.withLock {
         // Read identities from manifests, even if a damaged text file makes a volume unlistable.
-        for (entry in storage.list(root).filter { it.endsWith("/manifest.json") }) {
-            val dir = entry.removeSuffix("/manifest.json")
+        for (dir in storage.childDirectories(root)) {
             val manifest = try { manifest(dir) } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { null }
                 ?: continue
             val book = (manifest.result["book"] as? JsonObject)?.let(PortableNovelJson::book) ?: continue
@@ -263,16 +281,16 @@ class VerifiedPortableNovelCache(
         }
     }
     private suspend fun temporaryVolumes(): Map<String, List<String>> =
-        storage.list(root).groupBy { it.substringBeforeLast('/') }.filterKeys { dir ->
-            if (!digestPattern.matches(dir.removePrefix("$root/"))) return@filterKeys false
+        storage.childDirectories(root).filter { dir ->
+            if (!digestPattern.matches(dir.removePrefix("$root/"))) return@filter false
             val status = try {
-                val bytes = storage.read("$dir/manifest.json", JSON_LIMIT) ?: return@filterKeys false
+                val bytes = storage.read("$dir/manifest.json", JSON_LIMIT) ?: return@filter false
                 json.decodeFromString<VolumeDownloadStatus>(bytes.decodeToString(throwOnInvalidSequence = true))
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: IllegalArgumentException) { return@filterKeys false }
-            catch (_: CharacterCodingException) { return@filterKeys false }
+            catch (_: IllegalArgumentException) { return@filter false }
+            catch (_: CharacterCodingException) { return@filter false }
             status.version == 3 && !status.requested
-        }
+        }.associateWith { storage.list(it) }
 
     override suspend fun clear() = mutex.withLock {
         cacheGeneration.value += 1

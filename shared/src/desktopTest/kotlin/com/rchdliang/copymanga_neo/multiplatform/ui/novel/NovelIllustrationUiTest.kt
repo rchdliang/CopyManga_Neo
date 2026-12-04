@@ -26,6 +26,8 @@ import coil3.decode.DataSource
 import coil3.PlatformContext
 import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
+import coil3.toUri
+import com.rchdliang.copymanga_neo.data.storage.FileCacheStorage
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppImageLoader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackEvent
@@ -423,6 +425,34 @@ class NovelIllustrationUiTest {
             onNodeWithContentDescription("关闭大图").assertIsDisplayed()
             onNodeWithContentDescription("按住看正文").assertIsDisplayed()
         } finally { loader.shutdown() }
+    }
+
+    @Test fun undecodableCachedIllustrationFallsBackToItsOriginalSource() = runSkikoComposeUiTest {
+        val broken = Files.createTempFile("novel-unreadable-", ".png")
+        Files.write(broken, byteArrayOf(1, 2, 3))
+        val fixture = File(requireNotNull(NovelIllustrationUiTest::class.java.getResource("/sr/thin-lines-source.png")).toURI())
+        val original = FileCacheStorage(fixture.parent).imageLocation(fixture.name)
+        assertEquals("file", original.toUri().scheme)
+        val section = image.copy(image = original)
+        val cached = volume.copy(sections = listOf(section), cachedImages = mapOf(original to broken.toString()))
+        val attempts = CopyOnWriteArrayList<String>()
+        var decoded = false
+        val loader = ImageLoader.Builder(PlatformContext.INSTANCE).components {
+            add(Interceptor { chain ->
+                attempts += chain.request.data.toString()
+                chain.proceed()
+            })
+        }.build()
+        try {
+            setContent {
+                CompositionLocalProvider(LocalAppImageLoader provides loader) {
+                    MaterialTheme { NovelReaderImage(cached, section, Modifier.fillMaxSize(), onDecodedSize = { decoded = true }) }
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) { decoded }
+            assertEquals(2, attempts.size)
+            assertEquals(original, attempts.last())
+        } finally { loader.shutdown(); Files.deleteIfExists(broken) }
     }
 
     @Test fun returningFromGalleryReusesTheFilteredGridThumbnail() = runSkikoComposeUiTest(size = Size(640f, 500f)) {

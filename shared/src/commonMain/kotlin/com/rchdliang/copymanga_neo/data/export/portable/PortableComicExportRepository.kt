@@ -97,7 +97,9 @@ class PortableComicExportRepository(
         for (chapter in selected) {
             found += chapter.uuid
             try {
-                chapters += prepareChapter(chapter)
+                val verified = downloads.getDownloadedChapter(chapter.uuid)
+                require(verified != null && verified.comicPathWord == path) { "图片未完整下载" }
+                chapters += prepareChapter(verified)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
