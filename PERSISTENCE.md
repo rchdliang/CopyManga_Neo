@@ -93,7 +93,7 @@ Android 版需要 HTTPS 地址。服务器应提供强 ETag，客户端用条件
 
 ## 平台存储边界
 
-- Android：普通文档在 `filesDir/shared-data/settings`，下载等内容在 `filesDir/shared-data/content`，图片缓存另在 `cacheDir/shared-images`。凭据使用 Android Keystore 与 AES-GCM，密文在 `noBackupFilesDir/shared-credentials.bin`。
+- Android：普通文档在 `filesDir/shared-data/settings`，下载等内容在 `filesDir/shared-data/content`，图片缓存另在 `cacheDir/shared-images`。凭据使用 Android Keystore 与 AES-GCM，密文在 `noBackupFilesDir/shared-credentials.bin`。 Android 系统云备份排除 `shared-data/content`，以便阅读记录和设置使用云备份额度。
 - Windows：普通数据由桌面宿主的数据目录管理；凭据通过当前用户 DPAPI 加密后存盘。Linux 使用 Secret Service/libsecret，不以普通明文文件替代；安全存储工具不可用时，桌面宿主只保留本次会话的内存凭据并提示用户。
 - iOS：普通数据在 Application Support 下的 `CopyMangaNeo` 目录，凭据使用 Keychain。这里只说明实现，不代表已完成实机验证。
 
