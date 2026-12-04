@@ -10,7 +10,6 @@
 - 桌面安装包使用对应操作系统及架构的 JDK；Windows EXE 安装向导需要 Inno Setup 6.5+，Linux DEB/RPM 需要系统打包工具。Windows 编译器可放入 PATH，也可通过环境变量 `ISCC` 指定 `ISCC.exe` 完整路径；标准的 Inno Setup 6 安装目录会自动检测。
 - CMP Android、Windows、Linux 的 Vulkan 画质修复需要 Python 3、CMake 和宿主 C++ 编译器；Windows 使用 Visual Studio C++ Build Tools，Linux 使用 GCC/Clang。Android NDK 版本来自版本目录，CMake 版本以应用构建脚本为准，可由已接受许可的 SDK 管理器安装。模型随包分发，首次构建需下载并编译固定版本的 glslang。Windows Native Image 自身的工具链要求仍按下文执行。
 - iOS 构建需要 macOS 和 Xcode；直接安装需要签名。未签名设备 IPA 可交给 SideStore / AltStore 使用用户自己的账号重签名。
-- 浏览器打包需要 Node.js、Yarn Classic 和生产优化所用的 Binaryen `wasm-opt`。可参考 [手动 CI](../.github/workflows/multiplatform-manual.yml) 的工具安装步骤。
 - 内存与并发默认值见 [gradle.properties](../gradle.properties)。内存受限时使用 `--max-workers=1`，不要同时运行多个平台构建。
 
 Android Studio 打开仓库根目录，完成 Gradle Sync 后选择 `app` 运行配置。修改构建脚本后重新同步；不要在仍运行的构建中改动输入文件。
@@ -102,7 +101,7 @@ Gradle / Kotlin 编译仍需要 JDK 21；Native Image 使用版本目录固定�
 ./gradlew :desktopApp:run -PenableAndroid=false
 ```
 
-`-PenableAndroid=false` 只排除 Android 应用模块 `:app`，适用于桌面、浏览器及独立 iOS 构建；`shared` 仍声明 Android 目标。该参数仅接受 `true` / `false`，默认 `true`。Linux 使用 `:desktopApp:packageDeb`、`:desktopApp:packageRpm`，输出位于 `desktopApp/build/compose/binaries`。
+`-PenableAndroid=false` 只排除 Android 应用模块 `:app`，适用于桌面及独立 iOS 构建；`shared` 仍声明 Android 目标。该参数仅接受 `true` / `false`，默认 `true`。Linux 使用 `:desktopApp:packageDeb`、`:desktopApp:packageRpm`，输出位于 `desktopApp/build/compose/binaries`。
 
 Windows x64 原生安装包在 Windows x64 上构建：
 
@@ -181,39 +180,13 @@ bash .github/scripts/build-ios-ipa.sh
 
 通过真机验收后，将已验收的同一 IPA 与校验文件附到对应提交的 GitHub Release；在此之前不自动发布未经验证的设备产物。免费侧载的刷新周期与数量限制以 SideStore / AltStore 当前说明为准。
 
-## 浏览器
-
-```sh
-./gradlew :shared:wasmJsBrowserDevelopmentRun -PenableAndroid=false
-./gradlew :shared:wasmJsBrowserDistribution -PenableAndroid=false
-```
-
-生产输出位于 `shared/build/dist/wasmJs/productionExecutable`。生产站点使用 HTTPS；本地开发可使用 localhost。开发和生产 webpack 任务请分开调用，避免共用 npm 输出产生冲突。
-
-漫画图片 CDN 未提供跨域许可，纯静态服务器无法供 Compose 画布读取这些图片。本地验证封面和详情页时，使用仓库提供的同源图片转发宿主：
-
-```sh
-./gradlew :shared:wasmJsBrowserDevelopmentExecutableDistribution -PenableAndroid=false
-node .github/scripts/serve-wasm.mjs shared/build/dist/wasmJs/developmentExecutable 8081
-```
-
-打开 `http://localhost:8081/`。该服务仅监听本机，启动时给页面启用 `copyMangaNeoConfig.imageProxy`；只转发指定漫画 CDN 的 HTTPS 公开图片，验证公网地址、图片签名和大小，不携带账号凭据、不跟随重定向。停止服务使用 Ctrl+C。也可将目录参数换成生产输出目录。
-
-普通静态托管不会自动开启图片转发；发布到其他宿主时需要部署同源 `/__copymanga_image?url=...` 图片服务并显式启用配置。不要把本地脚本直接开放到公网；公网部署需要独立的访问控制和资源限额。API、登录和章节目录仍由浏览器直连，仍受上游跨域策略约束。
-
-构建使用 PATH 中的 Node、Yarn 和 Binaryen；也可通过 `-Pcopymanga.nodeCommand=...`、`-Pcopymanga.yarnCommand=...`、`-Pcopymanga.binaryenCommand=...` 指定。保持自动工具下载关闭，以遵守设置中的仓库策略。
-
-宿主可在应用脚本之前设置 `globalThis.copyMangaNeoConfig.tapString`。本地 `shared/src/wasmJsMain/resources/copy-manga-config.local.js` 被忽略，但需要由本地页面显式加载。浏览器配置对访问者可见，不应包含账号凭据；配置不会解除 CORS、禁用请求头或代理限制。
-
-`gradle.properties` 中的 Wasm 增量链接配置及堆大小用于当前工具链。遇到旧链接缓存错误时，先停止构建，再只清理相关的生成链接缓存；不要删除源文件、账号数据或其他平台产物。
-
 ## CMP 自动构建及三端发布草稿
 
 [CMP builds and release draft](../.github/workflows/cmp-release.yml) 在每次推送到 `CMP` 分支时自动构建 Android 签名 Release APK、Windows x64 Native Image 安装程序和免安装 ZIP，产物可从该次 Actions 的 Artifacts 下载，保留七天。iOS ARM64 未签名 IPA 由手动多平台工作流选择 iOS 生成。一次推送包含多个提交时构建分支的最新提交；不同提交的推送不会互相取消。
 
 自动构建只监听 `push.branches: [CMP]`，不监听标签或 PR：同时推送 CMP 分支和 `v*` 标签只启动一次自动构建；之后给同一提交补推标签也不会再次构建。标签本身不会创建 Release。普通推送不校验已有发布目标，也不创建或更新发布草稿，因此同一主版本可以持续提交构建。
 
-手动发布只允许选择 `CMP` 分支，复用运行开始时同一提交已成功的 Android/Windows 自动构建和 iOS 手动构建产物，不再编译或打包。本流程不包含 Linux、Wasm；原 Android 自动工作流和多平台手动测试工作流保持独立。
+手动发布只允许选择 `CMP` 分支，复用运行开始时同一提交已成功的 Android/Windows 自动构建和 iOS 手动构建产物，不再编译或打包。原 Android 自动工作流和多平台手动测试工作流保持独立。
 
 如已创建 `v<数字发布版本>` 标签，手动运行时可填写 `release_tag`。此时发布工具仍取自选定的 CMP 提交，但版本配置、提交数和三端产物均固定取自该标签对应提交，并验证标签名称与其版本配置一致；不会移动标签或改用较新的应用产物。留空时沿用运行开始时的 CMP 提交。此功能用于在更新发布工具后继续发布已经完成构建的标签版本。
 
@@ -256,7 +229,7 @@ README 使用 Android 平板实机截图。更新三张阅读设置图时，运�
 
 - [Android 工作流](../.github/workflows/android-ci-release.yml) 定义 Android 的自动构建与标签发布行为。
 - [CMP builds and release draft](../.github/workflows/cmp-release.yml) 在 CMP 分支推送时自动构建 Android/Windows 安装包，标签推送不重复触发；手动运行汇总同一提交的成功自动构建及 iOS 手动构建产物，创建三端发布草稿。
-- [手动多平台工作流](../.github/workflows/multiplatform-manual.yml) 仅由 `workflow_dispatch` 触发，可选 Android、Windows、macOS、Linux、Wasm 和 iOS；产物保留七天，不负责发布、部署或设备安装。
+- [手动多平台工作流](../.github/workflows/multiplatform-manual.yml) 仅由 `workflow_dispatch` 触发，可选 Android、Windows、macOS、Linux 和 iOS；产物保留七天，不负责发布、部署或设备安装。
 - 手动工作流须先存在于默认分支，之后才能选择其他分支运行。Android 签名任务只应运行可信代码，使用现有签名 Secrets；iOS 产物为未签名 ARM64 设备 IPA，仍须用户重签名及真机验收。
 - 平台和工具版本、任务与产物路径以工作流源码为准，不在文档中复制一套版本表。
 
@@ -265,7 +238,6 @@ README 使用 Android 平板实机截图。更新三张阅读设置图时，运�
 ```sh
 ./gradlew :shared:desktopTest -PenableAndroid=false
 ./gradlew :app:testDebugUnitTest :app:lintDebug
-node --test tests/host/browser-activation.test.mjs
 python -m unittest discover -s tests/ci -p 'test_*.py'
 ```
 

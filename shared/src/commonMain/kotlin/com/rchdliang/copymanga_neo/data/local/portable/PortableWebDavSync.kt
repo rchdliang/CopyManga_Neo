@@ -116,7 +116,7 @@ internal class PortableWebDavSync(
         if (secureStorage != null) {
             secureStorage.writeEnvelope(webDavJson.encodeToString(WebDavConnection(settings, secret.orEmpty())))
         } else {
-            // Browsers and desktops without a keyring remember only the public connection details.
+            // Without a keyring, only the public connection details survive a restart.
             device.update { it.copy(sessionSettings = settings) }.getOrThrow()
         }
         val old = state.value

@@ -10,7 +10,7 @@ data class StorageUsage(
     val capacityBytes: Long? = null,
     val appUsedBytes: Long? = null
 ) {
-    /** 容量与可用量属于同一存储位置，浏览器使用当前站点配额。 */
+    /** 容量与可用量属于同一存储位置。 */
     val usedBytes: Long?
         get() = capacityBytes?.takeIf { it > 0 && availableBytes in 0..it }?.minus(availableBytes)
 }

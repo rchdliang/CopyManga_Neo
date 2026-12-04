@@ -53,8 +53,7 @@ enum class ReaderImageSaveTarget(val label: String, val destination: String?) {
     DEFAULT("保存图片", null),
     ANDROID_ALBUM("保存到相册", "Pictures/CopyManga Neo"),
     PHOTOS("保存到相册", "系统照片图库"),
-    PICTURES("保存到图片文件夹", "Pictures/CopyManga Neo"),
-    BROWSER("保存图片", "使用浏览器的保存方式")
+    PICTURES("保存到图片文件夹", "Pictures/CopyManga Neo")
 }
 
 /** Keys are local to a reader route; the modal lifecycle must not clear inline drafts. */
@@ -63,7 +62,7 @@ internal object ReaderCommentModelKeys {
     fun inline(chapterId: String) = "reader-inline:$chapterId"
 }
 
-/** A Windows drive letter is a file path, not a URI scheme; preserve browser object/data URLs. */
+/** A Windows drive letter is a file path, not a URI scheme; preserve URIs supplied by platform image loaders. */
 fun readerImageData(source: String): Any {
     val windowsPath = Regex("^[A-Za-z]:[\\\\/]").containsMatchIn(source) || source.startsWith("\\\\")
     val uri = Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(source)

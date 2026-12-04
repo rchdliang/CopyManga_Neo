@@ -9,7 +9,9 @@ import kotlinx.coroutines.ensureActive
  * CRC and sizes precede each entry, so even sequential ZIP readers can open the output.
  * Only central-directory metadata and one source chunk are retained in memory.
  */
-internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
+internal class StreamingZip(
+    private val write: suspend (ByteArray) -> Unit
+) {
     internal data class Entry(val name: ByteArray, val size: Long, val crc: Long, val offset: Long)
     private val entries = mutableListOf<Entry>()
     internal val entryCount get() = entries.size
@@ -17,8 +19,40 @@ internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
         private set
     private var position = 0L
     private var finished = false
-    private suspend fun emit(bytes: ByteArray) { write(bytes); position += bytes.size }
+    private suspend fun emit(bytes: ByteArray) {
+        currentCoroutineContext().ensureActive()
+        write(bytes)
+        position += bytes.size
+    }
+
+    /** The caller owns this data through the write, so the same bytes only need one CRC pass. */
+    suspend fun entry(name: String, bytes: ByteArray) {
+        val crc = ExportCrc32()
+        var offset = 0
+        while (offset < bytes.size) {
+            currentCoroutineContext().ensureActive()
+            val count = minOf(64 * 1024, bytes.size - offset)
+            crc.update(bytes, offset, count)
+            offset += count
+        }
+        writeEntry(name, bytes.size.toLong(), crc.value) { emit(bytes) }
+    }
+
     suspend fun entry(name: String, size: Long, crc: Long, copy: suspend (suspend (ByteArray) -> Unit) -> Unit) {
+        writeEntry(name, size, crc) {
+            var copied = 0L
+            val actualCrc = ExportCrc32()
+            copy { chunk ->
+                if (copied > size - chunk.size) throw PlatformIOException("图片读取长度已变化")
+                actualCrc.update(chunk)
+                emit(chunk)
+                copied += chunk.size
+            }
+            if (copied != size || actualCrc.value != crc) throw PlatformIOException("图片在导出时发生变化")
+        }
+    }
+
+    private suspend fun writeEntry(name: String, size: Long, crc: Long, writeContent: suspend () -> Unit) {
         check(!finished); require(size >= 0 && crc in 0..MAX32)
         require(!name.startsWith('/') && name.split('/').none { it == ".." || it.isEmpty() })
         val encoded = name.encodeToByteArray(); require(encoded.size <= 65535)
@@ -30,19 +64,16 @@ internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
             u32(crc); u32(if (large) MAX32 else size); u32(if (large) MAX32 else size)
             u16(encoded.size); u16(extra.size); bytes(encoded); bytes(extra)
         })
-        var copied = 0L; val actualCrc = ExportCrc32()
-        copy { chunk ->
-            currentCoroutineContext().ensureActive()
-            if (copied > size - chunk.size) throw PlatformIOException("图片读取长度已变化")
-            actualCrc.update(chunk); emit(chunk); copied += chunk.size
-        }
-        if (copied != size || actualCrc.value != crc) throw PlatformIOException("图片在导出时发生变化")
+        writeContent()
         entries += Entry(encoded, size, crc, offset)
         nameBytesTotal += encoded.size
     }
     suspend fun finish() {
         check(!finished); finished = true
-        writeDirectory(entries, position, write)
+        writeDirectory(entries, position) { bytes ->
+            currentCoroutineContext().ensureActive()
+            write(bytes)
+        }
     }
     private class Record {
         private val values = ArrayList<Byte>()
@@ -93,7 +124,11 @@ internal class StreamingZip(private val write: suspend (ByteArray) -> Unit) {
 internal class ExportCrc32 {
     private var crc = -1
     val value: Long get() = crc.inv().toLong() and 0xffff_ffffL
-    fun update(bytes: ByteArray) { for (byte in bytes) crc = table[(crc xor byte.toInt()) and 255] xor (crc ushr 8) }
+    fun update(bytes: ByteArray, offset: Int = 0, count: Int = bytes.size) {
+        for (index in offset until offset + count) {
+            crc = table[(crc xor bytes[index].toInt()) and 255] xor (crc ushr 8)
+        }
+    }
     companion object {
         private val table = IntArray(256) { index ->
             var value = index; repeat(8) { value = if (value and 1 != 0) (value ushr 1) xor 0xedb88320.toInt() else value ushr 1 }; value
@@ -111,13 +146,16 @@ internal suspend fun writeComicArchive(
     for (chapter in unit.chapters) {
         onChapter("${unit.comic.name}／${chapter.name}")
         for ((index, page) in chapter.pages.withIndex()) {
-            val crc = ExportCrc32(); readPage(page) { crc.update(it) }
+            val crc = ExportCrc32()
+            readPage(page) { chunk ->
+                currentCoroutineContext().ensureActive()
+                crc.update(chunk)
+            }
             zip.entry(exportArchivePageName(unit.comic, chapter, index, page, format), page.size, crc.value) { emit ->
                 readPage(page) { chunk -> emit(chunk); onBytes(chunk.size.toLong()) }
             }
         }
     }
-    val manifest = exportManifest(unit).encodeToByteArray(); val crc = ExportCrc32().apply { update(manifest) }
-    zip.entry("manifest.json", manifest.size.toLong(), crc.value) { it(manifest) }
+    zip.entry("manifest.json", exportManifest(unit).encodeToByteArray())
     zip.finish()
 }

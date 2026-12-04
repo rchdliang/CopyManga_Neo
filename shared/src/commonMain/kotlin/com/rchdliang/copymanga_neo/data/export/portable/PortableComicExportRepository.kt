@@ -70,28 +70,55 @@ class PortableComicExportRepository(
         restoration.await()
         val skipped = mutableListOf<String>()
         val found = mutableSetOf<String>()
-        val comics = request.comics.distinct().mapNotNull { path ->
+        val comics = mutableListOf<ComicExportComic>()
+        for (path in request.comics.distinct()) {
             currentCoroutineContext().ensureActive()
-            val comic = downloads.getDownloadedComic(path)
-            if (comic == null) { skipped += "$path：没有本地漫画记录"; return@mapNotNull null }
-            val chapters = downloads.getDownloadedChapters(path)
-                .filter { request.chapters == null || it.uuid in request.chapters }
-                .sortedWith(compareBy({ it.groupPathWord.orEmpty() }, { it.index }, { it.uuid }))
-                .mapNotNull { chapter ->
-                    found += chapter.uuid
-                    try {
-                        require(chapter.imageCount > 0 && chapter.imagePaths.size == chapter.imageCount) { "图片未完整下载" }
-                        val pages = chapter.imagePaths.map { source -> currentCoroutineContext().ensureActive(); io.inspect(source) }
-                        ComicExportChapter(chapter.uuid, chapter.name, chapter.index, chapter.groupPathWord?.ifBlank { null } ?: "未分组", pages)
-                    } catch (cancel: CancellationException) { throw cancel }
-                    catch (error: Exception) { skipped += "${comic.name}／${chapter.name}：${error.message}"; null }
-                }
-            if (chapters.isEmpty()) null else ComicExportComic(path, comic.name, comic.authorNames, chapters)
+            val comic = prepareComic(path, request.chapters, found, skipped)
+            if (comic != null) comics += comic
         }
         request.chapters?.minus(found)?.takeIf { it.isNotEmpty() }?.let { skipped += "${it.size} 个所选章节没有下载记录" }
         if (comics.isEmpty()) throw PlatformIOException("没有完整下载、可导出的章节")
         ComicExportPlan(comics, skipped)
     }
+
+    // Keep the comic, chapter and page loops in separate coroutine state machines for Native Image.
+    private suspend fun prepareComic(
+        path: String, selectedChapters: Set<String>?, found: MutableSet<String>,
+        skipped: MutableList<String>
+    ): ComicExportComic? {
+        val comic = downloads.getDownloadedComic(path)
+        if (comic == null) {
+            skipped += "$path：没有本地漫画记录"
+            return null
+        }
+        val selected = downloads.getDownloadedChapters(path)
+            .filter { selectedChapters == null || it.uuid in selectedChapters }
+            .sortedWith(compareBy({ it.groupPathWord.orEmpty() }, { it.index }, { it.uuid }))
+        val chapters = mutableListOf<ComicExportChapter>()
+        for (chapter in selected) {
+            found += chapter.uuid
+            try {
+                chapters += prepareChapter(chapter)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                skipped += "${comic.name}／${chapter.name}：${error.message}"
+            }
+        }
+        if (chapters.isEmpty()) return null
+        return ComicExportComic(path, comic.name, comic.authorNames, chapters)
+    }
+
+    private suspend fun prepareChapter(chapter: DownloadedChapterInfo): ComicExportChapter {
+        require(chapter.imageCount > 0 && chapter.imagePaths.size == chapter.imageCount) { "图片未完整下载" }
+        val pages = ArrayList<ComicExportPage>(chapter.imageCount)
+        for (source in chapter.imagePaths) {
+            currentCoroutineContext().ensureActive()
+            pages += io.inspect(source)
+        }
+        return ComicExportChapter(chapter.uuid, chapter.name, chapter.index, chapter.groupPathWord?.ifBlank { null } ?: "未分组", pages)
+    }
+
     override suspend fun saveDraft(plan: ComicExportPlan, outputs: List<ComicExportOutput>): Result<String> = attempt {
         restoration.await()
         val id = Uuid.random().toString()
@@ -226,7 +253,9 @@ class PortableComicExportRepository(
             if (!mutable.value.running) { mutable.value = ComicExportState(); persist() }
         }
     }
-    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try { Result.success(block()) }
-    catch (cancel: CancellationException) { throw cancel }
-    catch (error: Exception) { Result.failure(error) }
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = withContext(Dispatchers.Default) {
+        try { Result.success(block()) }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (error: Exception) { Result.failure(error) }
+    }
 }

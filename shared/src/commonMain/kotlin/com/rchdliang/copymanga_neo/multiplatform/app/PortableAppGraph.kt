@@ -47,12 +47,11 @@ data class PortableAppServices(
     val debugBuild: Boolean = false,
     val beforeExport: suspend () -> Unit = {},
     val webApiUserAgent: String = CopyMangaNetworkConfig.WEB_API_USER_AGENT,
-    val webOnly: Boolean = false,
     val startupTrace: StartupTrace = StartupTrace.None,
     val onAppSettingsReady: (AppSettings) -> Unit = {}
 )
 
-/** Thread-safe closeable resource pool, also available on Native and Wasm without JVM collections. */
+/** Thread-safe closeable resource pool. */
 private class AppResourcePool<K, V : Any>(private val dispose: (V) -> Unit) {
     private val values = MutableStateFlow<Map<K, V>?>(emptyMap())
     fun get(key: K, create: () -> V): V {
@@ -101,7 +100,6 @@ class PortableAppGraph private constructor(
                     "Startup", "$phase=${started.elapsedNow().inWholeMilliseconds}ms")
             }
             val lifetime = SupervisorJob(parentScope.coroutineContext[Job])
-            // 原生平台的持久化恢复不占用 UI 线程；浏览器仍通过协程分阶段让出执行权。
             val appScope = CoroutineScope(parentScope.coroutineContext + Dispatchers.Default + lifetime)
             val cleanup = mutableListOf<() -> Unit>()
             var completed = false
@@ -119,8 +117,7 @@ class PortableAppGraph private constructor(
                 val novelCache = VerifiedPortableNovelCache(cache)
                 val access = LocalDownloadAccess()
                 val scopedRestore = ScopedRestore(documents, cache, BackupPersonalData(documents, userData),
-                    BackupDownloadData(documents, cache, novelCache, access), services.secureCredentials,
-                    if (services.webOnly) setOf(RequestMode.WEB) else RequestMode.entries.toSet(), userData)
+                    BackupDownloadData(documents, cache, novelCache, access), services.secureCredentials, userData)
                 probe.measure("data_recovery") { withContext(Dispatchers.Default) {
                     userData.recover()?.let(::warn)
                     scopedRestore.recover()?.let(::warn)
@@ -149,7 +146,7 @@ class PortableAppGraph private constructor(
                 val identity = withContext(Dispatchers.Default) {
                     probe.measure("device_identity") { PersistedOfficialIdentity.create(documents, services.deviceName, services.deviceModel, services.tapString) }
                 }
-                val state = PortableNetworkState(webOnly = services.webOnly); val risk = PortableRiskControlGate()
+                val state = PortableNetworkState(); val risk = PortableRiskControlGate()
                 val cleanClients = AppResourcePool<Triple<Long, NetworkSettings, Int>, HttpClient> { it.close() }
                 cleanup += cleanClients::close
                 fun engine(settings: NetworkSettings? = null, timeout: Int = 30): HttpClient {
@@ -268,7 +265,6 @@ class PortableAppGraph private constructor(
                     return loaders.get(seconds) {
                         ImageLoader.Builder(services.imageContext).diskCache(services.imageDiskCache)
                             .components {
-                                platformLocalImageFetcherFactory { seconds }?.let { add(it) }
                                 add(copyMangaImageFetcherFactory(client) { seconds })
                             }.build()
                     }
@@ -308,7 +304,7 @@ class PortableAppGraph private constructor(
                     PortableShareLinkRepository(client, network::persistShareHosts), localReading, progress, appSettings, readerPreferences, readerTools,
                     novelPreferences, annotations, blacklist, network, risk, storage,
                     PortableSettingsBackup(appSettings, readerPreferences, localReading, readerTools, userData, backupMutex,
-                        PortableScopedBackup(scopedRestore, users, { localReading.flush().getOrThrow() }, backupMutex)), logs, imageActions, export, debugStore,
+                         PortableScopedBackup(scopedRestore, users, { localReading.flush().getOrThrow() }, backupMutex)), logs, imageActions, export, debugStore,
                     startBackground = { if (background.start()) trace("shell_frame") }, comicMetadata = metadata,
                     novelIllustrations = novelIllustrations, chineseDictionary = dictionary, startupTrace = probe,
                     shelfReading = shelfReading, webDav = webDav,

@@ -6,7 +6,6 @@ import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlinx.coroutines.flow.StateFlow
 
 interface NetworkSettingsRepository {
-    val supportedRequestModes: List<RequestMode> get() = RequestMode.entries
     val officialAppDefaults: com.rchdliang.copymanga_neo.domain.model.OfficialAppSettings
     val settings: StateFlow<NetworkSettings>
     fun generatePseudoId(): String

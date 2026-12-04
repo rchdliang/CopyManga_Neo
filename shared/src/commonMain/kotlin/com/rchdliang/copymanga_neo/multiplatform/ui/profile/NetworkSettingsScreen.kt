@@ -199,20 +199,13 @@ private fun ConnectionChoices(state: NetworkSettingsUiState, viewModel: NetworkS
     val enabled = !state.busy
     val modes = LocalUiPlatform.current?.supportedProxyModes ?: ProxyMode.entries
     NetworkPanel("连接方式", Icons.Outlined.Wifi) {
-        if (viewModel.canChooseRequestMode) {
-            NetworkOptions("请求模式", listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB), draft.requestMode, enabled,
-                label = { it.profileLabel }) { mode -> viewModel.edit { it.copy(requestMode = mode) } }
-            HorizontalDivider()
-        }
-        if (modes.size > 1 || draft.proxyMode !in modes) {
-            NetworkOptions("代理", modes, draft.proxyMode, enabled, label = {
-                when (it) { ProxyMode.SYSTEM -> "跟随系统"; ProxyMode.DIRECT -> "直连"; ProxyMode.MANUAL -> "手动" }
-            }) { mode -> viewModel.edit { it.copy(proxyMode = mode) } }
-            if (draft.proxyMode !in modes) NetworkHint("此平台不支持当前代理方式。")
-        } else {
-            Text("代理", style = MaterialTheme.typography.labelLarge)
-            NetworkHint("由浏览器管理")
-        }
+        NetworkOptions("请求模式", listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB), draft.requestMode, enabled,
+            label = { it.profileLabel }) { mode -> viewModel.edit { it.copy(requestMode = mode) } }
+        HorizontalDivider()
+        NetworkOptions("代理", modes, draft.proxyMode, enabled, label = {
+            when (it) { ProxyMode.SYSTEM -> "跟随系统"; ProxyMode.DIRECT -> "直连"; ProxyMode.MANUAL -> "手动" }
+        }) { mode -> viewModel.edit { it.copy(proxyMode = mode) } }
+        if (draft.proxyMode !in modes) NetworkHint("此平台不支持当前代理方式。")
         if (draft.proxyMode == ProxyMode.MANUAL && ProxyMode.MANUAL in modes) {
             NetworkField(draft.proxyAddress, "代理地址", enabled) { address -> viewModel.edit { it.copy(proxyAddress = address) } }
         }

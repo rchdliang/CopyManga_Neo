@@ -58,7 +58,6 @@ data class ProfileUiState(
     val isBlacklistLoading: Boolean = true,
     val isBlacklistSaving: Boolean = false,
     val blacklistError: String? = null,
-    val canChooseRequestMode: Boolean = true,
     val isSwitchingLoginMode: Boolean = false
 )
 
@@ -79,8 +78,7 @@ class ProfileViewModel(
 ) : ViewModel() {
 
     private val _uiState =
-        MutableStateFlow(ProfileUiState(requestMode = networkSettings.settings.value.requestMode,
-            canChooseRequestMode = networkSettings.supportedRequestModes.size > 1))
+        MutableStateFlow(ProfileUiState(requestMode = networkSettings.settings.value.requestMode))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     private var memberInfoJob: Job? = null
@@ -398,7 +396,7 @@ class ProfileViewModel(
     fun switchLoginRequestMode(mode: RequestMode) {
         val form = _uiState.value
         if (!form.showLoginDialog || form.isLoginLoading || form.isRegisterLoading || form.isSwitchingLoginMode ||
-            mode !in networkSettings.supportedRequestModes || mode == networkSettings.settings.value.requestMode) return
+            mode == networkSettings.settings.value.requestMode) return
         _uiState.update { it.copy(isSwitchingLoginMode = true, loginError = null) }
         viewModelScope.launch(exceptionHandler) {
             try {

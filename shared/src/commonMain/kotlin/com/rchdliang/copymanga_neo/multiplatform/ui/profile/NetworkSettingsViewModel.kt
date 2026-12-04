@@ -35,7 +35,6 @@ data class NetworkSettingsUiState(
 class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository) :
     ViewModel() {
     val officialAppDefaults = repository.officialAppDefaults
-    val canChooseRequestMode = repository.supportedRequestModes.size > 1
     private val state = MutableStateFlow(
         NetworkSettingsUiState(
             repository.settings.value,
@@ -60,10 +59,7 @@ class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository
     fun edit(transform: (NetworkSettings) -> NetworkSettings) {
         if (!state.value.busy) state.update {
             it.copy(
-                draft = transform(it.draft).let { draft ->
-                    if (draft.requestMode in repository.supportedRequestModes) draft
-                    else draft.copy(requestMode = repository.settings.value.requestMode)
-                },
+                draft = transform(it.draft),
                 probes = emptyList(),
                 message = null, error = null
             )

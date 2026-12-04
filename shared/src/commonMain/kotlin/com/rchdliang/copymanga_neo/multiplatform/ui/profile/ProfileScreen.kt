@@ -376,7 +376,7 @@ internal fun ProfileMainPage(
         LoginDialog(
             isLoading = uiState.isLoginLoading,
             requestMode = uiState.requestMode,
-            onRequestModeChange = if (uiState.canChooseRequestMode) onLoginRequestModeChange else null,
+            onRequestModeChange = onLoginRequestModeChange,
             isSwitchingMode = uiState.isSwitchingLoginMode,
             error = uiState.loginError,
             savedUsername = uiState.registeredUsername ?: uiState.savedUsername,
@@ -587,7 +587,7 @@ private fun ProfileMenuGroup(
     )
     val app = listOf(
         ProfileMenuEntry(
-            Icons.Outlined.Wifi, if (uiState.canChooseRequestMode) "网络与连接" else "网络设置", "当前：${uiState.requestMode.profileLabel}",
+            Icons.Outlined.Wifi, "网络与连接", "当前：${uiState.requestMode.profileLabel}",
             onClick = onNavigateToNetwork
         )
     )

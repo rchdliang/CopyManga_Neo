@@ -1,13 +1,3 @@
-@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-
-import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnResolution
-import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
-import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenEnvSpec
-import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenPlugin
-import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
-import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsRootPlugin
-import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin
-import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
 import java.util.Properties
 
 plugins {
@@ -73,44 +63,3 @@ extra["copyMangaAndroidArtifactVersion"] = "$releaseVersionName-${gitCommitHash.
 extra["copyMangaVersionCode"] = releaseVersionCode
 // Windows 安装包只支持三段数值，使用递增构建号保证修订版本仍能升级。
 extra["copyMangaWindowsVersion"] = releaseVersionBase.substringBeforeLast('.') + ".$releaseVersionCode"
-
-// Use developer/CI-installed tools so Kotlin does not add Ivy distribution repositories
-// forbidden by settings.gradle.kts's FAIL_ON_PROJECT_REPOS policy. No machine paths
-// are committed: override copymanga.nodeCommand, copymanga.yarnCommand or
-// copymanga.binaryenCommand with -P when the tools are not on PATH.
-val configuredNodeCommand = providers.gradleProperty("copymanga.nodeCommand").orElse("node")
-val configuredYarnCommand = providers.gradleProperty("copymanga.yarnCommand").orElse("yarn")
-val configuredBinaryenCommand = providers.gradleProperty("copymanga.binaryenCommand").orElse("wasm-opt")
-
-plugins.withType<WasmNodeJsRootPlugin> {
-    rootProject.extensions.configure<WasmNodeJsEnvSpec> {
-        download.set(false)
-        command.set(configuredNodeCommand)
-    }
-}
-// Webpack reads the compilation project's environment, while npm installation uses
-// the root environment. Configure both because subproject defaults come from the
-// legacy root extension rather than inheriting the root environment spec.
-allprojects {
-    // Production optimization needs wasm-opt; preserve FAIL_ON_PROJECT_REPOS here too.
-    plugins.withType<BinaryenPlugin> {
-        extensions.configure<BinaryenEnvSpec> {
-            download.set(false)
-            command.set(configuredBinaryenCommand)
-        }
-    }
-    plugins.withType<WasmNodeJsPlugin> {
-        extensions.configure<WasmNodeJsEnvSpec> {
-            download.set(false)
-            command.set(configuredNodeCommand)
-        }
-    }
-}
-plugins.withType<WasmYarnPlugin> {
-    rootProject.extensions.configure<WasmYarnRootEnvSpec> {
-        download.set(false)
-        command.set(configuredYarnCommand)
-        // Ktor 3.6.2 still requests ws 8.20.1, affected by GHSA-96hv-2xvq-fx4p.
-        resolutions.add(YarnResolution("ws").apply { include(libs.versions.wasmWs.get()) })
-    }
-}

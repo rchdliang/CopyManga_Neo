@@ -82,7 +82,7 @@ internal class WebDavRemote(
     private val documents: WebDavDocuments
 ) {
     fun requireTag(tag: String?): String = strongWebDavTag(tag)
-        ?: throw WebDavFailure("服务器未提供强 ETag，无法安全更新同步文件。网页版需允许读取 ETag 响应头")
+        ?: throw WebDavFailure("服务器未提供强 ETag，无法安全更新同步文件")
 
     suspend fun get(file: WebDavFile, tag: String? = null) =
         transport.read(settings.directory, settings.username, password, tag, file)

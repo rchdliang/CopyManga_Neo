@@ -24,7 +24,7 @@
 | iOS 16 及以上 | 下载未签名的 `.ipa`，通过 SideStore 或 AltStore 签名安装。下载漫画时请保持应用在前台。 |
 
 Android 和 Windows 是主要测试平台，也提供[开发版下载](https://github.com/rchdliang/CopyManga_Neo/actions/workflows/cmp-release.yml?query=branch%3ACMP)；iOS 的常用基本功能已在真机上测试；
-macOS、Linux 和 Web 版极少/未经实机测试，安装包和构建方式见[其他平台构建说明](docs/BUILDING.md)。
+macOS 和 Linux 版极少/未经实机测试，安装包和构建方式见[其他平台构建说明](docs/BUILDING.md)。
 
 ## 界面截图
 

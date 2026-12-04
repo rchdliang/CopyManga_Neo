@@ -15,23 +15,4 @@ interface NetworkLogRepository {
     suspend fun setEnabled(enabled: Boolean)
     suspend fun clear(): Result<Unit>
     suspend fun export(output: NetworkLogOutputStream): Result<Unit>
-    /** Suspendable sink for browser file streams. Native implementations may use the bounded adapter. */
-    suspend fun exportChunks(write: suspend (ByteArray) -> Unit): Result<Unit> {
-        val chunks = mutableListOf<ByteArray>()
-        var size = 0L
-        val collected = export(object : NetworkLogOutputStream() {
-            override fun write(value: Int) = this.write(byteArrayOf(value.toByte()))
-            override fun write(bytes: ByteArray) = this.write(bytes, 0, bytes.size)
-            override fun write(bytes: ByteArray, offset: Int, length: Int) {
-                require(offset >= 0 && length >= 0 && offset <= bytes.size - length)
-                require(size + length <= 16L * 1024 * 1024) { "诊断日志超过流式适配上限，请使用原生文件导出" }
-                size += length
-                chunks += bytes.copyOfRange(offset, offset + length)
-            }
-        })
-        if (collected.isFailure) return collected
-        return try { for (chunk in chunks) write(chunk); Result.success(Unit) }
-        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-        catch (failure: Exception) { Result.failure(failure) }
-    }
 }

@@ -60,7 +60,7 @@ class ScopedBackupTest {
         private val client = CopyMangaClient(http, state)
         val users = PortableUserRepository(client, secure)
         val transaction = ScopedRestore(docs, files, BackupPersonalData(docs, old),
-            BackupDownloadData(docs, files, novels, LocalDownloadAccess()), secure, RequestMode.entries.toSet(), old)
+            BackupDownloadData(docs, files, novels, LocalDownloadAccess()), secure, old)
         val api = PortableScopedBackup(transaction, users, {}, Mutex())
 
         suspend fun archive(vararg scopes: BackupScope, password: String = ""): ByteArray = ByteArrayOutputStream().use { out ->

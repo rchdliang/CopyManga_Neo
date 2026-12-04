@@ -559,8 +559,8 @@ class WebDavSyncTest {
         val reopened = open("native", keyring)
         reopened.webDav.sync().getOrThrow()
         assertTrue(reopened.webDav.configure(dav.directory + "other/", "sync", null, false).isFailure)
-        connect(open("browser"))
-        val sessionOnly = open("browser")
+        connect(open("no-keyring"))
+        val sessionOnly = open("no-keyring")
         assertTrue(sessionOnly.webDav.sync().isFailure)
         assertEquals(dav.directory, sessionOnly.webDav.state.value.settings.directory)
         Files.walk(root).use { paths ->
@@ -611,7 +611,7 @@ class WebDavSyncTest {
             val syncNow = onNodeWithContentDescription("立即同步")
             automatic.performScrollTo().assertIsDisplayed().assertIsNotEnabled().assertIsOff()
             syncNow.assertIsNotEnabled()
-            onNodeWithText("请先配置 WebDAV 服务器").assertIsDisplayed()
+            onNodeWithText("未配置 WebDAV 服务器").assertIsDisplayed()
             onNodeWithText("连接设置").performScrollTo().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("WebDAV 连接").fetchSemanticsNodes().isNotEmpty() }
             val directory = onNode(hasSetTextAction() and hasText("WebDAV 目录地址")).performClick()

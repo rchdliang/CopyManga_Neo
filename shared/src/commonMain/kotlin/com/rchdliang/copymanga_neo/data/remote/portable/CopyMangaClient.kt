@@ -53,8 +53,7 @@ data class ApiRequest(
 )
 
 /** API redirects are rejected and business writes are never retried. Public resource GETs have bounded redirects.
- * Supply a clean engine client without HttpRequestRetry, cookies, auth or default credentials.
- * Browser engines remain subject to CORS and forbidden request headers; no proxy bypass exists. */
+ * Supply a clean engine client without HttpRequestRetry, cookies, auth or default credentials. */
 class CopyMangaClient(
     engineClient: HttpClient,
     val state: PortableNetworkState,
@@ -120,7 +119,6 @@ class CopyMangaClient(
         val snapshot = state.snapshot
         val settings = snapshot.settings
         val mode = request.mode ?: settings.requestMode
-        require(mode in state.supportedRequestModes) { "当前平台仅支持Web 模式" }
         val app = mode == RequestMode.OFFICIAL_APP && "X-Copy-Comment" !in request.headers && !request.www
         val job = currentCoroutineContext().job
         state.register(job, snapshot.generation)

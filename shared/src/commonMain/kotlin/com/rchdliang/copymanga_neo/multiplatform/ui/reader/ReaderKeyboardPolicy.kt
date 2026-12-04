@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
-/** Opt-in capability: mobile/browser hosts retain their existing input behavior. */
+/** Opt-in capability: mobile hosts retain their existing input behavior. */
 interface DesktopReaderKeyboard
 
 internal enum class ReaderNavigationKey { LEFT, RIGHT, UP, DOWN, PAGE_UP, PAGE_DOWN, SPACE, OTHER }

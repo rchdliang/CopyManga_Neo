@@ -227,7 +227,7 @@ class PortableUserRepository(
         awaitReady()
         return mutex.withLock {
             val snapshot = active()
-            client.state.supportedRequestModes.mapNotNull { mode ->
+            RequestMode.entries.mapNotNull { mode ->
                 val session = snapshot.session(mode)
                 if (session.token.isBlank()) return@mapNotNull null
                 val identity = if (mode == RequestMode.OFFICIAL_APP)
@@ -249,7 +249,6 @@ class PortableUserRepository(
             require(bundle.savedLogin == null && bundle.sessions.size == 1 && seen.add(bundle.activeMode))
             val token = bundle.sessions.single().token
             val mode = bundle.activeMode
-            if (mode !in client.state.supportedRequestModes) continue
             require(mode != RequestMode.OFFICIAL_APP || bundle.appIdentity != null) { "App 登录状态缺少请求身份" }
             val response = api.getMemberInfoWithCredential("Token $token", requestMode = mode, appIdentity = bundle.appIdentity)
             client.state.requireCurrent(generation)
@@ -260,7 +259,6 @@ class PortableUserRepository(
             out[mode] = StoredCredential(PortableSession(token, requireNotNull(readingProgressOwner(true, name)), name, member.avatar),
                 appIdentity = bundle.appIdentity)
         }
-        require(values.isEmpty() || out.isNotEmpty()) { "当前平台不支持备份中的登录模式" }
         return out
     }
 
@@ -269,7 +267,7 @@ class PortableUserRepository(
         mutex.withLock {
             val snapshot = active()
             val before = storage.readAll()
-            val next = restoredSessions(before, incoming, mode, client.state.supportedRequestModes.toSet())
+            val next = restoredSessions(before, incoming, mode)
             try {
                 storage.writeAll(next)
                 check(client.state.updateIfCurrent(snapshot.generation) {
@@ -298,7 +296,6 @@ class PortableUserRepository(
     }
     override suspend fun importLoginCredential(serializedCredential:String):Result<CredentialImportResult> = result {
         awaitReady();val snapshot=active();val bundle=PortableCredentialCodec.decode(serializedCredential)
-        require(bundle.activeMode in client.state.supportedRequestModes) { "当前平台仅支持导入Web 模式凭据" }
         if(bundle.savedLogin!=null)requirePersistence(true,false)
         val credential=bundle.sessions.single{it.mode==bundle.activeMode};val mode=credential.mode
         val response=api.getMemberInfoWithCredential("Token ${credential.token}",requestMode=mode,appIdentity=bundle.appIdentity.takeIf{mode==RequestMode.OFFICIAL_APP})

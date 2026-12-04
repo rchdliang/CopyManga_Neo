@@ -13,7 +13,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialo
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
 
-/** One startup/error/retry surface for native and browser hosts, with the same complete screen graph. */
+/** One startup/error/retry surface for platform hosts, with the same complete screen graph. */
 @Composable
 fun PortableAppEntry(
     create: suspend (CoroutineScope) -> PortableAppGraph,
@@ -38,9 +38,6 @@ fun PortableAppEntry(
         error = null
         var uninstalled: PortableAppGraph? = null
         try {
-            // Wasm 的本地存储是同步 API；先让宿主绘制加载指示器，再读取配置。
-            withFrameNanos { }
-            withFrameNanos { }
             uninstalled = create(scope)
             currentCoroutineContext().ensureActive()
             if (!disposed) {

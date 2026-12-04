@@ -119,6 +119,6 @@ internal class WebDavTransport(private val client: () -> HttpClient) {
     } catch (error: WebDavFailure) {
         throw error
     } catch (_: Exception) {
-        throw WebDavFailure("WebDAV 传输失败，请检查地址、网络或服务器响应。网页版还需允许跨域访问")
+        throw WebDavFailure("WebDAV 传输失败，请检查地址、网络或服务器响应")
     }
 }

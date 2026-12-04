@@ -49,7 +49,7 @@ val generateReleaseVersion = tasks.register<GenerateReleaseVersion>("generateRel
     outputDirectory.set(layout.buildDirectory.dir("generated/releaseVersion/commonMain"))
 }
 
-/** 桌面安装包内置协议配置，生成文件不进入源码仓库或浏览器源码集。 */
+/** 桌面安装包内置协议配置，生成文件仅用于桌面构建。 */
 @DisableCachingByDefault(because = "Generated source contains private build configuration")
 abstract class GenerateOfficialAppConfig : DefaultTask() {
     @get:Input abstract val tapString: Property<String>
@@ -112,15 +112,12 @@ kotlin {
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
         binaries.framework { baseName = "CopyMangaShared"; isStatic = true }
     }
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-    wasmJs { browser { commonWebpackConfig { outputFileName = "copymanga-neo.js" } }; binaries.executable() }
     // AndroidX 和 JetBrains Material3 的自定义滑块使用不同的重载。
     applyDefaultHierarchyTemplate {
         common {
             group("nonAndroid") {
                 withJvm()
                 withIos()
-                withWasmJs()
             }
         }
     }
@@ -161,7 +158,7 @@ kotlin {
         }
         getByName("androidMain").kotlin.srcDir("src/jvmMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmMain/kotlin")
-        // Desktop and iOS decode raster images with Skia. The browser uses its native image decoder.
+        // Desktop and iOS decode raster images with Skia.
         getByName("desktopMain").kotlin.srcDir("src/skiaMain/kotlin")
         getByName("iosMain").kotlin.srcDir("src/skiaMain/kotlin")
         androidMain.dependencies {
@@ -190,7 +187,6 @@ kotlin {
             implementation(libs.compose.multiplatform.ui.test)
         }
         iosMain.dependencies { implementation(libs.ktor.client.darwin) }
-        wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     }
 }
 

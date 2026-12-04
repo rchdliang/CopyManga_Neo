@@ -95,12 +95,12 @@ class ReaderImageActionsTest {
     }
 
     @Test
-    fun windowsPathsUseFilePathMapperWhileBrowserUrlsRemainUrls() {
+    fun filePathsUsePathMapperAndUrisKeepTheirScheme() {
         assertIs<Path>(readerImageData("C:\\Comics\\page.webp"))
         assertIs<Path>(readerImageData("C:/Comics/page.webp"))
         assertIs<Path>(readerImageData("\\\\server\\Comics\\page.webp"))
         assertIs<Path>(readerImageData("/tmp/page.webp"))
-        assertEquals("blob:https://example.invalid/id", readerImageData("blob:https://example.invalid/id"))
+        assertEquals("content://test.provider/images/1", readerImageData("content://test.provider/images/1"))
         assertEquals("https://example.invalid/page.webp", readerImageData("https://example.invalid/page.webp"))
     }
 

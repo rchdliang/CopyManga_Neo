@@ -29,8 +29,7 @@ internal const val manifestName = "backup.json"
 internal suspend fun StreamingZip.put(name: String, value: ByteArray) {
     require(value.size <= memberLimit) { "单个备份项目过大" }
     require(nameBytesTotal + name.encodeToByteArray().size <= memberLimit && entryCount < 500_000) { "备份文件目录过大" }
-    val crc = ExportCrc32().apply { update(value) }.value
-    entry(name, value.size.toLong(), crc) { it(value) }
+    entry(name, value)
 }
 
 /** Only an individual member is materialized. The central directory and ZIP64 footer are checked

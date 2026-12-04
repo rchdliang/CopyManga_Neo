@@ -58,10 +58,8 @@ internal fun NetworkAdvancedSettings(
         secondary = {
             if (official) DeviceIdentityPanel(state, viewModel) else WebRoutesPanel(state, viewModel)
             NetworkPanel("配置管理", Icons.Outlined.Settings) {
-                if (viewModel.canChooseRequestMode) {
-                    OutlinedButton(onClick = viewModel::inspectDevice, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                        Text("查看已应用设备信息")
-                    }
+                OutlinedButton(onClick = viewModel::inspectDevice, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text("查看已应用设备信息")
                 }
                 OutlinedButton(onClick = onRollback, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text("载入上次配置")

@@ -121,7 +121,7 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
         publish()
     } }.also { restored.complete(Unit) }
 
-    override suspend fun exportChunks(write: suspend (ByteArray) -> Unit): Result<Unit> = withContext(Dispatchers.Default) {
+    internal suspend fun exportChunks(write: suspend (ByteArray) -> Unit): Result<Unit> = withContext(Dispatchers.Default) {
         mutex.withLock { attempt {
             initializeLocked()
             val active = settings.state.value.activeSlot

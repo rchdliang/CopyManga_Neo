@@ -32,7 +32,7 @@ private data class RestoreChange(val target: String, val put: Boolean, val exist
 internal class ScopedRestore(
     private val docs: DocumentStorage, private val files: CacheStorage,
     internal val personal: BackupPersonalData, internal val downloads: BackupDownloadData,
-    private val secure: SecureCredentialStorage, private val supported: Set<RequestMode>,
+    private val secure: SecureCredentialStorage,
     private val old: PortableUserDataBackup
 ) {
     val unlockAfterRestart get() = !secure.persistent || secure.backupRestore == null
@@ -187,7 +187,7 @@ internal class ScopedRestore(
         if (t.secureSessions) {
             val record = secureRecord(t)
             val before = requireNotNull(record.before)
-            secure.writeAll(if (undo) before else restoredSessions(before, record.incoming, t.choices.getValue(BackupScope.ACCOUNTS), supported))
+            secure.writeAll(if (undo) before else restoredSessions(before, record.incoming, t.choices.getValue(BackupScope.ACCOUNTS)))
         }
     }
 

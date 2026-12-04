@@ -15,7 +15,7 @@ import kotlin.math.pow
 interface ProfilePlatform {
     /** Null only when the host has a real native settings destination; otherwise explain manual management. */
     val notificationSettingsUnavailableReason: String?
-        get() = "当前平台无法直接打开通知设置，请在系统或浏览器中手动管理"
+        get() = "当前平台无法直接打开通知设置，请在系统设置中手动管理"
     suspend fun readClipboardText(): Result<String?>
     /** Mark credentials as sensitive when supported. UserActionCancelled is a quiet dismissal, not success. */
     suspend fun copySensitiveText(label: String, text: String): Result<Unit>

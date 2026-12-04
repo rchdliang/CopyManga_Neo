@@ -12,7 +12,7 @@ import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Private saved-instance state only. Never pass this payload to browser navigation/history. */
+/** Private navigation state for restoring the app instance. */
 @Serializable
 internal data class SavedNavigation(val tab: MainTab, val stack: List<AppRoute>)
 internal data class MainTabBackMotion(val source: MainTab, val fromLeft: Boolean)

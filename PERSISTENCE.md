@@ -64,13 +64,13 @@ Android 宿主的 Debug / Release 均使用 `com.rchdliang.copymanga_neo`，显�
 
 在「我的 → 数据管理 → WebDAV 同步」填写已存在的可写目录、用户名和应用密码。应用首次同步时会在该目录内创建 `CopyManga Neo` 文件夹。如果给出的地址已指向这个文件夹，应用会直接使用它。翻页和滚动持续保存到本机。切换实际阅读的章节或分卷、退出阅读器、编辑书签或标注、删除历史时，前台应用会合并一秒内的连续事件并同步。打开或恢复应用时立即检查，持续前台使用时最多间隔十五分钟检查一次，失败后约一分钟再试。可以随时点「立即同步」。锁屏、断网或结束进程前已保存的进度会在下次成功连接时合并。
 
-同步范围为游客与各账号的阅读历史、漫画页码、小说阅读位置、书签、小说标注和书架阅读状态。所有偏好均由本机管理，包括字体与排版、屏幕方向、逐书阅读设置、主题、屏蔽标签和下载设置。支持系统凭据存储的平台单独保存 WebDAV 密码，网页版和缺少密钥环的桌面环境需要在下次启动时重新输入。
+同步范围为游客与各账号的阅读历史、漫画页码、小说阅读位置、书签、小说标注和书架阅读状态。所有偏好均由本机管理，包括字体与排版、屏幕方向、逐书阅读设置、主题、屏蔽标签和下载设置。支持系统凭据存储的平台单独保存 WebDAV 密码，缺少密钥环的桌面环境需要在下次启动时重新输入。
 
 WebDAV 格式 v1 使用两个固定的 JSON 文件。`copymanga-neo-sync-v1.json` 保存基础版本号、记录变更和各设备最近一次上传的回执。`changes` 按分区、记录类型和记录键组织，记录值为 `null` 表示删除。同一条记录在增量中只占一个条目，后续上传也会携带本轮尚未合入快照的其他记录。`copymanga-neo-base-v1.json` 按需保存基础快照。首次建立非空数据集，以及增量达到 256 条或 128 KiB 时，客户端先验证替换快照能写入，再用条件写入合并快照并清空增量。完整快照按文档保存，每条历史和标注只存一份。任何设备都能接续中断的快照合并。已有同版基础快照的设备通常只读写增量文件，资料均无变化时只做条件读取。新设备或错过快照合并的设备会按需读取基础快照。
 
 本机用上次确认的数据合并并发更新。历史清除标记、精确位置优先规则和标注修改时间参与裁决，未收到上传回执时会先核对远端。检查点记录尚待应用的记录差异，基础版本变动时才轮换独立的本地快照文件。单个远端文件上限 48 MiB，历史与书签分区上限 8 MiB，其他阅读分区各 16 MiB。超限时会停止上传并提示清理。
 
-Android 版需要 HTTPS 地址。服务器应提供强 ETag，客户端用条件 PUT 避免覆盖其他设备刚写入的数据。网页版跨域连接时，服务器需允许网页来源、MKCOL、GET 和 PUT，允许请求头 `Authorization`、`Content-Type`、`Cache-Control`、`If-Match` 和 `If-None-Match`，并公开响应头 `ETag`。[HTTP 条件请求规范](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match)
+Android 版需要 HTTPS 地址。服务器应提供强 ETag，客户端用条件 PUT 避免覆盖其他设备刚写入的数据。[HTTP 条件请求规范](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match)
 
 ## 阅读设置与重置范围
 
@@ -94,6 +94,5 @@ Android 版需要 HTTPS 地址。服务器应提供强 ETag，客户端用条件
 - Android：普通文档在 `filesDir/shared-data/settings`，下载等内容在 `filesDir/shared-data/content`，图片缓存另在 `cacheDir/shared-images`。凭据使用 Android Keystore 与 AES-GCM，密文在 `noBackupFilesDir/shared-credentials.bin`。
 - Windows：普通数据由桌面宿主的数据目录管理；凭据通过当前用户 DPAPI 加密后存盘。Linux 使用 Secret Service/libsecret，不以普通明文文件替代；安全存储工具不可用时，桌面宿主只保留本次会话的内存凭据并提示用户。
 - iOS：普通数据在 Application Support 下的 `CopyMangaNeo` 目录，凭据使用 Keychain。这里只说明实现，不代表已完成实机验证。
-- Web/Wasm：设置使用 local storage，二进制内容使用 IndexedDB；容量、清理与持久性受浏览器策略影响。凭据只在内存中保留到页面关闭，不承诺持久登录。
 
-对应入口：`shared/src/{androidMain,desktopMain,iosMain,wasmJsMain}/kotlin/com/rchdliang/copymanga_neo/multiplatform/app/` 下的平台 Graph，以及各平台的安全凭据适配器。维护计划调整不改变包名、文档身份或备份格式，也不触发自动清空、跨分支迁移或恢复。
+对应入口：`shared/src/{androidMain,desktopMain,iosMain}/kotlin/com/rchdliang/copymanga_neo/multiplatform/app/` 下的平台 Graph，以及各平台的安全凭据适配器。维护计划调整不改变包名、文档身份或备份格式，也不触发自动清空、跨分支迁移或恢复。

@@ -36,5 +36,5 @@ internal fun validateCachePath(path: String, allowEmpty: Boolean = false) {
             path.none { it == '\\' || it == '\u0000' || it == ':' })) { "Invalid cache path" }
 }
 
-/** Creates the native file or transactional browser cache for this app-private namespace. */
+/** Creates the file cache for this app-private namespace. */
 expect fun platformCacheStorage(directory: String, appDataDirectory: String = directory): CacheStorage

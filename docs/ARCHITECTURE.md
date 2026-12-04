@@ -9,10 +9,10 @@ CMP 使用共享 Compose UI、领域模型和 portable 数据层。各平台负�
 | `shared/src/commonMain/.../domain` | 领域模型、仓库接口、阅读与下载契约 |
 | `shared/src/commonMain/.../data` | App/Web 协议、仓库实现、认证、持久化、下载与导出 |
 | `shared/src/commonMain/.../multiplatform/ui` | 共享页面、ViewModel、导航、阅读器与交互组件 |
-| `shared/src/androidMain`、`desktopMain`、`iosMain`、`wasmJsMain` | HTTP 引擎、文件与凭据存储、系统能力适配 |
+| `shared/src/androidMain`、`desktopMain`、`iosMain` | HTTP 引擎、文件与凭据存储、系统能力适配 |
 | `app` | Android Application/Activity、窗口宿主、下载与导出前台服务 |
 | `desktopApp` | 桌面启动器、窗口与托盘生命周期 |
-| `iosApp` | Xcode 工程、Swift/UIKit 宿主；浏览器入口位于 `wasmJsMain` |
+| `iosApp` | Xcode 工程、Swift/UIKit 宿主 |
 
 依赖方向是 UI → domain ← data。领域接口不依赖 Android；共享代码通过平台接口或 expect/actual 调用系统能力。
 
@@ -22,7 +22,7 @@ CMP 使用共享 Compose UI、领域模型和 portable 数据层。各平台负�
 
 Android 使用应用级 `AndroidAppContainer` 与 [AndroidGraph](../shared/src/androidMain/kotlin/com/rchdliang/copymanga_neo/multiplatform/app/AndroidGraph.kt)，Activity 重建不会关闭下载图。其他宿主通过各自的 Graph 创建入口提供 `PortableAppServices`。关闭图时先取消并等待传输、导出回滚，再释放客户端和存储资源。
 
-冷启动先恢复待处理的用户数据备份，再读取应用设置供加载页使用；黑名单和本地阅读记录随后并行恢复。账号、请求配置和题材缓存恢复完成后才发布可用数据图，避免默认账号状态触发错误请求。漫画阅读偏好、阅读工具、小说偏好、标注和日志在主界面首帧后预热，首次使用也会自行等待加载。原生平台的数据恢复使用后台协程；浏览器在同步 local storage 读取前先让出帧。Android 的详细初始化顺序与按需探针见 [启动测量说明](../scripts/measure-android-startup.md)。
+冷启动先恢复待处理的用户数据备份，再读取应用设置供加载页使用；黑名单和本地阅读记录随后并行恢复。账号、请求配置和题材缓存恢复完成后才发布可用数据图，避免默认账号状态触发错误请求。漫画阅读偏好、阅读工具、小说偏好、标注和日志在主界面首帧后预热，首次使用也会自行等待加载。数据恢复使用后台协程。Android 的详细初始化顺序与按需探针见 [启动测量说明](../scripts/measure-android-startup.md)。
 
 下载队列、小说缓存索引和导出任务不属于首页就绪条件。共享主界面首帧之后预热队列和导出任务；小说索引在恢复小说任务或首次进入相关页面时加载。下载页或系统服务也可以直接等待所需仓库，无需等待界面帧。首次小说索引合并为一次读取，显式刷新仍能重新扫描。下载页区分恢复中、读取失败和空列表；失败保留原文件，相关写操作不能跳过读取失败。Debug 输出 `Startup/core_ready` 和 `Startup/shell_frame` 阶段耗时，它们不代表首页网络内容加载完成。
 
@@ -52,7 +52,6 @@ Android 使用应用级 `AndroidAppContainer` 与 [AndroidGraph](../shared/src/a
 | Android | 持久数据在 `filesDir/shared-data`，普通图片缓存在 `cacheDir/shared-images`；凭据密文在 `noBackupFilesDir`，密钥由 Keystore 管理 |
 | Desktop | 启动器解析应用数据目录；凭据通过平台存储能力处理，目录由单实例锁协调 |
 | iOS | Application Support 保存数据，Keychain 保存凭据，文件选择权限使用 security-scoped bookmark |
-| Browser | 设置使用 local storage，二进制内容使用 IndexedDB；账号凭据仅保留在内存 |
 
 漫画下载记录需与实际完整文件一致；小说正文和插图由 `VerifiedPortableNovelCache` 校验。普通图片缓存与用户主动下载的内容分别管理。
 
@@ -73,7 +72,6 @@ Android 使用应用级 `AndroidAppContainer` 与 [AndroidGraph](../shared/src/a
 | Android | 前台服务与通知维持后台下载；仅 Wi-Fi 模式绑定系统验证的 Network、socket、DNS 和独立连接池 |
 | Desktop | 随应用进程运行；当前标准 JVM 传输不支持严格 Wi-Fi 绑定，仅 Wi-Fi 模式拒绝下载并说明原因 |
 | iOS | 当前实现依赖前台应用，进入后台停止传输；未启用系统后台 URLSession 下载；不支持严格 Wi-Fi 绑定 |
-| Browser | 页面隐藏时暂停；浏览器不提供所需网络绑定，不能把连接提示等同于仅 Wi-Fi 保证 |
 
 Android 的 `ForegroundServiceGate` 只有在服务进入前台并取得唤醒锁后才确认就绪。等待 Wi-Fi 时服务保留、唤醒锁释放；任务完成后退出服务。服务失败或非正常停止会暂停任务。旧服务不能撤销新服务的就绪确认。
 
@@ -83,13 +81,13 @@ Android 的 `ForegroundServiceGate` 只有在服务进入前台并取得唤醒�
 
 共享导出器维护任务、文件顺序、ZIP/CBZ 格式、重试和取消。读写租约避免导出与删除/重新下载同时修改源文件。失败只清理本次活动输出，成功输出保留；选中文件的 URI 不应被误当作普通文件路径。
 
-Android 使用 SAF 和前台导出服务，临时图片分享通过 FileProvider。iOS 使用文件选择器及书签授权，单文件输出要求匹配空文件预约。浏览器依赖 File System Access 的真实写入流，不把触发一次链接点击当作保存成功。
+Android 使用 SAF 和前台导出服务，临时图片分享通过 FileProvider。iOS 使用文件选择器及书签授权，单文件输出要求匹配空文件预约。
 
-浏览器分享、剪贴板、文件选择、通知和全屏操作通过显式用户确认点击启动需要用户激活的 API；取消后不得再启动过期操作。凭据内容不得进入诊断错误文本。Windows 敏感剪贴板适配会请求排除历史及云同步，但不保证其他程序无法读取当前剪贴板。
+凭据内容不得进入诊断错误文本。Windows 敏感剪贴板适配会请求排除历史及云同步，但不保证其他程序无法读取当前剪贴板。
 
 ## 共享 UI 与维护边界
 
-`CopyMangaApp` 与共享导航宿主统一页面和 ViewModel。系统返回、浏览器 Back、Escape 和平台手势接入共享返回分派；阅读器窗口状态由带生命周期的宿主租约协调。
+`CopyMangaApp` 与共享导航宿主统一页面和 ViewModel。系统返回、Escape 和平台手势接入共享返回分派；阅读器窗口状态由带生命周期的宿主租约协调。
 
 漫画连续阅读使用相邻章节窗口：停稳并保存页面锚点后保留当前章及前后各一章，手势和加载期间最多保留五章，回翻按需重载。裁剪及前插通过稳定页面 key 保留页码和长图偏移。图片就绪、缩放状态仅保留视口附近页面；章节评论模型随窗口释放并取消读取，只保留非空文字草稿，已提交的评论写操作完成后再释放。评论草稿按阅读会话身份隔离。
 
@@ -103,4 +101,4 @@ Android 使用 SAF 和前台导出服务，临时图片分享通过 FileProvider
 
 `LocalReaderSharpness` 提供默认关闭、持久化强度的显示锐化，仅作用于已加载的当前漫画页。Android API33+ 使用 AGSL，桌面使用 Skia；不支持的平台及超出表面预算的大图保持原图。强度为 0–100%、5% 一格，可临时对比锐化前后。
 
-`ReaderRestoreEngine` 是默认关闭的同尺寸画质修复后端：CMP Android、Windows 和 Linux 通过共享 JNI/Vulkan compute 引擎执行 Anime4K Restore / RestoreSoft，各有 S、M、L、VL、UL 五档，分别持久化档位，默认 M。分块计算并缓存内存结果，无临时图片文件、模型下载或专用服务进程；iOS/Wasm 明确回退原图。调节面板只在进入时自动放大一次，后续模式/档位切换与关闭面板均保留用户调整的位置和缩放。源码实现、资源预算和验证边界见 [画质修复说明](READER-RESTORATION.md)。
+`ReaderRestoreEngine` 是默认关闭的同尺寸画质修复后端：CMP Android、Windows 和 Linux 通过共享 JNI/Vulkan compute 引擎执行 Anime4K Restore / RestoreSoft，各有 S、M、L、VL、UL 五档，分别持久化档位，默认 M。分块计算并缓存内存结果，无临时图片文件、模型下载或专用服务进程；iOS 明确回退原图。调节面板只在进入时自动放大一次，后续模式/档位切换与关闭面板均保留用户调整的位置和缩放。源码实现、资源预算和验证边界见 [画质修复说明](READER-RESTORATION.md)。

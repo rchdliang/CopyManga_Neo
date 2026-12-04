@@ -14,9 +14,9 @@ internal data class StagedSessions(
 
 internal fun restoredSessions(
     local: Map<RequestMode, StoredCredential>, incoming: Map<RequestMode, StoredCredential>,
-    mode: RestoreMode, supported: Set<RequestMode>
+    mode: RestoreMode
 ): Map<RequestMode, StoredCredential> = local.toMutableMap().apply {
-    for (kind in supported) {
+    for (kind in RequestMode.entries) {
         val old = local[kind]
         if (mode == RestoreMode.MERGE && old?.session?.token?.isNotBlank() == true) continue
         val restored = incoming[kind]

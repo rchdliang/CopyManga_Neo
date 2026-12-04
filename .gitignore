@@ -41,5 +41,4 @@ __pycache__/
 
 # Local protocol configuration. Never add real values to tracked source or examples.
 /iosApp/LocalSecrets.xcconfig
-/shared/src/wasmJsMain/resources/copy-manga-config.local.js
 /iosApp/**/xcuserdata/
