@@ -174,23 +174,25 @@ class ReadingCoreTest {
         assertFalse(ReadingMergePolicy.survives(100, 100))
         assertTrue(ReadingMergePolicy.survives(101, 100))
         val deleted = mapOf(ReadingMergePolicy.key("guest", "comic", "book") to 100L)
-        assertFalse(ReadingMergePolicy.canUseCoarse("guest", "comic", "book", emptyMap(), deleted))
-        assertTrue(ReadingMergePolicy.canUseCoarse("guest", "novel", "book", emptyMap(), deleted))
+        val deletedChapters = listOf(ReadingMergePolicy.key("guest", "comic", "book", "ch1"))
+        assertFalse(ReadingMergePolicy.canUseCoarse("guest", "comic", "book", deletedChapters, emptyMap()))
+        assertFalse(ReadingMergePolicy.canUseCoarse("guest", "comic", "book", emptyList(), deleted))
+        assertTrue(ReadingMergePolicy.canUseCoarse("guest", "novel", "book", emptyList(), deleted))
         assertTrue(
             ReadingMergePolicy.canUseCoarse(
                 "user:a",
                 "comic",
                 "book",
-                mapOf("guest" to 100L),
+                deletedChapters,
                 deleted
             )
         )
-        assertFalse(
+        assertTrue(
             ReadingMergePolicy.canUseCoarse(
                 "guest",
                 "comic",
                 "other",
-                mapOf("guest" to 100L),
+                deletedChapters,
                 emptyMap()
             )
         )

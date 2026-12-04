@@ -8,9 +8,15 @@ object ReadingMergePolicy {
 
     fun canUseCoarse(
         owner: String, kind: String, path: String,
-        clearedOwners: Map<String, Long>, deletedBooks: Map<String, Long>
-    ): Boolean =
-        !clearedOwners.containsKey(owner) && !deletedBooks.containsKey(key(owner, kind, path))
+        sortedDeletedChapters: List<String>, deletedBooks: Map<String, Long>
+    ): Boolean {
+        val bookKey = key(owner, kind, path)
+        if (bookKey in deletedBooks) return false
+        // Earlier clears persisted chapter keys only. Chapters of one book form a contiguous prefix.
+        val match = sortedDeletedChapters.binarySearch(bookKey)
+        val first = if (match >= 0) match else -(match + 1)
+        return sortedDeletedChapters.getOrNull(first)?.startsWith(bookKey) != true
+    }
 
     fun accepts(incoming: Long, current: Long, deletion: Long): Boolean =
         incoming > deletion && incoming >= current

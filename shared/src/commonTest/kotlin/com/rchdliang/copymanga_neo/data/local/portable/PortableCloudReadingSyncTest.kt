@@ -137,6 +137,13 @@ class PortableCloudReadingSyncTest {
         f.sync.retry(); runCurrent()
         assertTrue(f.local.snapshot.value.records.isEmpty())
         assertTrue(f.shelf.snapshot.value.records.isEmpty())
+        f.manga.history = { Result.success(BrowseHistoryPage(listOf(entry("removed"), entry("new-book")), null)) }
+        f.sync.retry(); runCurrent()
+        assertEquals(listOf("new-book"), f.local.snapshot.value.records.map { it.path })
+        val cutoff = f.local.snapshot.value.clearedOwners.getValue("user:a")
+        val olderOrdinal = deleted.copy(path = "another-new-book", updatedAt = cutoff - 10)
+        f.local.importCloudHistory("user:a", listOf(olderOrdinal), f.local.cloudRequestVersion()) { true }.getOrThrow()
+        assertTrue(f.local.latest("user:a", "comic", "another-new-book")!!.updatedAt > cutoff)
     }
 
     @Test fun repeatedCloudPullsAdvanceExistingHistoryAndSurviveRestart() = runTest {

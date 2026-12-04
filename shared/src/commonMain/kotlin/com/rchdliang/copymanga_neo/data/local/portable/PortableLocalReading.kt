@@ -26,6 +26,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private val activeReadingKey = MutableStateFlow<String?>(null)
     private val operations = Mutex()
+    private val deletionIndex = MutableStateFlow<Pair<Map<String, Long>, List<String>>?>(null)
     private var initial: Result<Unit>? = null
     init {
         if (initializeImmediately) scope.launch { operations.withLock { initializeLocked() } }
@@ -66,14 +67,21 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     override fun latest(owner: String, kind: String, path: String) = snapshot.value.records.filter {
         it.owner == owner && it.kind == kind && it.path == path
     }.maxByOrNull { it.updatedAt }
-    override fun permitsCoarse(owner: String, kind: String, path: String) = ReadingMergePolicy.canUseCoarse(
-        owner, kind, path, snapshot.value.clearedOwners, snapshot.value.deletedBooks)
+    override fun permitsCoarse(owner: String, kind: String, path: String): Boolean {
+        val data = snapshot.value
+        val indexed = deletionIndex.value
+        val keys = if (indexed != null && indexed.first === data.deleted) indexed.second else {
+            data.deleted.keys.sorted().also { deletionIndex.value = data.deleted to it }
+        }
+        return ReadingMergePolicy.canUseCoarse(owner, kind, path, keys, data.deletedBooks)
+    }
 
     /** 请求开始时截取本机版本，防止迟到的云端响应覆盖请求期间的阅读。 */
     fun cloudRequestVersion(): Long = versions.value
 
     fun canMergeCloudHistory(owner: String, path: String, requestVersion: Long): Boolean =
-        permitsCoarse(owner, "comic", path) &&
+        requestVersion >= (snapshot.value.clearedOwners[owner] ?: -1L) &&
+            permitsCoarse(owner, "comic", path) &&
             pending.value.values.none { it.owner == owner && it.kind == "comic" && it.path == path } &&
             snapshot.value.records.none {
                 it.owner == owner && it.kind == "comic" && it.path == path && it.updatedAt > requestVersion
@@ -105,7 +113,8 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
                         authors = r.authors.ifBlank { old.authors },
                         updatedAt = if (latest?.chapter == r.chapter) old.updatedAt else nextVersion())
                 } else r.copy(completed = false, atChapterEnd = false, cloudImported = true,
-                    group = "", updatedAt = if (latest == null) r.updatedAt else nextVersion())
+                    group = "", updatedAt = if (latest == null) maxOf(r.updatedAt, (s.clearedOwners[owner] ?: -1L) + 1)
+                    else nextVersion())
                 merged[r.key] = next
                 accepted[r.path] = next
             }
@@ -191,9 +200,11 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     override suspend fun clearHistory(owner: String): Result<Unit> {
         var time = -1L
         return mutate { s ->
-            val removed = s.records.filter { it.owner == owner }
             time = nextVersion()
+            val removed = s.records.filter { it.owner == owner }
+            val pendingBooks = pending.value.values.filter { it.owner == owner && it.updatedAt <= time }
             s.copy(records = s.records - removed.toSet(), clearedOwners = s.clearedOwners + (owner to time),
+                deletedBooks = s.deletedBooks + (removed + pendingBooks).associate { it.bookKey to time },
                 deleted = s.deleted + removed.associate { it.key to time })
         }.onSuccess {
             completed.update { keys -> keys.filterNot { (key, version) -> key.startsWith("${owner.length}:$owner") && version <= time } }
