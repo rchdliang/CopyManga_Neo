@@ -6,9 +6,9 @@
     <group
         android:pivotX="480"
         android:pivotY="480"
-        android:scaleX="0.83"
-        android:scaleY="0.83"
-        android:translateY="21.6">
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="18.72">
         <path
             android:fillColor="#00000000"
             android:pathData="@macro/launcher_center_path"
