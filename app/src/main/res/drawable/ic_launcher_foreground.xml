@@ -11,16 +11,16 @@
         android:translateY="21.6">
         <path
             android:fillColor="#00000000"
-            android:pathData="@string/launcher_center_path"
+            android:pathData="@macro/launcher_center_path"
             android:strokeWidth="62"
             android:strokeColor="#000000" />
         <group>
             <path
                 android:fillColor="#000000"
-                android:pathData="@string/launcher_blade_path" />
+                android:pathData="@macro/launcher_blade_path" />
             <path
                 android:fillColor="#00000000"
-                android:pathData="@string/launcher_satellite_path"
+                android:pathData="@macro/launcher_satellite_path"
                 android:strokeWidth="52"
                 android:strokeColor="#000000" />
         </group>
@@ -30,10 +30,10 @@
             android:rotation="120">
             <path
                 android:fillColor="#000000"
-                android:pathData="@string/launcher_blade_path" />
+                android:pathData="@macro/launcher_blade_path" />
             <path
                 android:fillColor="#00000000"
-                android:pathData="@string/launcher_satellite_path"
+                android:pathData="@macro/launcher_satellite_path"
                 android:strokeWidth="52"
                 android:strokeColor="#000000" />
         </group>
@@ -43,10 +43,10 @@
             android:rotation="240">
             <path
                 android:fillColor="#000000"
-                android:pathData="@string/launcher_blade_path" />
+                android:pathData="@macro/launcher_blade_path" />
             <path
                 android:fillColor="#00000000"
-                android:pathData="@string/launcher_satellite_path"
+                android:pathData="@macro/launcher_satellite_path"
                 android:strokeWidth="52"
                 android:strokeColor="#000000" />
         </group>
