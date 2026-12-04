@@ -14,17 +14,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-/** 只在阅读器活动/重新取得焦点时隐藏；退出恢复进入前的窗口状态。 */
+/** 阅读时隐藏当前窗口的系统栏，离开时交回普通页面；小窗内的可见性不能代表全屏详情页。 */
 @Composable
-internal fun ReaderImmersiveSystemBars(window: Window?) {
+internal fun ReaderImmersiveSystemBars(window: Window?, showBarsOnExit: Boolean) {
     val view = LocalView.current
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(window, view, owner) {
+    DisposableEffect(window, view, owner, showBarsOnExit) {
         if (window == null) return@DisposableEffect onDispose { }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
-        val insets = ViewCompat.getRootWindowInsets(window.decorView)
-        val statusVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars())
-        val navigationVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars())
+        val dialogInsets = if (showBarsOnExit) null else ViewCompat.getRootWindowInsets(window.decorView)
         val behavior = controller.systemBarsBehavior
         val contrast = if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced else null
         fun immerse() {
@@ -51,10 +49,15 @@ internal fun ReaderImmersiveSystemBars(window: Window?) {
             owner.lifecycle.removeObserver(observer)
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(layout)
-            statusVisible?.let { if (it) controller.show(WindowInsetsCompat.Type.statusBars()) else controller.hide(WindowInsetsCompat.Type.statusBars()) }
-            navigationVisible?.let { if (it) controller.show(WindowInsetsCompat.Type.navigationBars()) else controller.hide(WindowInsetsCompat.Type.navigationBars()) }
             controller.systemBarsBehavior = behavior
             if (Build.VERSION.SDK_INT >= 29 && contrast != null) window.isNavigationBarContrastEnforced = contrast
+            if (showBarsOnExit) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            } else if (dialogInsets != null) {
+                for (type in listOf(WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars())) {
+                    if (dialogInsets.isVisible(type)) controller.show(type) else controller.hide(type)
+                }
+            }
         }
     }
 }

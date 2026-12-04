@@ -21,6 +21,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -74,6 +77,8 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     override val backDispatcher = UiBackDispatcher()
     override val illustrationPreviewQuality = androidIllustrationPreviewQuality
     @Composable override fun isPhone(): Boolean = LocalConfiguration.current.smallestScreenWidthDp in 1 until 600
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable override fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBarsIgnoringVisibility
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     override val supportsScreenOrientation = true
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())
@@ -399,7 +404,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window?.setWindowAnimations(0)
         }
-        ReaderImmersiveSystemBars(window)
+        ReaderImmersiveSystemBars(window, showBarsOnExit = false)
     }
 
     @Composable
@@ -409,7 +414,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     @Composable
     override fun ImmersiveEffect(orientation: ScreenOrientationSetting?) {
         val current = activity
-        ReaderImmersiveSystemBars(current?.window)
+        ReaderImmersiveSystemBars(current?.window, showBarsOnExit = true)
         DisposableEffect(current) {
             if (readerPreviousOrientation == null) {
                 readerPreviousOrientation = current?.requestedOrientation

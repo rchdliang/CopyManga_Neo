@@ -6,11 +6,13 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -194,7 +197,11 @@ fun DetailScreen(
         )
     }
 
-    BookDetailSurface(sharedTransitionKey, Modifier.fillMaxSize()) {
+    // 返回动画期间状态栏可能仍在淡入，详情内容从第一帧就应处于最终位置。
+    BookDetailSurface(
+        sharedTransitionKey, Modifier.fillMaxSize(),
+        contentInsets = LocalUiPlatform.current?.stableStatusBarInsets() ?: WindowInsets.statusBars
+    ) {
         BookDetailRefresh(uiState.isLoading && !(isWaitingForDetail && transitionData != null),
             onRefresh = { viewModel.refreshDetail() }) {
             when {

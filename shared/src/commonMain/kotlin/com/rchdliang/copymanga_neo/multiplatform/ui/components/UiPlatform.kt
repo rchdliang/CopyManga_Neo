@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.emptyFlow
 interface UiPlatform {
     val backDispatcher: UiBackDispatcher
     @Composable fun isPhone(): Boolean = false
+    @Composable fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBars
     val supportsPredictiveBack: Boolean get() = false
     val supportsScreenOrientation: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -82,6 +83,7 @@ import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 fun BookDetailSurface(
     transitionKey: String,
     modifier: Modifier = Modifier,
+    contentInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(modifier) {
@@ -91,7 +93,7 @@ fun BookDetailSurface(
                 .comicContainerSharedBounds(transitionKey, hideOnExit = true)
                 .matchParentSize()
         ) {}
-        content()
+        Box(Modifier.matchParentSize().windowInsetsPadding(contentInsets), content = content)
     }
 }
 
