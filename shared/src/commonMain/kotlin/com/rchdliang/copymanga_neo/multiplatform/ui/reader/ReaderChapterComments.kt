@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
@@ -17,6 +18,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentFeed
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsPanel
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsViewModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.EMBEDDED_COMMENT_MAX_WIDTH
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -125,7 +127,9 @@ fun ReaderChapterComments(
         }
     }
     BoxWithConstraints(modifier) {
-        val edgeWidth = maxOf(READER_COMMENT_EDGE_WIDTH, (maxWidth - EMBEDDED_COMMENT_MAX_WIDTH) / 2)
+        val phonePortrait = LocalUiPlatform.current?.isPhone() == true && maxHeight > maxWidth
+        val sidePadding = if (phonePortrait) 0.dp else READER_COMMENT_EDGE_WIDTH
+        val edgeWidth = maxOf(sidePadding, (maxWidth - EMBEDDED_COMMENT_MAX_WIDTH) / 2)
         CommentsPanel(
             target = CommentTarget(CommentKind.CHAPTER, page.chapterUuid),
             title = page.chapterName,
@@ -139,7 +143,7 @@ fun ReaderChapterComments(
             navigationModifier = { list, blocked, canLeaveEnd ->
                 if (paged) Modifier
                     .readerCommentMouseNavigation(list, rtl, blocked, onForward, onBackward, edgeWidth, canLeaveEnd)
-                    .padding(horizontal = READER_COMMENT_EDGE_WIDTH)
+                    .padding(horizontal = sidePadding)
                 else Modifier
             }
         )

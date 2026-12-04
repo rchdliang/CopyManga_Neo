@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.lifecycle.Lifecycle
@@ -239,6 +240,27 @@ class ReaderCommentBoundaryUiTest {
             } finally { runOnUiThread { fixture.close() } }
         }
 
+    @Test fun portraitPhoneCommentsUseBothEdgesAndAllowCommentActions() =
+        runSkikoComposeUiTest(size = Size(412f, 915f)) {
+            val fixture = Fixture("LEFT_TO_RIGHT", commentCount = 3, phone = true)
+            try {
+                mount(fixture)
+                waitUntil(timeoutMillis = 10_000) { fixture.success()?.chapters?.any { it.uuid == "3" } == true }
+                onNodeWithTag("reader").performTouchInput { swipeLeft() }
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Reader 0").fetchSemanticsNodes().isNotEmpty() }
+                val reader = onNodeWithTag("reader").fetchSemanticsNode().boundsInRoot
+                val list = onNode(hasScrollToIndexAction() and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                    .fetchSemanticsNode().boundsInRoot
+                assertEquals(reader.left, list.left)
+                assertEquals(reader.right, list.right)
+
+                val rowY = onNodeWithText("Reader 0").fetchSemanticsNode().boundsInRoot.center.y
+                onNodeWithTag("reader").performTouchInput { longClick(Offset(8f, rowY - reader.top)) }
+                onNodeWithText("复制").assertIsDisplayed()
+            } finally { runOnUiThread { fixture.close() } }
+        }
+
     @Test fun rtlForwardSwipeCrossesRealInlineCommentsWithOneChapterRequest() =
         commentsThenNext("RIGHT_TO_LEFT")
 
@@ -322,7 +344,8 @@ class ReaderCommentBoundaryUiTest {
 
     private class Fixture(direction: String, var failNext: Boolean = false, val actualImages: Boolean = false,
                           val missingNext: Boolean = false, val failComments: Boolean = false, val commentCount: Int = 0,
-                          val pendingMoreComments: Boolean = false, val releaseImages: CompletableDeferred<Unit>? = null) {
+                          val pendingMoreComments: Boolean = false, val releaseImages: CompletableDeferred<Unit>? = null,
+                          phone: Boolean = false) {
         private val root = Files.createTempDirectory("reader-comment-boundary-")
         val images = (0..14).map { page ->
             if (!actualImages) "fixture-$page" else {
@@ -343,6 +366,7 @@ class ReaderCommentBoundaryUiTest {
         val owner = RouteLifecycleOwner().apply { update(Lifecycle.State.RESUMED, true) }
         val uiPlatform = object : UiPlatform {
             override val backDispatcher = UiBackDispatcher()
+            @Composable override fun isPhone() = phone
             override suspend fun shareText(title: String, text: String) = Result.success(Unit)
             override fun formatDate(epochMilliseconds: Long) = "2026-10-24"
         }
