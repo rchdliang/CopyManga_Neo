@@ -2,6 +2,8 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.library
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingHistoryRow
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
@@ -12,9 +14,11 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -52,13 +57,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.domain.model.safeBookTitle
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.formattedReadingDate
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentTime
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.rememberCommentMoment
+import kotlin.time.Instant
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 @Composable
@@ -100,17 +108,18 @@ fun LocalLibraryContent(
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         (state.history + state.bookmarks).filter { it.kind == "comic" }.map { it.path })
     val pager = rememberPagerState { 2 }
+    val currentTime by rememberCommentMoment()
     val scope = rememberCoroutineScope()
     var kind by rememberSaveable { mutableStateOf("") }
     var clear by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<Pair<LocalReadingRecord, Boolean>?>(null) }
     pendingRemoval?.let { (record, bookmark) ->
-        ConfirmRemovalDialog(if (bookmark) "删除书签？" else "删除阅读记录？", "仅移除此条本地记录，不影响下载和云端历史。",
+        ConfirmRemovalDialog(if (bookmark) "删除书签？" else "删除阅读记录？", "仅移除此条本地记录，不影响云端历史。",
             onConfirm = { pendingRemoval = null; onRemove(record, bookmark) }, onDismiss = { pendingRemoval = null })
     }
-    Scaffold(topBar = {
+    Scaffold(contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top), topBar = {
         TopAppBar(
-            title = { Text("本地书库", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text("本地记录", color = MaterialTheme.colorScheme.onSurface) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -138,8 +147,8 @@ fun LocalLibraryContent(
 //                )
                 PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.padding(horizontal = 16.dp)) {
                     listOf(
-                        "阅读历史" to state.history.size,
-                        "我的书签" to state.bookmarks.size
+                        "历史" to state.history.size,
+                        "书签" to state.bookmarks.size
                     ).forEachIndexed { index, entry ->
                         val selected = pager.currentPage == index
                         Tab(
@@ -202,7 +211,6 @@ fun LocalLibraryContent(
                         MouseDragLazyVerticalGrid(
                             columns = if (marks) GridCells.Fixed(1) else GridCells.Adaptive(360.dp),
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -239,6 +247,7 @@ fun LocalLibraryContent(
                                 ReadingRecordCard(
                                     record,
                                     marks,
+                                    CommentTime.format(Instant.fromEpochMilliseconds(record.updatedAt), currentTime),
                                     { onOpen(record) },
                                     { pendingRemoval = record to marks })
                             }
@@ -262,40 +271,41 @@ fun LocalLibraryContent(
 private fun ReadingRecordCard(
     record: LocalReadingRecord,
     bookmark: Boolean,
+    displayTime: String,
     onOpen: () -> Unit,
     onRemove: () -> Unit
 ) {
-    val reading = !record.completed
-    com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingHistoryRow(
-        comicPathWord = record.path.takeIf { record.kind == "comic" },
-        allowPendingContent = true,
-        title = displayBookTitle(record.path, record.title),
-        cover = record.cover, authors = record.authors, onClick = onOpen,
-        containerColor = if (reading) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    val colors = MaterialTheme.colorScheme
+    ReadingHistoryRow(
+        title = displayBookTitle(record.path, record.title), cover = record.cover, authors = record.authors,
+        comicPathWord = record.path.takeIf { record.kind == "comic" }, allowPendingContent = true,
+        onClick = onOpen,
         trailingContent = {
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Outlined.DeleteOutline, if (bookmark) "删除书签" else "删除阅读历史",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                MetadataPill(
+                    if (record.completed) "已读完" else "阅读中", compact = true, shape = MaterialTheme.shapes.extraSmall,
+                    containerColor = if (record.completed) colors.surfaceContainerHighest else colors.primaryContainer,
+                    contentColor = if (record.completed) colors.onSurfaceVariant else colors.onPrimaryContainer
                 )
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Outlined.Close, if (bookmark) "删除书签" else "删除阅读历史",
+                        modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
             }
         }
     ) {
-        Text(metadataText(record.name.ifBlank { "章节信息暂缺" }) + if (record.kind == "comic") " · 第 ${record.page + 1} 页" else " · 第 ${record.line + 1} 行",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            (if (reading) "阅读中" else "已读完") + " · " +
-                    formattedReadingDate(record.updatedAt),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (reading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        val position = if (record.kind == "comic") "第 ${record.page + 1} 页" else "第 ${record.line + 1} 行"
+        Text(metadataText(record.name.ifBlank { "章节信息暂缺" }) + " · " + position,
+            style = MaterialTheme.typography.bodyMedium, color = colors.primary,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (safeBookTitle(record.path, record.title).isBlank()) {
-            Text(
-                "本机没有作品信息，联网阅读后保存", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("本机没有作品信息，联网阅读后保存", style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
         }
+        Text(displayTime, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 

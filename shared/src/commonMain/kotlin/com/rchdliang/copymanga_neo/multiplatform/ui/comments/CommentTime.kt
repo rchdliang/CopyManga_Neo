@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -20,10 +23,22 @@ internal data class CommentMoment(val instant: Instant, val zone: TimeZone) {
     }
 }
 
+@Composable
+internal fun rememberCommentMoment() = produceState(CommentMoment.now()) {
+    while (true) {
+        value = CommentMoment.now()
+        delay(60_000)
+    }
+}
+
 /** Original policy: relative under an hour, time today, yesterday, month-day, then full date. */
 internal object CommentTime {
     fun format(raw: String, now: CommentMoment = CommentMoment.now()): String {
         val instant = parse(raw, now.zone) ?: return "时间未知"
+        return format(instant, now)
+    }
+
+    fun format(instant: Instant, now: CommentMoment): String {
         val created = instant.toLocalDateTime(now.zone)
         val date = created.date
         val today = now.instant.toLocalDateTime(now.zone).date

@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 class LocalLibraryLayoutTest {
     @Test fun onlyHistoryUsesTwoColumnsWhenBothCardsFit() = runSkikoComposeUiTest(size = Size(960f, 820f)) {
         var width by mutableStateOf(920.dp)
-        val records = listOf("海风来信", "灯塔以北").mapIndexed { i, name ->
-            LocalReadingRecord("guest", "comic", "book-$i", "chapter", "第 1 话", title = name)
+        val records = listOf("海风来信", "灯塔以北的那座小岛，每逢落潮时才会出现一条小路").mapIndexed { i, name ->
+            LocalReadingRecord("guest", "comic", "book-$i", "chapter", "第 1 话", title = name, completed = i == 1)
         }
         var opened: LocalReadingRecord? = null
         setContent {
@@ -34,12 +34,13 @@ class LocalLibraryLayoutTest {
         }
         fun bounds(i: Int) = onNodeWithText(records[i].title).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertEquals(bounds(0).top, bounds(1).top)
+        assertEquals(bounds(0).height, bounds(1).height)
         assertTrue(bounds(1).left >= bounds(0).right)
-        onNodeWithText("灯塔以北").performClick()
+        onNodeWithText(records[1].title).performClick()
         runOnIdle { assertEquals(records[1], opened) }
-        onNodeWithText("我的书签", substring = true).performClick()
+        onNodeWithText("书签").performClick()
         assertTrue(bounds(1).top >= bounds(0).bottom)
-        onNodeWithText("阅读历史", substring = true).performClick()
+        onNodeWithText("历史").performClick()
         runOnIdle { width = 412.dp }
         assertTrue(bounds(1).top >= bounds(0).bottom)
     }

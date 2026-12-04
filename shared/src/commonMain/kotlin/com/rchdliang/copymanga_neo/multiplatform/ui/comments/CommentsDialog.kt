@@ -87,7 +87,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -125,11 +124,9 @@ import com.rchdliang.copymanga_neo.domain.model.CommentTarget
 import com.rchdliang.copymanga_neo.domain.model.CommentText
 import com.rchdliang.copymanga_neo.domain.model.MangaComment
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
 
 /** 手机底部弹层、平板右侧面板共用评论状态，不退出当前阅读章节。 */
 @Composable
@@ -169,12 +166,7 @@ internal fun CommentsPanel(
     navigationModifier: (list: ScrollableState, blocked: Boolean, canLeaveEnd: () -> Boolean) -> Modifier = { _, _, _ -> Modifier }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentTime by produceState(initialValue = CommentMoment.now()) {
-        while (true) {
-            value = CommentMoment.now()
-            delay(60_000.milliseconds)
-        }
-    }
+    val currentTime by rememberCommentMoment()
     var confirmDiscard by remember(target) { mutableStateOf(false) }
     var loginAfterDiscard by remember(target) { mutableStateOf(false) }
     var composerOpen by remember(target) { mutableStateOf(false) }
