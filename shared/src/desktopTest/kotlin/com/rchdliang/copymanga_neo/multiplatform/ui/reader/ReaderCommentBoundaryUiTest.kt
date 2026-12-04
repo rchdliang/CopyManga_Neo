@@ -45,6 +45,7 @@ import kotlin.test.*
 class ReaderCommentBoundaryUiTest {
     @Test fun continuousRestoreWaitsForTheRealHeightOfTheClampedLastImage() =
         runSkikoComposeUiTest(size = Size(440f, 800f)) {
+            mainClock.autoAdvance = false
             val releaseImages = CompletableDeferred<Unit>()
             val fixture = Fixture("TOP_TO_BOTTOM", actualImages = true, releaseImages = releaseImages)
             val recorded = mutableListOf<Int>()
@@ -64,10 +65,18 @@ class ReaderCommentBoundaryUiTest {
                         }
                     }
                 }
-                waitForIdle()
-                runOnIdle { assertTrue(recorded.isEmpty(), "占位高度尚未确认时不能写进度：$recorded") }
+                waitUntil(timeoutMillis = 10_000) {
+                    mainClock.advanceTimeByFrame()
+                    fixture.awaitingLastImage.isCompleted
+                }
+                mainClock.advanceTimeBy(48)
+                runOnUiThread { assertTrue(recorded.isEmpty(), "占位高度尚未确认时不能写进度：$recorded") }
                 releaseImages.complete(Unit)
-                waitUntil(timeoutMillis = 10_000) { fixture.images.lastIndex in recorded }
+                waitUntil(timeoutMillis = 10_000) {
+                    mainClock.advanceTimeByFrame()
+                    fixture.images.lastIndex in recorded
+                }
+                mainClock.autoAdvance = true
                 onNodeWithText("15 / 15").assertIsDisplayed()
                 runOnIdle { assertTrue(recorded.all { it == fixture.images.lastIndex }, recorded.toString()) }
             } finally { releaseImages.complete(Unit); runOnUiThread { fixture.close() } }
@@ -398,8 +407,13 @@ class ReaderCommentBoundaryUiTest {
         private val models = ViewModelStore().apply {
             put("reader", reader); put("comments", comments); put("actions", actions); put("modal", modal)
         }
+        val awaitingLastImage = CompletableDeferred<Unit>()
         private val loader = ImageLoader.Builder(PlatformContext.INSTANCE).apply {
-            if (releaseImages != null) components { add(Interceptor { chain -> releaseImages.await(); chain.proceed() }) }
+            if (releaseImages != null) components { add(Interceptor { chain ->
+                if (chain.request.data.toString() == images.last()) awaitingLastImage.complete(Unit)
+                releaseImages.await()
+                chain.proceed()
+            }) }
         }.build()
         val services = ReaderUiServices(object : ReaderPlatform {
             @Composable override fun ImmersiveEffect(orientation: ScreenOrientationSetting?) = Unit

@@ -396,7 +396,8 @@ internal fun ReaderImageItem(
                         }
                     }
 
-                    else -> Unit
+                    // Empty 先于 Loading；零高条目会让 LazyColumn 在末页图片就绪前反复将它移出组合。
+                    AsyncImagePainter.State.Empty -> Spacer(placeholderModifier)
                 }
             }
         }
