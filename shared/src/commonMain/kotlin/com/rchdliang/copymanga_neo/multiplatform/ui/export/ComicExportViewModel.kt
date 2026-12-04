@@ -46,6 +46,7 @@ class ComicExportViewModel(
     }
     private val restoration = viewModelScope.launch(handler) {
         savedState.get<String>("export_draft")?.let { id ->
+            mutableUi.value = ComicExportUiState(visible = true, preparing = true)
             repository.readDraft(id).fold(
                 onSuccess = { draft ->
                     val format =
@@ -58,7 +59,7 @@ class ComicExportViewModel(
                         previousOutputs = draft.outputs,
                         retry = savedState["export_retry"] ?: false,
                         pickLocation = savedState["export_picker_pending"] ?: false
-                    )
+                    ) else dismiss()
                 },
                 onFailure = { showFailure(it, "导出草稿读取失败") }
             )
@@ -70,7 +71,7 @@ class ComicExportViewModel(
         if (repository.state.value.running) {
             mutableUi.value = ComicExportUiState(
                 visible = true,
-                error = "已有导出任务正在执行，请在系统通知中查看进度"
+                error = "已有导出任务正在执行，可在下载页查看进度"
             )
             return
         }
@@ -91,86 +92,52 @@ class ComicExportViewModel(
     }
 
     fun setFormat(format: ComicExportFormat) {
-        if (mutableUi.value.retry) return
+        val state = mutableUi.value
+        if (state.retry || state.preparing || state.pickLocation) return
         savedState["export_format"] = format.name
         mutableUi.update { it.copy(format = format) }
     }
 
     fun pickLocation() {
-        if (destinationPicker?.isActive == true) return
+        if (destinationPicker?.isCompleted == false) return
+        val state = mutableUi.value
+        if (state.plan == null || state.preparing || state.pickLocation || progress.value.running) return
         savedState["export_picker_pending"] = true
         mutableUi.update { it.copy(pickLocation = true, error = null) }
     }
 
     /** Native picker continuations belong to the retained ViewModel, not the current composition. */
     fun launchDestinationPicker(platform: ComicExportPlatform) {
-        if (destinationPicker?.isActive == true) return
+        if (destinationPicker?.isCompleted == false || !mutableUi.value.pickLocation) return
         destinationPicker = viewModelScope.launch(handler) {
-            restoration.join()
             try {
-                val location = claimLocation() ?: return@launch
-                platform.pickDestination(location).fold(
-                    onSuccess = { destination -> saveDestination(destination) },
-                    onFailure = { error ->
-                        if (error is CancellationException) throw error
-                        saveDestination(null, "无法打开系统文件选择器：${error.message}")
-                    }
+                restoration.join()
+                val state = mutableUi.value
+                val plan = state.plan ?: return@launch
+                if (!state.pickLocation) return@launch
+                val location = repository.describeLocation(plan, state.format, state.previousOutputs)
+                if (location == null) {
+                    mutableUi.update { it.copy(error = "所有文件已经导出完成") }
+                    return@launch
+                }
+                val destination = platform.pickDestination(location).getOrElse {
+                    showFailure(it, "无法打开系统文件选择器")
+                    return@launch
+                } ?: return@launch
+
+                savedState["export_picker_pending"] = false
+                mutableUi.update { it.copy(pickLocation = false, preparing = true) }
+                repository.start(plan, state.format, destination, location.directory, state.previousOutputs).fold(
+                    onSuccess = {
+                        savedState.remove<String>("export_draft")
+                        mutableUi.value = ComicExportUiState(started = true)
+                    },
+                    onFailure = { showFailure(it, "导出启动失败") }
                 )
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                saveDestination(null, "无法打开系统文件选择器：${error.message}")
             } finally {
                 savedState["export_picker_pending"] = false
+                mutableUi.update { it.copy(pickLocation = false, preparing = false) }
             }
-        }
-    }
-
-    private suspend fun claimLocation(): ComicExportLocation? {
-        val state = mutableUi.value
-        val plan = state.plan ?: return null
-        if (!state.pickLocation) return null
-        mutableUi.update { it.copy(pickLocation = false) }
-        val location =
-            repository.describeLocation(plan, state.format, state.previousOutputs) ?: return null
-        savedState["export_directory"] = location.directory
-        return location
-    }
-
-    fun saveDestination(uri: String?, error: String? = null) {
-        if (uri == null) {
-            mutableUi.update { it.copy(error = error) }
-            return
-        }
-        viewModelScope.launch(handler) {
-            restoration.join()
-            val state = mutableUi.value
-            val plan = state.plan
-            if (plan == null) {
-                mutableUi.update {
-                    it.copy(
-                        visible = true,
-                        error = "导出准备已失效，请重新选择章节"
-                    )
-                }
-                return@launch
-            }
-            repository.start(
-                plan, state.format, uri, savedState["export_directory"] ?: true,
-                state.previousOutputs
-            ).fold(
-                onSuccess = {
-                    dismiss()
-                    mutableUi.update { it.copy(started = true) }
-                },
-                onFailure = { failure ->
-                    mutableUi.update {
-                        it.copy(
-                            error = failure.message ?: "导出启动失败"
-                        )
-                    }
-                }
-            )
         }
     }
 

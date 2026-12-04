@@ -37,7 +37,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ComicExportSelectionScreen(
     viewModel: ComicExportSelectionViewModel,
@@ -88,7 +88,10 @@ internal fun ComicExportSelectionScreen(
                         enabled = state.selected.isNotEmpty() && !state.loading && !exportUi.visible && !progress.running,
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth()
                     ) { Text("导出 ${state.selected.size} 章") }
-                    if (progress.running) Text("已有导出任务正在执行", style = MaterialTheme.typography.bodySmall)
+                    ComicExportProgress(
+                        exportViewModel.progress, exportViewModel::cancel,
+                        Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(top = 8.dp)
+                    )
                 }
             }
         }
@@ -100,7 +103,7 @@ internal fun ComicExportSelectionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    CircularProgressIndicator()
+                    CircularWavyProgressIndicator()
                     Text("检查章节…")
                 }
                 state.error != null -> Column(

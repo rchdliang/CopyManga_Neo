@@ -56,12 +56,12 @@ data class ExportUnit(val id: String, val comic: ComicExportComic, val chapters:
 }
 internal fun exportUnits(
     plan: ComicExportPlan, format: ComicExportFormat, converter: TraditionalChineseConverter? = null
-): List<ExportUnit> = plan.comics.flatMap { comic ->
+): Sequence<ExportUnit> = plan.comics.asSequence().flatMap { comic ->
     val archiveConverter = converter.takeUnless { format == ComicExportFormat.IMAGES }
     val comicName = comicExportName(comic, archiveConverter.displayText(comic.name))
-    if (format == ComicExportFormat.ZIP) listOf(ExportUnit(comic.pathWord, comic, comic.chapters,
+    if (format == ComicExportFormat.ZIP) sequenceOf(ExportUnit(comic.pathWord, comic, comic.chapters,
         exportFileName("${comicName}_${comic.chapters.size}章", "zip")))
-    else comic.chapters.map { chapter -> ExportUnit("${comic.pathWord}/${chapter.uuid}", comic, listOf(chapter),
+    else comic.chapters.asSequence().map { chapter -> ExportUnit("${comic.pathWord}/${chapter.uuid}", comic, listOf(chapter),
         exportFileName("${comicName}_${chapterExportName(chapter, archiveConverter.displayText(chapter.name))}", format.extension)) }
 }
 internal fun exportGroupName(comic: ComicExportComic, group: String): String {

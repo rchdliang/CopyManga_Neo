@@ -11,19 +11,23 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.ComicExportFormat
+import com.rchdliang.copymanga_neo.domain.model.ComicExportState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppModalBottomSheet
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import kotlinx.coroutines.flow.StateFlow
 
 /** 打包方式先于文件格式；保留旧格式值，已有任务仍可恢复。 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ComicExportDialogs(viewModel: ComicExportViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -35,6 +39,8 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
         if (state.pickLocation) viewModel.launchDestinationPicker(platform)
     }
     if (!state.visible || !LocalRouteActive.current) return
+    val formatsEnabled = !state.retry && !state.pickLocation && !state.preparing
+    val estimatedBytes = remember(state.plan) { state.plan?.bytes }
     AppModalBottomSheet(onDismissRequest = viewModel::dismiss) {
         Column(
             Modifier.testTag("comic-export-options").fillMaxWidth().heightIn(max = 640.dp)
@@ -43,12 +49,12 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
         ) {
             LabelWithPill(
                 if (state.retry) "重试导出" else "导出",
-                state.plan?.let { "约 ${platform.formatFileSize(it.bytes)}" },
+                estimatedBytes?.let { "约 ${platform.formatFileSize(it)}" },
                 style = MaterialTheme.typography.headlineSmall
             )
-            if (state.preparing) {
+            if (state.preparing || state.pickLocation) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    CircularWavyProgressIndicator(Modifier.size(24.dp))
                     Text("准备导出…")
                 }
             }
@@ -63,12 +69,12 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                             shape = MaterialTheme.shapes.medium
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().selectable(selected, enabled = !state.retry, role = Role.RadioButton,
+                                Modifier.fillMaxWidth().selectable(selected, enabled = formatsEnabled, role = Role.RadioButton,
                                     onClick = { if (!selected) viewModel.setFormat(option) }).padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                RadioButton(selected, onClick = null, enabled = !state.retry)
+                                RadioButton(selected, onClick = null, enabled = formatsEnabled)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(option.label, style = MaterialTheme.typography.titleSmall)
                                     Text(when (option) {
@@ -95,7 +101,7 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                     Text("格式", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                     listOf(ComicExportFormat.CHAPTER_ZIP to "ZIP", ComicExportFormat.CBZ to "CBZ").forEach { (format, label) ->
                         FilterChip(selected = state.format == format, onClick = { viewModel.setFormat(format) },
-                            label = { Text(label) }, enabled = !state.retry)
+                            label = { Text(label) }, enabled = formatsEnabled)
                     }
                 }
                 if (plan.skipped.isNotEmpty()) SkippedExportChapters(plan.skipped)
@@ -105,6 +111,44 @@ fun ComicExportDialogs(viewModel: ComicExportViewModel) {
                     modifier = Modifier.fillMaxWidth()) { Text("选择保存位置") }
             }
             if (state.plan == null) state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ComicExportProgress(
+    progress: StateFlow<ComicExportState>,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val state by progress.collectAsStateWithLifecycle()
+    if (!state.running) return
+
+    val finishing = state.totalBytes > 0 && state.processedBytes >= state.totalBytes
+    val fraction = state.progress.takeIf { state.totalBytes > 0 && state.processedBytes > 0 && !finishing }
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("正在导出漫画", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (finishing) "正在完成导出…" else state.current.ifBlank { "准备导出…" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = onCancel) { Text("取消导出") }
+            }
+            if (fraction == null) {
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }

@@ -65,7 +65,7 @@ private val BackupScope.mergeDetail get() = when (this) {
     BackupScope.ACCOUNTS -> "补入尚未登录的请求模式"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ScopedBackupPage(
     state: SettingsBackupUiState, onBack: () -> Unit,
@@ -83,14 +83,23 @@ internal fun ScopedBackupPage(
     LaunchedEffect(accounts) { if (!accounts) { password = ""; repeatPassword = "" } }
     LaunchedEffect(state.message) { if (state.message != null) { password = ""; repeatPassword = "" } }
 
-    ProfileSettingsScaffold("备份与恢复", onBack) {
+    ProfileSettingsScaffold("备份与恢复", onBack, belowTopBar = {
+        if (state.busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.exporting) Text("正在导出备份…", style = MaterialTheme.typography.bodyMedium)
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    }) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf("备份", "恢复").forEachIndexed { i, label ->
                 SegmentedButton(selected = importing == (i == 1), enabled = !state.busy,
                     onClick = { importing = i == 1 }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
             }
         }
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
         val pending = importing && state.pending != BackupPending.NONE
         if (pending) {
             ProfileSectionTitle(if (state.pending == BackupPending.RESTART) "已安排恢复" else "解锁登录状态")

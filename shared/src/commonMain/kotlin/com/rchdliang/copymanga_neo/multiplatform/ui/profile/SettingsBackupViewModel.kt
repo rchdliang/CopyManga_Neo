@@ -21,7 +21,10 @@ data class SettingsBackupUiState(
     val choices: Map<BackupScope, RestoreMode> = emptyMap(),
     val pending: BackupPending = BackupPending.NONE,
     val unlockAfterRestart: Boolean = false,
-    val busy: Boolean = false, val message: String? = null, val error: String? = null
+    val busy: Boolean = false,
+    val exporting: Boolean = false,
+    val message: String? = null,
+    val error: String? = null
 )
 
 class SettingsBackupViewModel(
@@ -39,7 +42,7 @@ class SettingsBackupViewModel(
 
     init {
         runOperation {
-            val pending = archive.pending()
+            val pending = withContext(Dispatchers.Default) { archive.pending() }
             state.update { it.copy(pending = pending) }
             if (pending == BackupPending.NONE) {
                 when (savedState.get<String>("backup_picker")) {
@@ -80,7 +83,10 @@ class SettingsBackupViewModel(
         } finally { savedState.remove<String>("backup_picker") }
         if (target != null) {
             savedState.remove<String>("backup_destination")
-            withContext(Dispatchers.Default) { platform.writeBackup(target) { write -> archive.export(selected, password, write) } }
+            state.update { it.copy(exporting = true) }
+            withContext(Dispatchers.Default) {
+                platform.writeBackup(target) { write -> archive.export(selected, password, write) }
+            }
             state.update { it.copy(message = "已备份 ${selected.size} 项") }
         }
     }
@@ -144,7 +150,7 @@ class SettingsBackupViewModel(
                 catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { state.value.pending }
                 state.update { it.copy(pending = pending, error = message ?: "无法完成备份操作，请检查文件、密码和可用空间") }
-            } finally { state.update { it.copy(busy = false) } }
+            } finally { state.update { it.copy(busy = false, exporting = false) } }
         }
     }
 }

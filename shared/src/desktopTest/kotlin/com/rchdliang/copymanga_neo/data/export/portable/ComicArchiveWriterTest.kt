@@ -128,7 +128,7 @@ class ComicArchiveWriterTest {
         val plan =
             plan(listOf(page("one.jpg", byteArrayOf(-1, -40, -1, 0))), listOf("正篇", "番外"))
         for (format in listOf(ComicExportFormat.CHAPTER_ZIP, ComicExportFormat.CBZ)) {
-            val units = exportUnits(plan, format)
+            val units = exportUnits(plan, format).toList()
             assertEquals(2, units.size)
             assertTrue(units.all { it.name.endsWith(".${format.extension}") })
             val entries = archive(units.first(), format)

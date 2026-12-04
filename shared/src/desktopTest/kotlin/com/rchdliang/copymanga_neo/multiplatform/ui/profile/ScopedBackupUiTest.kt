@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.domain.repository.*
@@ -29,7 +30,10 @@ class ScopedBackupUiTest {
                             state = state.copy(exportScopes = if(scope in set) set-scope else set+scope)
                         }, { scope, mode ->
                             state = state.copy(choices = if(mode == null) state.choices-scope else state.choices+(scope to mode))
-                        }, { exported = true }, {
+                        }, {
+                            exported = true
+                            state = state.copy(busy = true, exporting = true)
+                        }, {
                             val scopes = setOf(BackupScope.PREFERENCES,BackupScope.BOOKMARKS,BackupScope.HISTORY,BackupScope.COMICS)
                             state = state.copy(preview = BackupPreview("sample",scopes), choices=scopes.associateWith { RestoreMode.MERGE })
                         }, { restored = state.choices }, {}, {})
@@ -44,6 +48,11 @@ class ScopedBackupUiTest {
         onNodeWithText("账号登录状态").performScrollTo().performClick()
         onNodeWithText("备份 3 项").performScrollTo().performClick()
         assertTrue(exported)
+        onNodeWithText("正在导出备份…").assertIsDisplayed()
+        onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+        onNodeWithText("备份 3 项").assertIsNotEnabled()
+        runOnIdle { state = state.copy(busy = false, exporting = false) }
+        onNodeWithText("正在导出备份…").assertDoesNotExist()
         onNodeWithText("恢复").performScrollTo().performClick()
         onNodeWithText("选择备份文件").performClick()
         onNodeWithText("已下载轻小说").assertDoesNotExist()

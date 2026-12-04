@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -16,6 +17,7 @@ import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.multiplatform.app.RouteLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -89,6 +91,28 @@ class ComicExportSelectionUiTest {
         onNodeWithText("导出 2 章").assertIsEnabled()
         onNodeWithContentDescription("清空").performClick()
         onNodeWithText("导出 0 章").assertIsNotEnabled()
+    }
+
+    @Test fun runningExportShowsProgressAndAllowsCancellation() = runSkikoComposeUiTest(size = Size(360f, 400f)) {
+        val state = MutableStateFlow(ComicExportState(status = ComicExportStatus.RUNNING, totalBytes = 400))
+        val owner = RouteLifecycleOwner().apply { update(Lifecycle.State.RESUMED, true) }
+        var cancelled = false
+        setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalDensity provides Density(1f)) {
+                MaterialTheme { ComicExportProgress(state, onCancel = { cancelled = true }) }
+            }
+        }
+        onNodeWithText("正在导出漫画").assertIsDisplayed()
+        onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+
+        runOnIdle { state.value = state.value.copy(processedBytes = 100, current = "测试漫画／第 1 话") }
+        onNodeWithText("测试漫画／第 1 话").assertIsDisplayed()
+        onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.25f, 0f..1f))).assertIsDisplayed()
+        onNodeWithText("取消导出").performClick()
+        assertTrue(cancelled)
+
+        runOnIdle { state.value = state.value.copy(status = ComicExportStatus.CANCELLED) }
+        onNodeWithText("正在导出漫画").assertDoesNotExist()
     }
 
     private fun SemanticsNodeInteraction.saveScreenshot(name: String) {

@@ -68,6 +68,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelSharedTransitionProvider
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportDialogs
+import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportProgress
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportViewModel
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 
@@ -90,36 +91,48 @@ fun DownloadsScreen(
         onConfirm = { confirmRemoval = false; viewModel.deleteSelected() },
         onDismiss = { confirmRemoval = false }
     )
-    val exportState by exportViewModel.progress.collectAsStateWithLifecycle()
+    val exportState = exportViewModel.progress.collectAsStateWithLifecycle()
+    val exportingComics by remember(exportState) {
+        derivedStateOf {
+            val state = exportState.value
+            if (state.running) state.plan?.comics?.map { it.pathWord }?.toSet().orEmpty() else emptySet()
+        }
+    }
     val toast = LocalToastHost.current
     ActiveRouteLaunchedEffect(uiState.message) {
         uiState.message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
     ComicExportDialogs(exportViewModel)
 
-    DownloadsContent(
-        uiState = uiState,
-        onReload = viewModel::reload,
-        onDiscover = onDiscover,
-        onComicClick = onComicClick,
-        onNovelClick = onNovelClick,
-        onExitSelectionMode = viewModel::exitSelectionMode,
-        onSelectAll = viewModel::selectAll,
-        onInvertSelection = viewModel::invertSelection,
-        onPause = viewModel::pauseTask,
-        onResume = viewModel::resumeTask,
-        onCancel = viewModel::cancelTask,
-        onToggleSelection = viewModel::toggleSelection,
-        onEnterSelectionMode = viewModel::enterSelectionMode,
-        onDeleteSelected = { confirmRemoval = true },
-        onExportSelected = {
-            val comics = uiState.selectedComicPathWords.toList()
-            viewModel.exitSelectionMode()
-            onExportChapters(comics)
-        },
-        exportingComics = if (exportState.running) exportState.plan?.comics?.map { it.pathWord }
-            ?.toSet().orEmpty() else emptySet()
-    )
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ComicExportProgress(
+            exportViewModel.progress, exportViewModel::cancel,
+            Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        DownloadsContent(
+            uiState = uiState,
+            onReload = viewModel::reload,
+            onDiscover = onDiscover,
+            onComicClick = onComicClick,
+            onNovelClick = onNovelClick,
+            onExitSelectionMode = viewModel::exitSelectionMode,
+            onSelectAll = viewModel::selectAll,
+            onInvertSelection = viewModel::invertSelection,
+            onPause = viewModel::pauseTask,
+            onResume = viewModel::resumeTask,
+            onCancel = viewModel::cancelTask,
+            onToggleSelection = viewModel::toggleSelection,
+            onEnterSelectionMode = viewModel::enterSelectionMode,
+            onDeleteSelected = { confirmRemoval = true },
+            onExportSelected = {
+                val comics = uiState.selectedComicPathWords.toList()
+                viewModel.exitSelectionMode()
+                onExportChapters(comics)
+            },
+            exportingComics = exportingComics,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 /**

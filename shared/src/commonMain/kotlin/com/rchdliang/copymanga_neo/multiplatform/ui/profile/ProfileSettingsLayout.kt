@@ -39,6 +39,7 @@ internal fun ProfileSettingsScaffold(
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     contentSpacing: Dp = ProfileListDefaults.Gap,
+    belowTopBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -51,6 +52,7 @@ internal fun ProfileSettingsScaffold(
             },
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
+        belowTopBar?.invoke()
         val body: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(

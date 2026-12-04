@@ -38,7 +38,7 @@ class PortableComicExportRepository(
     private val metadataConverter: suspend () -> TraditionalChineseConverter? = { null }
 ) : ComicExportRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val document = DocumentStore(storage, "comic-export-task.json", ComicExportState.serializer(), ComicExportState())
+    private val tasks = ComicExportTaskStore(storage)
     private val draftIndex = DocumentStore(storage, "comic-export-draft-index.json", ListSerializer(DraftEntry.serializer()), emptyList())
     private val mutable = MutableStateFlow(ComicExportState())
     override val state = mutable.asStateFlow()
@@ -46,10 +46,9 @@ class PortableComicExportRepository(
     override val messages = mutableMessages.asSharedFlow()
     private val commands = Mutex()
     private var work: Job? = null
-    private val restoration = scope.async(start = CoroutineStart.LAZY) {
+    private val restoration = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
         try {
-            document.load().getOrThrow()
-            mutable.value = document.state.value
+            mutable.value = tasks.restore()
             if (mutable.value.running) {
                 cleanup()
                 mutable.update { it.copy(status = ComicExportStatus.INTERRUPTED, current = "导出已中断，可重试未完成的文件") }
@@ -64,7 +63,7 @@ class PortableComicExportRepository(
         }
     }
     override suspend fun awaitRestoration(): Result<Unit> = attempt { restoration.await() }
-    private suspend fun persist() = document.update { mutable.value }.getOrThrow()
+    private suspend fun persist() = tasks.save(mutable.value)
 
     override suspend fun prepare(request: ComicExportRequest): Result<ComicExportPlan> = attempt {
         restoration.await()
@@ -144,10 +143,20 @@ class PortableComicExportRepository(
     }
     override suspend fun describeLocation(
         plan: ComicExportPlan, format: ComicExportFormat, previousOutputs: List<ComicExportOutput>
-    ): ComicExportLocation? {
-        val remaining = exportUnits(plan, format, metadataConverter()).filter { unit -> previousOutputs.none { it.id == unit.id } }
-        return remaining.firstOrNull()?.let { ComicExportLocation(format == ComicExportFormat.IMAGES || remaining.size != 1, it.name, format.mimeType) }
+    ): ComicExportLocation? = withContext(Dispatchers.Default) {
+        val remaining = remainingUnits(plan, format, previousOutputs).take(2).toList()
+        remaining.firstOrNull()?.let {
+            ComicExportLocation(format == ComicExportFormat.IMAGES || remaining.size > 1, it.name, format.mimeType)
+        }
     }
+
+    private suspend fun remainingUnits(
+        plan: ComicExportPlan, format: ComicExportFormat, previousOutputs: List<ComicExportOutput>
+    ): Sequence<ExportUnit> {
+        val completed = previousOutputs.mapTo(HashSet()) { it.id }
+        return exportUnits(plan, format, metadataConverter()).filter { it.id !in completed }
+    }
+
     override suspend fun start(
         plan: ComicExportPlan, format: ComicExportFormat, destination: String, directory: Boolean,
         previousOutputs: List<ComicExportOutput>
@@ -155,16 +164,25 @@ class PortableComicExportRepository(
         commands.withLock {
             restoration.await()
             check(!mutable.value.running) { "已有导出任务正在执行" }
-            val units = exportUnits(plan, format, metadataConverter()).filter { unit -> previousOutputs.none { it.id == unit.id } }
+            val units = mutableListOf<ExportUnit>()
+            var totalBytes = 0L
+            val chapterKeys = mutableListOf<String>()
+            for (unit in remainingUnits(plan, format, previousOutputs)) {
+                currentCoroutineContext().ensureActive()
+                units += unit
+                totalBytes += unit.bytes
+                unit.chapters.mapTo(chapterKeys) { "${unit.comic.pathWord}/${it.uuid}" }
+            }
             require(units.isNotEmpty()) { "所有文件已经导出完成" }
             require(directory || (units.size == 1 && format != ComicExportFormat.IMAGES)) { "批量导出需要选择目录" }
             require(destination.isNotBlank()) { "请选择保存位置" }
-            val lease = access.export(units.flatMap { unit -> unit.chapters.map { "${unit.comic.pathWord}/${it.uuid}" } })
+            tasks.prepareNewTask()
+            val lease = access.export(chapterKeys)
             try {
                 mutable.value = ComicExportState(
                     taskId = Uuid.random().toString(), status = ComicExportStatus.RUNNING,
                     plan = plan, format = format, destination = destination, directory = directory,
-                    totalBytes = units.sumOf { it.bytes }, outputs = previousOutputs, current = "准备导出"
+                    totalBytes = totalBytes, outputs = previousOutputs, current = "准备导出"
                 )
                 persist()
                 beforeStart()
@@ -175,16 +193,12 @@ class PortableComicExportRepository(
                         catch (cancel: CancellationException) {
                             withContext(NonCancellable) {
                                 cleanup()
-                                mutable.update { it.copy(status = ComicExportStatus.CANCELLED, current = "导出已取消") }
-                                recordTerminalState()
+                                finish(ComicExportStatus.CANCELLED, "导出已取消")
                             }
                             throw cancel
                         } catch (error: Exception) {
                             cleanup()
-                            mutable.update { it.copy(status = ComicExportStatus.INTERRUPTED, current = error.message ?: "导出失败") }
-                            recordTerminalState()
-                        } finally {
-                            mutableMessages.tryEmit(resultMessage())
+                            finish(ComicExportStatus.INTERRUPTED, error.message ?: "导出失败")
                         }
                     }
                 }
@@ -192,8 +206,7 @@ class PortableComicExportRepository(
                 withContext(NonCancellable) {
                     lease.release()
                     cleanup()
-                    mutable.update { it.copy(status = ComicExportStatus.INTERRUPTED, current = error.message ?: "无法启动导出") }
-                    recordTerminalState()
+                    finish(ComicExportStatus.INTERRUPTED, error.message ?: "无法启动导出", announce = false)
                 }
                 throw error
             }
@@ -207,7 +220,10 @@ class PortableComicExportRepository(
             try {
                 val settings = mutable.value
                 val output = io.write(unit, settings.destination, settings.directory, settings.format,
-                    onCreated = { uri -> mutable.update { it.copy(activeUri = uri) }; persist() },
+                    onCreated = { uri ->
+                        mutable.update { it.copy(activeUri = uri) }
+                        tasks.saveProgress(mutable.value)
+                    },
                     onBytes = { count ->
                         bytes += count
                         if (lastUpdate.elapsedNow().inWholeMilliseconds >= 300) {
@@ -221,10 +237,9 @@ class PortableComicExportRepository(
                 cleanup()
                 mutable.update { it.copy(processedBytes = bytes, failures = it.failures + ComicExportFailure(unit.id, unit.name, error.message ?: "写入失败")) }
             }
-            persist()
+            tasks.saveProgress(mutable.value)
         }
-        mutable.update { it.copy(status = ComicExportStatus.COMPLETED, current = "导出完成") }
-        persist()
+        withContext(NonCancellable) { finish(ComicExportStatus.COMPLETED, "导出完成") }
     }
     private suspend fun cleanup() {
         val uri = mutable.value.activeUri ?: return
@@ -233,12 +248,19 @@ class PortableComicExportRepository(
         catch (_: Exception) { false }
         mutable.update { it.copy(activeUri = null, cleanupWarning = if (deleted) it.cleanupWarning else "无法清理未完成文件，请手动删除：$uri") }
     }
-    private suspend fun recordTerminalState() {
-        try { persist() } catch (error: Exception) {
-            mutable.update { it.copy(cleanupWarning = listOfNotNull(it.cleanupWarning, "导出状态保存失败：${error.message}").joinToString("；")) }
+    private suspend fun finish(status: ComicExportStatus, message: String, announce: Boolean = true) {
+        val terminal = mutable.value.copy(status = status, current = message)
+        val saved = try {
+            tasks.save(terminal)
+            terminal
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            terminal.copy(cleanupWarning = listOfNotNull(terminal.cleanupWarning, "导出状态保存失败：${error.message}").joinToString("；"))
         }
+        mutable.value = saved
+        if (announce) mutableMessages.tryEmit(saved.resultMessage())
     }
-    private fun resultMessage(): String = mutable.value.resultMessage()
     override fun cancel() {
         scope.launch {
             awaitRestoration().fold(

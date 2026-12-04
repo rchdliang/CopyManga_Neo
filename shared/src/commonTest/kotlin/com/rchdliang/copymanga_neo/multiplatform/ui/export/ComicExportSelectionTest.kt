@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.export
 import androidx.lifecycle.SavedStateHandle
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.ComicExportRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,13 +81,13 @@ class ComicExportSelectionTest {
         val export = ComicExportViewModel(repository, handle)
         export.preparePlan(selection.selectedPlan()!!)
         export.setFormat(ComicExportFormat.CBZ)
-        export.saveDestination(null)
+        export.chooseDestination(null)
         assertNull(repository.startedPlan)
         assertEquals(setOf(ExportChapterKey("b", "1")), selection.state.value.selected)
         val restored = ComicExportViewModel(repository, handle)
         assertEquals(ComicExportFormat.CBZ, restored.uiState.value.format)
         assertEquals(listOf("b"), restored.uiState.value.plan!!.comics.map { it.pathWord })
-        restored.saveDestination("test-destination")
+        restored.chooseDestination("test-destination")
         assertEquals(1, repository.startedPlan!!.chapterCount)
         assertTrue(restored.uiState.value.started)
         assertFalse(restored.uiState.value.visible)
@@ -96,11 +97,43 @@ class ComicExportSelectionTest {
         val repository = FakeExports(plan).apply { failStart = true }
         val export = ComicExportViewModel(repository, SavedStateHandle())
         export.preparePlan(plan.onlySelected(setOf(ExportChapterKey("b", "1"))))
-        export.saveDestination("test-destination")
+        export.chooseDestination("test-destination")
         assertFalse(export.uiState.value.started)
         assertTrue(export.uiState.value.visible)
         assertEquals(1, export.uiState.value.plan!!.chapterCount)
         assertEquals("无法写入", export.uiState.value.error)
+    }
+
+    @Test fun formatStaysLockedWhileChoosingDestinationAndStartingExport() {
+        val repository = FakeExports(plan).apply { allowStart = CompletableDeferred() }
+        val export = ComicExportViewModel(repository, SavedStateHandle())
+        export.preparePlan(plan)
+        export.setFormat(ComicExportFormat.CBZ)
+        val picker = CompletableDeferred<String?>()
+        export.pickLocation()
+        export.launchDestinationPicker(object : ComicExportPlatform {
+            override suspend fun pickDestination(location: ComicExportLocation) = Result.success(picker.await())
+        })
+
+        assertTrue(export.uiState.value.pickLocation)
+        export.setFormat(ComicExportFormat.ZIP)
+        assertEquals(ComicExportFormat.CBZ, export.uiState.value.format)
+
+        picker.complete("test-destination")
+        assertFalse(export.uiState.value.pickLocation)
+        assertTrue(export.uiState.value.preparing)
+        export.setFormat(ComicExportFormat.ZIP)
+        repository.allowStart?.complete(Unit)
+        assertEquals(ComicExportFormat.CBZ, repository.startedFormat)
+        assertTrue(export.uiState.value.started)
+        assertFalse(export.uiState.value.preparing)
+    }
+
+    private fun ComicExportViewModel.chooseDestination(destination: String?) {
+        pickLocation()
+        launchDestinationPicker(object : ComicExportPlatform {
+            override suspend fun pickDestination(location: ComicExportLocation) = Result.success(destination)
+        })
     }
 
     internal class FakeExports(var plan: ComicExportPlan) : ComicExportRepository {
@@ -108,6 +141,8 @@ class ComicExportSelectionTest {
         override val messages = emptyFlow<String>()
         var draft: ComicExportDraft? = null
         var startedPlan: ComicExportPlan? = null
+        var startedFormat: ComicExportFormat? = null
+        var allowStart: CompletableDeferred<Unit>? = null
         var failStart = false
         override suspend fun prepare(request: ComicExportRequest) = Result.success(plan)
         override suspend fun saveDraft(plan: ComicExportPlan, outputs: List<ComicExportOutput>): Result<String> {
@@ -117,8 +152,10 @@ class ComicExportSelectionTest {
         override suspend fun readDraft(id: String) = Result.success(draft)
         override suspend fun start(plan: ComicExportPlan, format: ComicExportFormat, destination: String,
             directory: Boolean, previousOutputs: List<ComicExportOutput>): Result<Unit> {
+            allowStart?.await()
             if (failStart) return Result.failure(IllegalStateException("无法写入"))
             startedPlan = plan
+            startedFormat = format
             return Result.success(Unit)
         }
         override suspend fun awaitRestoration() = Result.success(Unit)
