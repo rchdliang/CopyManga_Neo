@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -23,6 +24,8 @@ import com.rchdliang.copymanga_neo.data.export.ComicExportService
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
 import com.rchdliang.copymanga_neo.domain.model.AppSettings
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import com.rchdliang.copymanga_neo.multiplatform.app.AppPlatforms
 import com.rchdliang.copymanga_neo.multiplatform.app.CopyMangaApp
 import com.rchdliang.copymanga_neo.multiplatform.app.portableReleaseBuildInfo
@@ -45,6 +48,17 @@ class AndroidSharedActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val firstDestinationDrawn = CompletableDeferred<Unit>()
+        splashScreen.setOnExitAnimationListener { splash ->
+            lifecycleScope.launch {
+                try {
+                    firstDestinationDrawn.await()
+                } finally {
+                    splash.remove()
+                    AndroidStartupTrace.mark("splash_removed")
+                }
+            }
+        }
         AndroidStartupTrace.mark("activity_created")
         host = ViewModelProvider.create(this, viewModelFactory {
             initializer { AndroidPlatformHost(applicationContext, createSavedStateHandle()) }
@@ -57,7 +71,7 @@ class AndroidSharedActivity : ComponentActivity() {
             else intent.takeIf { it.action == ComicExportService.RETRY }
                 ?.getStringExtra(ComicExportService.TASK_ID)
         enableEdgeToEdge()
-        // 只等恢复后的主题设置；不把整个数据图挡在系统启动画面后，也不先绘制错误配色。
+        // 主题恢复后即允许 Compose 在系统启动画面下绘制，目的页面首帧绘出时揭开。
         val decor = window.decorView
         decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
@@ -109,6 +123,7 @@ class AndroidSharedActivity : ComponentActivity() {
                     val style = if (dark) SystemBarStyle.dark(Color.Transparent.toArgb())
                     else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    if (startup?.isFailure == true) firstDestinationDrawn.complete(Unit)
                 }
                 CompositionLocalProvider(LocalUiPlatform provides host) {
                     CopyManga_NeoTheme(darkTheme = dark) {
@@ -178,7 +193,9 @@ class AndroidSharedActivity : ComponentActivity() {
             CopyMangaApp(
                 graph.repositories, platforms, viewModelStoreOwner = this,
                 openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false },
-                retryExportId = retryExportId, onExportRetryConsumed = { retryExportId = null }
+                retryExportId = retryExportId, onExportRetryConsumed = { retryExportId = null },
+                preloadHomeOnLaunch = savedInstanceState == null && intent.action == Intent.ACTION_MAIN,
+                onFirstDestinationDrawn = { firstDestinationDrawn.complete(Unit) }
             )
         }
     }

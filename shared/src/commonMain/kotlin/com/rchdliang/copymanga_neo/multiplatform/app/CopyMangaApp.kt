@@ -103,6 +103,18 @@ private class RouteModels(private val savedState: SavedStateHandle) : ViewModel(
         initializer { factory(handle(route, key, defaults)) }
     })[key, T::class]
 
+    fun homeComics(r: AppRepositories): HomeViewModel = get("tab:${MainTab.HOME.name}") {
+        r.startupTrace.measureSync("home_model") {
+            HomeViewModel(r.manga, r.discovery, r.risk, r.appSettings, autoStart = false, startupTrace = r.startupTrace)
+        }
+    }
+
+    fun homeNovels(r: AppRepositories): HomeNovelViewModel = get("tab:${MainTab.HOME.name}") {
+        r.startupTrace.measureSync("home_novel_model") {
+            HomeNovelViewModel(r.novels, r.sessions, autoStart = false, startupTrace = r.startupTrace)
+        }
+    }
+
     fun retain(keys: Set<String>) {
         (stores.keys - keys).forEach { route ->
             stores.remove(route)?.viewModelStore?.clear()
@@ -183,13 +195,16 @@ fun CopyMangaApp(
     openDownloads: Boolean = false,
     onDownloadsOpened: () -> Unit = {},
     retryExportId: String? = null,
-    onExportRetryConsumed: () -> Unit = {}
+    onExportRetryConsumed: () -> Unit = {},
+    preloadHomeOnLaunch: Boolean = false,
+    onFirstDestinationDrawn: () -> Unit = {}
 ) {
     val startupTrace = repositories.startupTrace
     startupTrace.mark("app_enter")
     var shellDrawn by remember(repositories) { mutableStateOf(false) }
     LaunchedEffect(repositories, shellDrawn) {
         if (shellDrawn) {
+            onFirstDestinationDrawn()
             repositories.startBackground()
             repositories.appSettings.initializeChineseDefault(androidx.compose.ui.text.intl.Locale.current.toLanguageTag())
                 .onFailure { UiLog.w("Main", "系统语言默认设置初始化失败", it) }
@@ -205,7 +220,18 @@ fun CopyMangaApp(
             RouteModels(handle)
         }
     })["copymanga:routes", RouteModels::class]
-    val navigation = rememberSaveable(saver = NavHostNavigation.saver) { NavHostNavigation() }
+    val navigation = rememberSaveable(saver = NavHostNavigation.saver) {
+        if (openDownloads) NavHostNavigation(SavedNavigation(MainTab.DOWNLOADS, emptyList()))
+        else NavHostNavigation()
+    }
+    if (preloadHomeOnLaunch) {
+        LaunchedEffect(repositories, models) {
+            if (!openDownloads && navigation.tab == MainTab.HOME && navigation.stack().isEmpty()) {
+                models.homeComics(repositories).start()
+                models.homeNovels(repositories).start()
+            }
+        }
+    }
     val stateHolder = rememberSaveableStateHolder()
     val permanentModelIds = remember { MainTab.entries.map { "tab:${it.name}" }.toSet() + "application" }
     val settingsFlow = remember(repositories.appSettings) {
@@ -626,8 +652,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 modalComments = { comments(ReaderCommentModelKeys.modal) }))
         "tab" -> when (MainTab.valueOf(route.id.substringAfter(':'))) {
             MainTab.HOME -> HomeScreen(
-                models.get(route.id) { r.startupTrace.measureSync("home_model") { HomeViewModel(r.manga, r.discovery, r.risk, r.appSettings, autoStart = false, startupTrace = r.startupTrace) } },
-                models.get(route.id) { r.startupTrace.measureSync("home_novel_model") { HomeNovelViewModel(r.novels, r.sessions, autoStart = false, startupTrace = r.startupTrace) } }, nav::comic,
+                models.homeComics(r), models.homeNovels(r), nav::comic,
                 onNavigateToSearch = { nav.open(AppRoute("search")) },
                 onNavigateToExplore = nav::explore,
                 onNavigateToDownloads = { nav.select(MainTab.DOWNLOADS) },

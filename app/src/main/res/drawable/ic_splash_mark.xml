@@ -1,0 +1,59 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@color/ic_launcher_background"
+        android:pathData="M480,166 A314,314 0,1 1 480,794 A314,314 0,1 1 480,166 Z" />
+    <group
+        android:name="emblem"
+        android:pivotX="480"
+        android:pivotY="480"
+        android:scaleX="0.64"
+        android:scaleY="0.64"
+        android:translateY="15">
+        <path
+            android:name="center_ring"
+            android:fillColor="#00000000"
+            android:pathData="@string/launcher_center_path"
+            android:strokeWidth="62"
+            android:strokeColor="#000000" />
+        <group>
+            <path
+                android:fillColor="#000000"
+                android:pathData="@string/launcher_blade_path" />
+            <path
+                android:fillColor="#00000000"
+                android:pathData="@string/launcher_satellite_path"
+                android:strokeWidth="52"
+                android:strokeColor="#000000" />
+        </group>
+        <group
+            android:pivotX="480"
+            android:pivotY="480"
+            android:rotation="120">
+            <path
+                android:fillColor="#000000"
+                android:pathData="@string/launcher_blade_path" />
+            <path
+                android:fillColor="#00000000"
+                android:pathData="@string/launcher_satellite_path"
+                android:strokeWidth="52"
+                android:strokeColor="#000000" />
+        </group>
+        <group
+            android:pivotX="480"
+            android:pivotY="480"
+            android:rotation="240">
+            <path
+                android:fillColor="#000000"
+                android:pathData="@string/launcher_blade_path" />
+            <path
+                android:fillColor="#00000000"
+                android:pathData="@string/launcher_satellite_path"
+                android:strokeWidth="52"
+                android:strokeColor="#000000" />
+        </group>
+    </group>
+</vector>
