@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.skiaCoverImageQua
 import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.unit.Dp
 import com.rchdliang.copymanga_neo.data.export.portable.IosExportDestinations
 import com.rchdliang.copymanga_neo.domain.model.ComicExportLocation
 import com.rchdliang.copymanga_neo.domain.model.nativeShareResult
@@ -18,6 +19,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadNotificationPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.novel.rememberFullscreenTextTopInset
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.ProfilePlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderImageSaveTarget
@@ -50,6 +52,7 @@ class IosPlatformHost(
     ProfilePlatform, DownloadNotificationPlatform, AutoCloseable {
     override val notificationSettingsUnavailableReason: String? = null
     override val coverImageQuality = skiaCoverImageQuality
+    override val readerInfoAvoidsTopCutout = false
     override val backDispatcher = UiBackDispatcher()
     @Composable override fun isPhone(): Boolean =
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
@@ -83,6 +86,10 @@ class IosPlatformHost(
         }
         KeepScreenOnEffect(keepScreenOn)
     }
+    @Composable override fun fullscreenTextTopInset(showSystemBars: Boolean): Dp =
+        rememberFullscreenTextTopInset {
+            !showSystemBars && presenter().viewIfLoaded?.window?.windowScene?.statusBarManager?.statusBarHidden == true
+        }
     private fun acquireWindow(hidden: Boolean, light: Boolean, orientation: ScreenOrientationSetting?): AutoCloseable? {
         val policy = windowPolicy
         if (policy == null) { warn("iOS宿主尚未连接状态栏与屏幕方向回调；系统栏与方向保持系统设置"); return null }

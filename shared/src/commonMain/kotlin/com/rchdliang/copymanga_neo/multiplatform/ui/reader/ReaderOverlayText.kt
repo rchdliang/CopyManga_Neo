@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoPosition
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings
@@ -86,6 +87,8 @@ internal fun ReaderInfoOverlay(
     freeAreaModifier: Modifier = Modifier,
     itemModifier: @Composable (ReaderInfoItem) -> Modifier = { Modifier }
 ) {
+    val avoidTopCutout = LocalUiPlatform.current?.readerInfoAvoidsTopCutout != false
+    val safeSides = if (avoidTopCutout) WindowInsetsSides.Horizontal + WindowInsetsSides.Top else WindowInsetsSides.Horizontal
     val groups = remember(settings, time != null, battery != null) {
         ReaderInfoItem.entries.filter {
             (it != ReaderInfoItem.CLOCK || time != null) && (it != ReaderInfoItem.BATTERY || battery != null)
@@ -97,11 +100,11 @@ internal fun ReaderInfoOverlay(
             val right = groups[if (top) ReaderInfoPosition.TOP_RIGHT else ReaderInfoPosition.BOTTOM_RIGHT].orEmpty()
             val center = groups[if (top) ReaderInfoPosition.TOP_CENTER else ReaderInfoPosition.BOTTOM_CENTER].orEmpty()
             if (left.isEmpty() && right.isEmpty() && center.isEmpty()) continue
-            val insets = if (top) WindowInsets.waterfall.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            val insets = if (top) WindowInsets.waterfall.only(safeSides)
             else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
             ReaderInfoCorners(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(insets).padding(horizontal = 12.dp, vertical = 6.dp),
-                top = top, measureLeftFirst = ReaderInfoItem.CHAPTER in right,
+                top = top, avoidTopCutout = avoidTopCutout, measureLeftFirst = ReaderInfoItem.CHAPTER in right,
                 bothVisible = left.isNotEmpty() && right.isNotEmpty(),
                 centerHasNeighbors = center.isNotEmpty() && (left.isNotEmpty() || right.isNotEmpty())) {
                 for ((alignment, items) in listOf(AbsoluteAlignment.Left to left, AbsoluteAlignment.Right to right,
@@ -114,7 +117,7 @@ internal fun ReaderInfoOverlay(
                 }
             }
         }
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(safeSides))
             .padding(horizontal = 12.dp, vertical = 6.dp).then(freeAreaModifier)) {
             for (item in groups[ReaderInfoPosition.CUSTOM].orEmpty()) key(item) {
                 val style = settings[item]

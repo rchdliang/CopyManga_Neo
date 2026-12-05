@@ -1,11 +1,20 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 
 data class NovelSystemFont(val id: String, val name: String)
 
@@ -22,6 +31,9 @@ interface NovelReaderPlatform {
     @Composable
     fun statusBarControlInsets(): WindowInsets = WindowInsets.statusBars
 
+    /** iOS separates the fullscreen top safe area from the text viewport. Other hosts keep their cutout padding. */
+    @Composable fun fullscreenTextTopInset(showSystemBars: Boolean): Dp? = null
+
     fun plainTextFromHtml(html: String): String
     fun formatLineHeight(value: Float): String
 
@@ -32,6 +44,19 @@ interface NovelReaderPlatform {
 }
 
 val LocalNovelReaderPlatform = staticCompositionLocalOf<NovelReaderPlatform?> { null }
+
+/** 菜单和系统栏出现时沿用阅读态的顶部边距；窗口尺寸变化后重新测量。 */
+@Composable
+internal fun rememberFullscreenTextTopInset(systemBarsHidden: () -> Boolean): Dp {
+    val density = LocalDensity.current
+    val top = with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
+    var fullscreenTop by remember(LocalWindowInfo.current.containerSize, density) { mutableStateOf<Dp?>(null) }
+    if (systemBarsHidden()) {
+        SideEffect { fullscreenTop = top }
+        return top
+    }
+    return fullscreenTop ?: top
+}
 
 @Composable
 internal fun novelReaderPlatform(): NovelReaderPlatform? {

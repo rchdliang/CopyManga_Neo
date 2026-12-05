@@ -33,6 +33,9 @@ import androidx.compose.runtime.mutableStateOf
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoPosition
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings
+import com.rchdliang.copymanga_neo.multiplatform.platform.DesktopPlatformHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 import kotlinx.serialization.json.Json
 
@@ -348,6 +351,29 @@ class ReaderInlineDesignUiTest {
         }
         assertEquals(toolbarGap(1180, 820, 0), toolbarGap(1180, 820, 20), 1f)
         assertEquals(toolbarGap(820, 1180, 0) + 20, toolbarGap(820, 1180, 20), 1f)
+    }
+
+    @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
+    @Test fun iosPresetAndCustomReadingInfoCanReachTheTopOfTheScreen() {
+        val insets = object : PlatformWindowInsets {
+            override val displayCutout = PlatformInsets(top = 62)
+            override val systemBars = displayCutout
+            override val displayCutouts = listOf(Rect(0f, 0f, 440f, 62f))
+        }
+        val ios = object : UiPlatform by DesktopPlatformHost() { override val readerInfoAvoidsTopCutout = false }
+        val settings = ReaderInfoSettings()
+            .update(ReaderInfoItem.CHAPTER) { it.copy(position = ReaderInfoPosition.TOP_CENTER) }
+            .update(ReaderInfoItem.PAGES) { it.copy(position = ReaderInfoPosition.CUSTOM, verticalFraction = 0f) }
+        runInternalSkikoComposeUiTest(width = 440, height = 956, windowInsets = insets) {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides ios) {
+                    MaterialTheme { ReaderInfoOverlay("Chapter", "1 / 24", "09:41", ReaderBatteryStatus(85), settings) }
+                }
+            }
+            for (label in listOf("09:41", "85%", "Chapter", "1 / 24")) {
+                assertEquals(6f, onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top, 1f, label)
+            }
+        }
     }
 
     @OptIn(InternalTestApi::class, InternalComposeUiApi::class)

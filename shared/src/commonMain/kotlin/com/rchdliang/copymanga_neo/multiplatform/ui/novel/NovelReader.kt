@@ -443,9 +443,9 @@ private fun NovelReaderBody(
     BackHandler(enabled = controlsVisible && sheet == null && galleryKey == null && !seek && annotationDraft == null && !search.visible, isTransient = true) {
         controlsVisible = false
     }
-    // 系统栏临时出现时，正文只保留固定的挖孔安全区，避免分页和阅读位置跳动。
-    val stableInsets =
-        WindowInsets.displayCutout
+    val fullscreenTop = novelReaderPlatform()?.fullscreenTextTopInset(showSystemBars)
+    val bodyInsets = if (fullscreenTop == null) WindowInsets.displayCutout
+        else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
     Box(Modifier.fillMaxSize()) {
         NovelReaderTextMenuHost(
             state = textMenu,
@@ -459,7 +459,8 @@ private fun NovelReaderBody(
             dismissKey = listOf(document, preferences, navigation, galleryKey),
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(stableInsets)
+                .windowInsetsPadding(bodyInsets)
+                .padding(top = if (preferences.mode == "SCROLL") 0.dp else fullscreenTop ?: 0.dp)
         ) {
             CompositionLocalProvider(LocalNovelGallerySource provides inlineImages) {
                 key(document) {
@@ -471,6 +472,7 @@ private fun NovelReaderBody(
                         navigation,
                         onLocation = { location = it; actions.position(it) },
                         onPageLabel = { pageLabel = it },
+                        scrollTopPadding = maxOf(12.dp, fullscreenTop ?: 0.dp),
                         onImage = { controlsVisible = false; galleryKey = it },
                         onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
                         onDismissControls = { controlsVisible = false },

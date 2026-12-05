@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
@@ -99,7 +100,8 @@ internal fun NovelReaderViewport(
     annotations: List<NovelAnnotation> = emptyList(),
     searchRange: NovelTextRange? = null,
     keyboardEnabled: Boolean = false,
-    keyboardBlocked: Boolean = false
+    keyboardBlocked: Boolean = false,
+    scrollTopPadding: Dp = 12.dp
 ) {
     // 配色、常亮和模式不改变文字测量，避免这些变化清空布局并丢失当前位置。
     val layoutPreferences =
@@ -124,7 +126,7 @@ internal fun NovelReaderViewport(
             }) {
         if (preferences.mode == "SCROLL") {
             NovelScrollViewport(
-                volume, document, layoutPreferences, location, navigation, maxWidth.value,
+                volume, document, layoutPreferences, location, navigation, maxWidth.value, scrollTopPadding,
                 onLocation, onImage, onToggleControls, onDismissControls, annotations, searchRange, keyboardEnabled, keyboardBlocked
             )
             SideEffect { onPageLabel(null) }
@@ -162,6 +164,7 @@ private fun NovelScrollViewport(
     location: NovelReaderLocation,
     navigation: Int,
     width: Float,
+    topPadding: Dp,
     onLocation: (NovelReaderLocation) -> Unit,
     onImage: (String) -> Unit,
     onToggleControls: () -> Unit,
@@ -281,7 +284,7 @@ private fun NovelScrollViewport(
                         list.animateScrollBy(if (command.forward) distance else -distance)
                     }
                 }.focusable(enabled = keyboardEnabled), state = list,
-            contentPadding = PaddingValues(horizontal = preferences.margin.dp, vertical = 12.dp)
+            contentPadding = PaddingValues(start = preferences.margin.dp, top = topPadding, end = preferences.margin.dp, bottom = 12.dp)
         ) {
             itemsIndexed(document.entries, key = { _, entry -> entry.key }) { index, entry ->
                 when (entry) {

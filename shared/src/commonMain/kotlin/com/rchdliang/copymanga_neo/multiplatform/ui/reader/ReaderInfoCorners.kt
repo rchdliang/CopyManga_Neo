@@ -14,7 +14,7 @@ import kotlin.math.floor
 /** 同一行的左、右、居中三组信息共享可用宽度。 */
 @Composable
 internal fun ReaderInfoCorners(
-    modifier: Modifier, top: Boolean, measureLeftFirst: Boolean, bothVisible: Boolean, centerHasNeighbors: Boolean,
+    modifier: Modifier, top: Boolean, avoidTopCutout: Boolean, measureLeftFirst: Boolean, bothVisible: Boolean, centerHasNeighbors: Boolean,
     content: @Composable () -> Unit
 ) {
     Layout(content, modifier) { children, constraints ->
@@ -34,10 +34,10 @@ internal fun ReaderInfoCorners(
         val centerX = (width - center.width) / 2
         val height = maxOf(left.height, center.height, right.height)
         layout(width, height) {
-            if (!top) {
-                left.place(0, height - left.height)
-                right.place(width - right.width, height - right.height)
-                center.place(centerX, height - center.height)
+            if (!top || !avoidTopCutout) {
+                left.place(0, if (top) 0 else height - left.height)
+                right.place(width - right.width, if (top) 0 else height - right.height)
+                center.place(centerX, if (top) 0 else height - center.height)
                 return@layout
             }
             val gap = 6.dp.toPx()

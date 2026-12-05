@@ -2,10 +2,17 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.InternalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -13,8 +20,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.v2.runInternalSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.NovelAnnotation
 import com.rchdliang.copymanga_neo.domain.model.NovelCachedVolume
@@ -36,6 +48,93 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NovelFullTextReaderUiTest {
+    @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
+    @Test fun iosVolumeStartScrollsAwayWhileEveryPagedColumnKeepsItsTopInset() {
+        val systemBarShown = mutableStateOf(false)
+        val fullscreenTop = mutableStateOf(62)
+        val insets = object : PlatformWindowInsets {
+            override val displayCutout = PlatformInsets(getTop = { if (systemBarShown.value) 80 else fullscreenTop.value })
+            override val statusBars = displayCutout
+        }
+        val host = DesktopPlatformHost()
+        val ios = object : NovelReaderPlatform by host {
+            @Composable override fun fullscreenTextTopInset(showSystemBars: Boolean): Dp =
+                rememberFullscreenTextTopInset { !showSystemBars && !systemBarShown.value }
+        }
+        val lines = (0..199).map { "正文段落-" + it.toString().padStart(3, '0') }
+        val volume = previewNovelVolume().copy(sections = emptyList(),
+            document = NovelTextDocument.decode(lines.joinToString("\n").encodeToByteArray(), "UTF-8"))
+        val preferences = mutableStateOf(NovelReaderPreferences(mode = "SCROLL", keepScreenOn = false))
+        val state = mutableStateOf(NovelReaderState(reader = volume))
+        val reports = mutableListOf<NovelReaderLocation>()
+        runInternalSkikoComposeUiTest(width = 900, height = 640, windowInsets = insets) {
+            setContent {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides ios) {
+                    MaterialTheme {
+                        NovelReaderContent(state.value, preferences.value, actions = NovelReaderActions(position = { reports += it }))
+                    }
+                }
+            }
+            fun topOf(index: Int) = onNodeWithText(lines[index], substring = true).fetchSemanticsNode().boundsInRoot.top
+            val scroll = onNode(hasScrollToIndexAction())
+            assertEquals(62f, topOf(0), 1f)
+            scroll.performScrollToIndex(35)
+            waitUntil { reports.lastOrNull()?.line == 35 }
+            assertTrue(topOf(34) < 62f, "前一段正文应能滚入顶部区域")
+            onRoot().performTouchInput { click(center) }
+            onNodeWithContentDescription("退出阅读器").assertExists()
+            runOnIdle { systemBarShown.value = true }
+            assertEquals(62f, topOf(35), 1f)
+            onRoot().performTouchInput { click(center) }
+            runOnIdle {
+                val restore = LocalReadingRecord("owner", "novel", volume.book.path, volume.volume.id, volume.volume.name,
+                    line = 75, character = 2)
+                state.value = state.value.copy(restore = restore, anchorRevision = state.value.anchorRevision + 1)
+            }
+            waitUntil { reports.lastOrNull()?.let { it.line == 75 && it.character == 2 } == true }
+            assertTrue(topOf(74) < 62f)
+            scroll.performScrollToIndex(0)
+            assertEquals(62f, topOf(0), 1f)
+            runOnIdle { systemBarShown.value = false }
+            fun columnTops(): List<Float> {
+                val paragraphs = onAllNodes(hasText("正文段落-", substring = true), useUnmergedTree = true)
+                    .fetchSemanticsNodes().map { it.boundsInRoot }.filterNot { it.isEmpty }
+                return paragraphs.groupBy { it.left }.values.map { group -> group.minOf { it.top } }
+            }
+            for (columns in listOf("SINGLE", "DOUBLE")) {
+                val count = if (columns == "DOUBLE") 2 else 1
+                runOnIdle {
+                    preferences.value = preferences.value.copy(mode = "PAGED", columns = columns)
+                    state.value = state.value.copy(restore = null, anchorRevision = state.value.anchorRevision + 1)
+                }
+                waitUntil(timeoutMillis = 10_000) {
+                    val pager = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+                        .fetchSemanticsNodes().any { it.config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f }
+                    pager && columnTops().size == count && onAllNodes(hasText(lines[0], substring = true)).fetchSemanticsNodes().isNotEmpty()
+                }
+                columnTops().forEach { assertEquals(74f, it, 1f) }
+                onRoot().performTouchInput { swipeLeft() }
+                waitUntil(timeoutMillis = 10_000) {
+                    (reports.lastOrNull()?.line ?: 0) > 0 && onAllNodes(hasText(lines[0], substring = true))
+                        .fetchSemanticsNodes().none { !it.boundsInRoot.isEmpty }
+                }
+                val next = columnTops()
+                assertEquals(count, next.size)
+                next.forEach { assertEquals(74f, it, 1f) }
+            }
+            runOnIdle {
+                preferences.value = preferences.value.copy(mode = "SCROLL")
+                state.value = state.value.copy(reader = volume.copy(volume = volume.volume.copy(id = "next-volume")), restore = null)
+            }
+            assertEquals(62f, topOf(0), 1f)
+            runOnIdle { fullscreenTop.value = 0 }
+            assertEquals(12f, topOf(0), 1f)
+            onRoot().performTouchInput { click(center) }
+            runOnIdle { systemBarShown.value = true }
+            assertEquals(12f, topOf(0), 1f)
+        }
+    }
+
     @Test
     fun bookmarkActionMatchesSavedCoordinatesAfterScrollingAwayAndBack() = runSkikoComposeUiTest(size = Size(412f, 580f)) {
         val raw = (0..200).joinToString("\n") { "第${it}行正文" }
