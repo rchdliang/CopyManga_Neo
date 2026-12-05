@@ -26,7 +26,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import kotlin.math.min
 
 internal val LocalNovelGallerySource = compositionLocalOf<NovelGallerySource?> { null }
-internal expect fun novelGalleryDialogProperties(platform: UiPlatform?): DialogProperties
+internal expect fun imageGalleryDialogProperties(platform: UiPlatform?): DialogProperties
 
 internal class NovelGalleryThumbnail {
     var coordinates: LayoutCoordinates? = null
@@ -52,17 +52,19 @@ internal class NovelGallerySource(val grid: LazyGridState? = null) {
         }
     }
 
-    fun boundsIn(key: String, gallery: LayoutCoordinates): Rect? {
-        val thumbnail = thumbnails[key]?.coordinates ?: return null
-        if (!thumbnail.isAttached || !gallery.isAttached || thumbnail.boundsInWindow().isEmpty) return null
-        val topLeft = thumbnail.localToScreen(Offset.Zero)
-        val bottomRight = thumbnail.localToScreen(Offset(thumbnail.size.width.toFloat(), thumbnail.size.height.toFloat()))
-        if (!topLeft.isSpecified || !bottomRight.isSpecified) return null
-        val start = gallery.screenToLocal(topLeft)
-        val end = gallery.screenToLocal(bottomRight)
-        if (!start.isSpecified || !end.isSpecified) return null
-        return Rect(start, end).takeUnless { it.isEmpty }
-    }
+    fun boundsIn(key: String, gallery: LayoutCoordinates): Rect? =
+        thumbnails[key]?.coordinates?.boundsInGallery(gallery)
+}
+
+internal fun LayoutCoordinates.boundsInGallery(gallery: LayoutCoordinates): Rect? {
+    if (!isAttached || !gallery.isAttached || boundsInWindow().isEmpty) return null
+    val topLeft = localToScreen(Offset.Zero)
+    val bottomRight = localToScreen(Offset(size.width.toFloat(), size.height.toFloat()))
+    if (!topLeft.isSpecified || !bottomRight.isSpecified) return null
+    val start = gallery.screenToLocal(topLeft)
+    val end = gallery.screenToLocal(bottomRight)
+    if (!start.isSpecified || !end.isSpecified) return null
+    return Rect(start, end).takeUnless { it.isEmpty }
 }
 
 internal fun Modifier.galleryImageTransform(

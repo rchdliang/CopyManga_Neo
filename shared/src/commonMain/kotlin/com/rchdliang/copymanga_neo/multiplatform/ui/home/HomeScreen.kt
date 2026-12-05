@@ -823,6 +823,7 @@ private fun ComicGrid(
                 sharedTransitionKey = "$transitionGroupKey:${comic.pathWord}",
                 comicPathWord = comic.pathWord,
                 enableExpansion = true,
+                showExpandedCoverLabels = false,
                 onClick = { onComicClick(comic.pathWord) },
                 modifier = Modifier.width(cardWidth)
             )
@@ -1129,7 +1130,7 @@ private fun HomeNovelSection(
                 ) {
                     items(state.books, key = { it.path }) { book ->
                         NovelTransitionCard(
-                            book = book, source = "home",
+                            book = book, source = "home", showExpandedCoverLabels = false,
                             modifier = Modifier.width(width), onClick = { onOpen(book.path) })
                     }
                 }

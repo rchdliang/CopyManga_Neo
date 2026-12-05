@@ -19,7 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
 
-internal actual fun novelGalleryDialogProperties(platform: UiPlatform?): DialogProperties =
+internal actual fun imageGalleryDialogProperties(platform: UiPlatform?): DialogProperties =
     platform?.edgeToEdgeDialogProperties(true, true, transparentScrim = true)
         ?: DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 

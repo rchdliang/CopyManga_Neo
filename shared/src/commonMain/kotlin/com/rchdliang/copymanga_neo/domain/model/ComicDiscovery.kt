@@ -8,15 +8,18 @@ data class ComicTopic(
     val cover: String?,
     val brief: String?
 ) {
-    /** 仅移除原图扩展名之后的缩略图后缀，保留原图扩展名、查询参数和片段。 */
     val fullResolutionCover: String?
-        get() = cover?.replace(
-            Regex(
-                "(\\.(?:jpg|jpeg|png|webp))\\.\\d+x\\d+\\.(?:jpg|jpeg|png|webp)(?=[?#]|$)",
-                RegexOption.IGNORE_CASE
-            ),
-            "$1"
-        )
+        get() = cover?.let(::fullResolutionCoverUrl)
+}
+
+private val coverThumbnailSuffix = Regex(
+    "(\\.(?:jpg|jpeg|png|webp))\\.\\d+x\\d+\\.(?:jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE
+)
+
+/** 仅移除文件名末尾的缩略图尺寸，原图扩展名、查询参数和片段保持原样。 */
+internal fun fullResolutionCoverUrl(url: String): String {
+    val path = url.substringBefore('?').substringBefore('#')
+    return path.replace(coverThumbnailSuffix, "$1") + url.substring(path.length)
 }
 
 /** 专题分页。 */

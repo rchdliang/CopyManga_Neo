@@ -565,7 +565,13 @@ private fun TabIcon(tab: MainTab, selected: Boolean, updates: Int) {
 private fun RouteContent(route: AppRoute, nav: AppNavigation, r: AppRepositories, p: AppPlatforms, models: RouteModels, favorites: FavoritesViewModel, onDrawn: () -> Unit) {
     // 导航容器空帧不算主页就绪；目的页面真正绘制后才启动非首屏预热。
     Box(Modifier.fillMaxSize().drawWithContent { drawContent(); onDrawn() }) {
-        RouteDestination(route, nav, r, p, models, favorites)
+        val coverMenu: BookCoverMenu = { title, source, refresh, dismiss ->
+            ReaderImageActionDialog(title, source, refresh, dismiss,
+                models.get(route.id, "cover-image-actions") { ReaderImageActionsViewModel(r.images, it) }, p.reader)
+        }
+        CompositionLocalProvider(LocalBookCoverMenu provides coverMenu) {
+            RouteDestination(route, nav, r, p, models, favorites)
+        }
     }
 }
 

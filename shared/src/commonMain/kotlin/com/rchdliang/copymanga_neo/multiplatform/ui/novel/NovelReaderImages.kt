@@ -410,7 +410,7 @@ internal fun NovelReaderGallery(
     }
 
     val platform = LocalUiPlatform.current
-    val dialogProperties = remember(platform) { novelGalleryDialogProperties(platform) }
+    val dialogProperties = remember(platform) { imageGalleryDialogProperties(platform) }
     AppDialog(onDismissRequest = requestClose, properties = dialogProperties) {
         LocalUiPlatform.current?.ImmersiveDialogEffect()
         MaterialTheme(colorScheme = GalleryColors) {

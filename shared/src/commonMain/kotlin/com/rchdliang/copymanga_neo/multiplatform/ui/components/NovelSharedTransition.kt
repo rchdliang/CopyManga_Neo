@@ -22,7 +22,8 @@ fun NovelTransitionCard(
     onLongClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     statusText: String? = null,
-    statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    showExpandedCoverLabels: Boolean = true
 ) {
     if (compact) ComicCard(
         name = displayBookTitle(book.path, book.name),
@@ -33,6 +34,7 @@ fun NovelTransitionCard(
         sharedTransitionKey = if (selectionMode) null else "novel:$source:${book.path}",
         comicPathWord = novelTransitionPath(book.path),
         enableExpansion = !selectionMode && onLongClick == null,
+        showExpandedCoverLabels = showExpandedCoverLabels,
         novelPreview = book,
         onClick = onClick,
         isSelected = isSelected,

@@ -6,7 +6,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 
 @OptIn(ExperimentalComposeUiApi::class)
-internal actual fun novelGalleryDialogProperties(platform: UiPlatform?): DialogProperties = DialogProperties(
+internal actual fun imageGalleryDialogProperties(platform: UiPlatform?): DialogProperties = DialogProperties(
     usePlatformDefaultWidth = false, usePlatformInsets = false,
     scrimColor = Color.Transparent, animateTransition = false
 )

@@ -45,7 +45,8 @@ import kotlin.math.roundToInt
 internal data class ComicExpansion(
     val id: String, val path: String, val name: String, val cover: String?,
     val subtitle: String?, val status: String?, val bounds: Rect, val onClick: () -> Unit,
-    val novel: NovelBook? = null, val rank: Int? = null, val coverKind: DownloadKind? = null
+    val novel: NovelBook? = null, val rank: Int? = null, val coverKind: DownloadKind? = null,
+    val showCoverLabels: Boolean = true
 )
 
 internal data class ComicPresentationContext(
@@ -173,7 +174,7 @@ internal fun BookPresentationHost(
                         .clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { clearPreview(); selected.onClick() }) {
-                    ComicCard(
+                    if (selected.showCoverLabels) ComicCard(
                         name = selected.name,
                         cover = selected.cover,
                         onClick = {
@@ -187,6 +188,11 @@ internal fun BookPresentationHost(
                         comicPathWord = selected.path,
                         modifier = Modifier.width(coverWidth),
                         floating = true
+                    ) else ComicCoverImage(
+                        path = selected.path,
+                        model = selected.cover,
+                        contentDescription = metadataText(selected.name),
+                        modifier = Modifier.width(coverWidth).fillMaxHeight()
                     )
                     val informationModifier = Modifier
                             .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -251,7 +257,8 @@ internal fun ComicPending(path: String?, modifier: Modifier = Modifier) {
 internal fun ComicCoverImage(
     path: String?, model: Any?, contentDescription: String?, modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    error: androidx.compose.ui.graphics.painter.Painter? = null
+    error: androidx.compose.ui.graphics.painter.Painter? = null,
+    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null
 ) {
     val visibility = comicVisibility(path)
     Box(modifier.clip(MaterialTheme.shapes.large)) {
@@ -265,29 +272,32 @@ internal fun ComicCoverImage(
                     .matchParentSize()
                     .then(
                         if (visibility == ComicCoverVisibility.BLURRED) Modifier.blur(18.dp) else Modifier
-                    ), contentScale, error = error
+                    ), contentScale, error = error, onSuccess = onSuccess
             )
-            if (visibility == ComicCoverVisibility.BLURRED) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.2f))
-                )
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(44.dp),
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.VisibilityOff, "已模糊黑名单封面", Modifier.size(28.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
+            if (visibility == ComicCoverVisibility.BLURRED) ComicCoverBlurOverlay()
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.ComicCoverBlurOverlay() {
+    Box(
+        Modifier
+            .matchParentSize()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.2f))
+    )
+    Surface(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .size(44.dp),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Outlined.VisibilityOff, "已模糊黑名单封面", Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

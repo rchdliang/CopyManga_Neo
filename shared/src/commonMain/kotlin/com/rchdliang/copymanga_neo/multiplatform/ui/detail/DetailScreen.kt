@@ -87,6 +87,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailAuthor
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailBrief
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailCatalogueHeader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailHeader
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberDetailCoverOriginal
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailLayout
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailRefresh
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailStatus
@@ -493,6 +494,7 @@ fun DetailContent(
     val currentPathWord = comicDetail.pathWord
     val currentOnChapterClick by rememberUpdatedState(onChapterClick)
     val currentOnChapterLongPress by rememberUpdatedState(onChapterLongPress)
+    val originalCover = rememberDetailCoverOriginal(comicDetail.cover, comicDetail.pathWord)
     val currentOnChapterToggleSelect by rememberUpdatedState(onChapterToggleSelect)
     val coverTransitionModifier = if (transitionPathWord != null && !hideCoverDuringTransition) {
         Modifier.comicCoverSharedElement(transitionPathWord)
@@ -563,6 +565,7 @@ fun DetailContent(
                 title = comicDetail.name,
                 comicPathWord = comicDetail.pathWord,
                 cover = comicDetail.cover,
+                prefetchedCover = originalCover,
                 authors = comicDetail.author.orEmpty().map {
                     BookDetailAuthor(it.name, it.pathWord?.takeIf(String::isNotBlank) ?: it.name)
                 },

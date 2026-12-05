@@ -5,6 +5,7 @@ import coil3.compose.rememberConstraintsSizeResolver
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,13 +35,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -85,8 +91,17 @@ fun BookDetailHeader(
     onAuthor: ((String) -> Unit)? = null,
     comicPathWord: String? = null,
     originalWorks: List<com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork> = emptyList(),
-    onOriginalWork: ((com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork) -> Unit)? = null
+    onOriginalWork: ((com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork) -> Unit)? = null,
+    prefetchedCover: BookCoverImage? = null
 ) {
+    var showCover by rememberSaveable(comicPathWord, cover) { mutableStateOf(false) }
+    val coverMotion = remember(cover, showCover, LocalRouteActive.current) { Animatable(0f) }
+    var coverLayout by remember(cover) { mutableStateOf<LayoutCoordinates?>(null) }
+    var thumbnail by remember(cover) { mutableStateOf<Painter?>(null) }
+    if (showCover && !cover.isNullOrBlank() && LocalRouteActive.current) {
+        BookCoverDialog(title, cover, comicPathWord, coverLayout, thumbnail, prefetchedCover, coverMotion,
+            onDismiss = { showCover = false })
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -96,11 +111,17 @@ fun BookDetailHeader(
         val imageModifier = coverModifier
             .width(coverWidth)
             .aspectRatio(3f / 4f)
+            .onGloballyPositioned { coverLayout = it }
+            .graphicsLayer { alpha = (1f - coverMotion.value * 5f).coerceAtLeast(0f) }
             .clip(MaterialTheme.shapes.medium)
+            .then(if (cover.isNullOrBlank()) Modifier else Modifier.clickable(
+                role = Role.Button, onClickLabel = "全屏查看封面"
+            ) { showCover = true })
         if (comicPathWord != null) {
             ComicCoverImage(
                 comicPathWord, cover, title, imageModifier,
-                error = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Default.BrokenImage)
+                error = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Default.BrokenImage),
+                onSuccess = { thumbnail = it.painter }
             )
         } else if (LocalInspectionMode.current && !cover.isNullOrBlank()) {
             PreviewImage(
@@ -117,7 +138,8 @@ fun BookDetailHeader(
                     imageLoader = requireAppImageLoader(),
                     model = routeImageModel(coverImageModel(cover, bounds)), contentDescription = metadataText(title),
                     contentScale = ContentScale.Crop, modifier = imageModifier.then(bounds),
-                    filterQuality = FilterQuality.Medium
+                    filterQuality = FilterQuality.Medium,
+                    onState = { if (it is AsyncImagePainter.State.Success) thumbnail = it.painter }
                 ) {
                     when (painter.state.collectAsState().value) {
                         is AsyncImagePainter.State.Loading -> Box(

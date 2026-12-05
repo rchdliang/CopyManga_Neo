@@ -45,6 +45,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailAuthor
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailBrief
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailCatalogueHeader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailHeader
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberDetailCoverOriginal
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailLayout
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailRefresh
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailStatus
@@ -109,6 +110,7 @@ private fun NovelDetailContent(
     onBack: () -> Unit = {}, onRefresh: () -> Unit = {}
 ) {
     val book = state.book
+    val originalCover = rememberDetailCoverOriginal(book?.cover)
     val path = book?.path ?: state.detailPath
     val grid = rememberLazyGridState()
     var showComments by rememberSaveable(path) { mutableStateOf(false) }
@@ -257,6 +259,7 @@ private fun NovelDetailContent(
                     if (headerBook != null) BookDetailHeader(
                         title = displayBookTitle(path, headerBook.name),
                         cover = if (transitioning && transition != null) transition.cover else headerBook.cover,
+                        prefetchedCover = originalCover,
                         coverModifier = Modifier.comicCoverSharedElement(transitionKey),
                         titleModifier = titleModifier,
                         authors = headerBook.authors.map { BookDetailAuthor(it.name, it.path) },

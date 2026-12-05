@@ -78,7 +78,8 @@ fun ComicCard(
     allowPendingContent: Boolean = false,
     novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null,
     rank: Int? = null,
-    coverKind: DownloadKind? = null
+    coverKind: DownloadKind? = null,
+    showExpandedCoverLabels: Boolean = true
 ) {
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
@@ -144,7 +145,8 @@ fun ComicCard(
                         presentation.expand(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
-                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverKind
+                                subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverKind,
+                                showCoverLabels = showExpandedCoverLabels
                             )
                         )
                     }

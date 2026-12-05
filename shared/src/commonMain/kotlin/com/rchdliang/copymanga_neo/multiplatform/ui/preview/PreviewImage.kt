@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.requireAppImageLoader
 import com.rchdliang.copymanga_neo.multiplatform.resources.Res
 import com.rchdliang.copymanga_neo.multiplatform.resources.preview_comic_cover
@@ -47,7 +48,8 @@ fun PreviewAwareAsyncImage(
     previewDrawable: DrawableResource = Res.drawable.preview_comic_cover,
     placeholder: Painter? = null,
     error: Painter? = null,
-    fallback: Painter? = error
+    fallback: Painter? = error,
+    onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null
 ) {
     if (LocalInspectionMode.current) {
         PreviewImage(contentDescription, modifier, contentScale, previewDrawable)
@@ -63,7 +65,8 @@ fun PreviewAwareAsyncImage(
                 contentScale = contentScale,
                 placeholder = placeholder,
                 error = error,
-                fallback = fallback
+                fallback = fallback,
+                onSuccess = onSuccess
             )
 
         }
