@@ -28,30 +28,34 @@ macOS 和 Linux 版极少/未经实机测试，安装包和构建方式见[其�
 
 ## 界面截图
 
-以下平板截图来自 [1.1.3](https://github.com/rchdliang/CopyManga_Neo/releases/tag/v1.1.3) 版本
+以下是 [1.1.3](https://github.com/rchdliang/CopyManga_Neo/releases/tag/v1.1.3)版本 的 Android 真机截图。
 
 <table>
 <tr><th>首页 · 标签黑名单与排行</th><th>作品详情</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-home.png"><img src="screenshots/cmp/android-tablet-home.png" width="450" alt="首页模糊命中黑名单的作品封面，排行榜在封面右上角显示名次"></a></td><td><a href="screenshots/cmp/android-tablet-detail.png"><img src="screenshots/cmp/android-tablet-detail.png" width="450" alt="漫画详情展示题材、继续阅读入口与章节列表"></a></td></tr>
-<tr><th>我的</th><th>书架 · 排序</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-profile.png"><img src="screenshots/cmp/android-tablet-profile.png" width="450" alt="已登录的个人页同时展示阅读记录、网络连接与应用设置"></a></td><td><a href="screenshots/cmp/android-tablet-bookshelf.png"><img src="screenshots/cmp/android-tablet-bookshelf.png" width="450" alt="漫画书架展开排序菜单，当前按阅读时间降序排列"></a></td></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-home.png"><img src="screenshots/cmp/android-tablet-home.png" width="450" alt="首页模糊命中黑名单的封面，男榜日榜在封面右上角标出名次"></a></td><td><a href="screenshots/cmp/android-tablet-detail.png"><img src="screenshots/cmp/android-tablet-detail.png" width="450" alt="《一拳超人》详情页展示继续阅读入口、题材和分组章节列表"></a></td></tr>
 <tr><th>漫画双页阅读</th><th>轻小说双栏阅读</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-comic-reader.png"><img src="screenshots/cmp/android-tablet-comic-reader.png" width="450" alt="横屏并排显示漫画第 4–5 页，底部为阅读进度与工具栏"></a></td><td><a href="screenshots/cmp/android-tablet-novel-reader.png"><img src="screenshots/cmp/android-tablet-novel-reader.png" width="450" alt="轻小说正文分为左右两栏，阅读工具栏显示卷名与进度"></a></td></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-comic-reader.png"><img src="screenshots/cmp/android-tablet-comic-reader.png" width="450" alt="横屏并排显示《一拳超人》第一卷第 8–9 页，可调整配页或拖动底部进度条"></a></td><td><a href="screenshots/cmp/android-tablet-novel-reader.png"><img src="screenshots/cmp/android-tablet-novel-reader.png" width="450" alt="《十字架×王之证》第一卷左右双栏阅读，浮动工具栏显示章节、页码和进度"></a></td></tr>
+<tr><th>下载任务与已下载作品</th><th>书架 · 排序</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-downloads.png"><img src="screenshots/cmp/android-tablet-downloads.png" width="450" alt="《一拳超人》正在下载第 104/205 张图片，波浪进度条显示 50%，下方列出已下载的小说和漫画"></a></td><td><a href="screenshots/cmp/android-tablet-bookshelf.png"><img src="screenshots/cmp/android-tablet-bookshelf.png" width="450" alt="漫画书架展开排序菜单，当前按阅读时间降序排列"></a></td></tr>
+</table>
+
+<details>
+<summary>更多截图</summary>
+
+<table>
+<tr><th>我的</th><th>本地阅读记录</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-profile.png"><img src="screenshots/cmp/android-tablet-profile.png" width="450" alt="登录后的个人页提供阅读记录、标签黑名单、下载设置和存储入口"></a></td><td><a href="screenshots/cmp/android-tablet-local-history.png"><img src="screenshots/cmp/android-tablet-local-history.png" width="450" alt="本地历史同时展示小说读到的行数和漫画读到的页码，可按漫画或小说筛选"></a></td></tr>
+<tr><th>搜索与筛选</th><th>专题</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-search.png"><img src="screenshots/cmp/android-tablet-search.png" width="450" alt="搜索页按冒险题材筛选漫画，以双列展示结果"></a></td><td><a href="screenshots/cmp/android-tablet-topics.png"><img src="screenshots/cmp/android-tablet-topics.png" width="450" alt="漫画专题按双栏展示各期推荐"></a></td></tr>
+<tr><th>探索 · 漫画推荐</th><th>阅读信息</th></tr>
+<tr><td><a href="screenshots/cmp/android-tablet-explore.png"><img src="screenshots/cmp/android-tablet-explore.png" width="450" alt="漫画推荐以三栏展示作品封面、题材和简介"></a></td><td><a href="screenshots/cmp/android-tablet-reading-info.png"><img src="screenshots/cmp/android-tablet-reading-info.png" width="450" alt="在漫画页上预览时间、电量、章节名和页码；当前选中页码，可调整位置、颜色、字号和描边"></a></td></tr>
 </table>
 
 ### 轻小说 · 手机竖屏
 
 <table>
-<tr><th>章节目录</th><th>全书搜索</th></tr>
-<tr><td align="center"><a href="screenshots/cmp/android-phone-novel-directory.png"><img src="screenshots/cmp/android-phone-novel-directory.png" width="280" alt="《沉默魔女的秘密》展开第一卷的章节目录，高亮当前阅读的章节"></a></td><td align="center"><a href="screenshots/cmp/android-phone-novel-search.png"><img src="screenshots/cmp/android-phone-novel-search.png" width="280" alt="在《沉默魔女的秘密》全书搜索“黑猫”，按卷和章节查看命中片段"></a></td></tr>
-</table>
-
-<details>
-<summary>更多浏览截图</summary>
-
-<table>
-<tr><th>搜索与筛选</th><th>专题</th><th>探索 · 漫画推荐</th></tr>
-<tr><td><a href="screenshots/cmp/android-tablet-search.png"><img src="screenshots/cmp/android-tablet-search.png" width="300" alt="搜索页按冒险题材筛选漫画，以双列展示结果"></a></td><td><a href="screenshots/cmp/android-tablet-topics.png"><img src="screenshots/cmp/android-tablet-topics.png" width="300" alt="漫画专题按双栏展示各期推荐"></a></td><td><a href="screenshots/cmp/android-tablet-explore.png"><img src="screenshots/cmp/android-tablet-explore.png" width="300" alt="漫画推荐以三栏展示作品封面、题材和简介"></a></td></tr>
+<tr><th>章节目录</th><th>全书搜索</th><th>本卷插图</th></tr>
+<tr><td align="center"><a href="screenshots/cmp/android-phone-novel-directory.png"><img src="screenshots/cmp/android-phone-novel-directory.png" width="280" alt="《沉默魔女的秘密》展开第一卷的章节目录，高亮当前阅读的章节"></a></td><td align="center"><a href="screenshots/cmp/android-phone-novel-search.png"><img src="screenshots/cmp/android-phone-novel-search.png" width="280" alt="在《沉默魔女的秘密》全书搜索“黑猫”，按卷和章节查看命中片段"></a></td><td align="center"><a href="screenshots/cmp/android-phone-novel-illustrations.png"><img src="screenshots/cmp/android-phone-novel-illustrations.png" width="280" alt="《沉默魔女的秘密》第一卷的 16 张插图以双列显示，可切换预览模糊或打包导出"></a></td></tr>
 </table>
 
 </details>
@@ -61,6 +65,7 @@ macOS 和 Linux 版极少/未经实机测试，安装包和构建方式见[其�
 - **探索与追更**　按作品、作者、汉化组或题材搜索，把漫画和轻小说加入书架，看更新、接着上次的位置读。
 - **阅读漫画**　支持单页、双页和竖向连续阅读，可切换左右翻页方向，也能为某一章单独调整双页配对。部分设备支持锐化和实验性画质修复。
 - **Android 鼠标与手写笔**　读漫画时可用鼠标滚轮翻页，右键打开阅读设置。用手写笔轻点页面两侧可翻页，轻点中央可呼出工具栏。
+> 实测在小米平板6sp连接配套手写笔，可通过手写笔按键翻页。
 - **阅读轻小说**　可滚动或分页阅读，调整字体和单双栏排版，搜索正文、添加书签和标注。
 - **离线阅读与导出**　无限制下载，可暂停和继续。漫画支持保存单张图片，也可将章节导出为 ZIP 或 CBZ。
 - **个性化与备份**　可切换深浅主题、将繁体文字转为简体。备份可勾选偏好设置、书签与标注、阅读记录、离线作品和账号登录状态，恢复时逐项选择合并或替换。
