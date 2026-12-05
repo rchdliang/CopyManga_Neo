@@ -159,7 +159,6 @@ internal fun NovelReaderDirectoryOverlay(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = .32f))
                     .clickable(onClick = onDismiss)
             )
             Surface(

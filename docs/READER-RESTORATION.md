@@ -8,8 +8,6 @@ CMP Android、Windows 和 Linux 共用 Vulkan compute 后端，执行 Anime4K �
 
 ## 设置与调节
 
-当前控件外观可查看 README 中的 [本地渲染图](../screenshots/cmp/render-reader-quality.png)；该图使用固定 Restore / M 样例，不包含实际 GPU 处理结果。
-
 - 模式按钮组为“关 / Restore / RestoreSoft”，默认关闭。
 - 滑块有 S、M、L、VL、UL 五档；关闭时不可调。Restore 与 RestoreSoft 分别记忆档位，默认 M。
 - 模式、最后使用的模式与两组档位写入全局 `reader-tools.json` 并进入设置备份；旧数据缺少字段时使用默认值。
