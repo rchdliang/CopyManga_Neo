@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.PlatformInsets
@@ -31,6 +32,7 @@ import kotlin.test.Test
 import androidx.compose.runtime.mutableStateOf
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.domain.model.ReaderInfoPosition
+import com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 import kotlinx.serialization.json.Json
 
@@ -314,6 +316,40 @@ class ReaderInlineDesignUiTest {
         onNodeWithContentDescription("电池状态未知").assertIsDisplayed()
         onAllNodes(hasText("%", substring = true)).assertCountEquals(0)
     }
+    @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
+    @Test fun bottomInfoIgnoresNavigationInsetAndOnlyPortraitToolbarReservesIt() {
+        fun toolbarGap(width: Int, height: Int, bottom: Int): Float {
+            val insets = object : PlatformWindowInsets {
+                override val navigationBars = PlatformInsets(bottom = bottom)
+                override val systemBars = navigationBars
+            }
+            var gap = 0f
+            runInternalSkikoComposeUiTest(width = width, height = height, windowInsets = insets) {
+                val toolbar = mutableStateOf(false)
+                val settings = ReaderInfoSettings().update(ReaderInfoItem.PAGES) {
+                    it.copy(position = ReaderInfoPosition.CUSTOM, horizontalFraction = 1f, verticalFraction = 1f)
+                }
+                setContent {
+                    MaterialTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            if (toolbar.value) ReaderBottomBar(24, 0f, {}, {}, {}, {}, {}, {}, {}, true, null, false, {},
+                                modifier = Modifier.align(Alignment.BottomCenter))
+                            else ReaderInfoOverlay("Chapter", "1 / 24", null, null, settings)
+                        }
+                    }
+                }
+                for (label in listOf("Chapter", "1 / 24")) {
+                    assertEquals(6f, height - onNodeWithText(label).fetchSemanticsNode().boundsInRoot.bottom, 1f)
+                }
+                runOnIdle { toolbar.value = true }
+                gap = height - onNodeWithContentDescription("上一章").fetchSemanticsNode().boundsInRoot.bottom
+            }
+            return gap
+        }
+        assertEquals(toolbarGap(1180, 820, 0), toolbarGap(1180, 820, 20), 1f)
+        assertEquals(toolbarGap(820, 1180, 0) + 20, toolbarGap(820, 1180, 20), 1f)
+    }
+
     @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
     @Test fun statusLabelsUseHorizontalSpaceBeforeDroppingBelowTheCutout() {
         fun check(width: Int, height: Int, hole: Rect, clockLeft: Float = 12f, batteryRight: Float = width - 12f,

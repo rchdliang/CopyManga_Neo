@@ -33,22 +33,25 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
@@ -266,7 +269,7 @@ internal fun CommentsPanel(
             composerOpen = false
         }
     }
-    CommentsHost(embedded = embedded, onBack = back, posting = state.posting || state.deleting) {
+    CommentsHost(embedded = embedded, chapter = target.kind == CommentKind.CHAPTER, onBack = back, posting = state.posting || state.deleting) {
         // Resolve the host inside the dialog window. An activity-level toast is covered
         // by this full-window dialog, so report feedback must be displayed here.
         val toast = LocalToastHost.current
@@ -354,13 +357,14 @@ internal fun CommentsPanel(
 @Composable
 private fun CommentsHost(
     embedded: Boolean,
+    chapter: Boolean,
     onBack: () -> Unit,
     posting: Boolean,
     content: @Composable () -> Unit
 ) {
     if (embedded) content() else if (LocalRouteActive.current) AppDialog(
         onDismissRequest = onBack,
-        properties = edgeToEdgeDialogProperties(
+        properties = if (chapter) chapterCommentsDialogProperties(!posting) else edgeToEdgeDialogProperties(
             dismissOnBackPress = !posting,
             dismissOnClickOutside = false
         ),
@@ -369,6 +373,9 @@ private fun CommentsHost(
 }
 
 internal val EMBEDDED_COMMENT_MAX_WIDTH = 1040.dp
+
+@Composable
+internal expect fun chapterCommentsDialogProperties(dismissOnBackPress: Boolean): androidx.compose.ui.window.DialogProperties
 
 /** 纯界面组件：运行时与静态 Preview 共用，不创建 ViewModel 或发起网络请求。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -399,36 +406,36 @@ internal fun CommentsContent(
     canDelete: (MangaComment) -> Boolean = { false },
     onDelete: (MangaComment) -> Unit = {}
 ) {
+    val chapterPanel = target.kind == CommentKind.CHAPTER
+    val systemInsets = if (embedded) WindowInsets.navigationBars else WindowInsets.systemBars
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .then(
-                if (embedded) Modifier
-                    .navigationBarsPadding()
-                    .imePadding() else Modifier.systemBarsPadding()
-            )
+            .windowInsetsPadding(if (chapterPanel) systemInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else systemInsets)
+            .then(if (embedded) Modifier.imePadding() else Modifier)
     ) {
         val landscape = maxWidth > maxHeight
         val wide = maxWidth >= 840.dp
-        val fullChapterPanel = target.kind == CommentKind.CHAPTER && wide && landscape
+        val fullChapterPanel = chapterPanel && wide && landscape
         val columnCount = if (fullChapterPanel) 2 else 1
         val fabBottomInset = with(LocalDensity.current) {
             (if (wide) 32.dp else 16.dp).roundToPx()
         } + WindowInsets.navigationBars.getBottom(LocalDensity.current)
         val panelAlignment =
             if (embedded || fullChapterPanel) Alignment.BottomCenter else if (wide) Alignment.BottomEnd else Alignment.BottomCenter
+        val widePanelPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (chapterPanel) 0.dp else 16.dp)
         val panelModifier = if (embedded) {
             Modifier
                 .widthIn(max = EMBEDDED_COMMENT_MAX_WIDTH)
                 .fillMaxSize()
         } else if (fullChapterPanel) {
             Modifier
-                .padding(16.dp)
+                .padding(widePanelPadding)
                 .widthIn(max = 1040.dp)
                 .fillMaxSize()
         } else if (wide) {
             Modifier
-                .padding(16.dp)
+                .padding(widePanelPadding)
                 .width(480.dp)
                 .fillMaxHeight()
         } else {
@@ -451,7 +458,8 @@ internal fun CommentsContent(
             modifier = Modifier
                 .align(panelAlignment)
                 .then(panelModifier),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = if (chapterPanel) MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
+                else MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface
         ) {
             Column {

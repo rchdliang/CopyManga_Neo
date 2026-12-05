@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -161,6 +166,8 @@ fun ReaderBottomBar(
     previewRangeLabel: String? = null
 ) {
     val pageLabel = visiblePageLabel ?: (sliderValue.roundToInt() + 1).coerceAtMost(totalPages).toString()
+    val viewport = LocalWindowInfo.current.containerSize
+    val navigationInsets = WindowInsets.navigationBars
     Surface(
         modifier,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -169,7 +176,7 @@ fun ReaderBottomBar(
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .windowInsetsPadding(if (viewport.width > viewport.height) navigationInsets.only(WindowInsetsSides.Horizontal) else navigationInsets)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Row(

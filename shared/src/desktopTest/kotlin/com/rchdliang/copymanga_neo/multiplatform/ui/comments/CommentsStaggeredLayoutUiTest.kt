@@ -1,20 +1,27 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.comments
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.v2.runInternalSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
 import com.rchdliang.copymanga_neo.domain.model.CommentTarget
@@ -27,6 +34,42 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class CommentsStaggeredLayoutUiTest {
+    @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
+    @Test fun chapterPanelReachesBottomAndEmbeddedInputClearsKeyboard() {
+        fun check(width: Int, height: Int, embedded: Boolean, keyboard: Int) {
+            val insets = object : PlatformWindowInsets {
+                override val navigationBars = PlatformInsets(bottom = 34)
+                override val systemBars = PlatformInsets(top = 62, bottom = 34)
+                override val ime = PlatformInsets(bottom = keyboard)
+            }
+            runInternalSkikoComposeUiTest(width = width, height = height, windowInsets = insets) {
+                val target = CommentTarget(CommentKind.CHAPTER, "chapter")
+                var surface = Color.Transparent
+                setContent {
+                    CopyManga_NeoTheme(darkTheme = false, dynamicColor = false) {
+                        surface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                        val panel: @Composable () -> Unit = {
+                            Box(Modifier.fillMaxSize().background(Color.Magenta)) {
+                                CommentsContent(target, "第01话", CommentsUiState(target = target), CommentMoment.now(),
+                                    rememberLazyStaggeredGridState(), false, false, onCompose = {}, onCloseComposer = {},
+                                    onDismiss = {}, onBackToComments = {}, onRefresh = {}, onRetry = {}, onRetryPermission = {},
+                                    onLoadReplyPreview = {}, onShowReplies = {}, onDraftChange = {}, onPost = {}, embedded = embedded)
+                            }
+                        }
+                        if (embedded) panel() else androidx.compose.ui.window.Dialog({}, chapterCommentsDialogProperties(true), panel)
+                    }
+                }
+                val pixels = onAllNodes(isRoot()).onLast().captureToImage().toPixelMap()
+                assertEquals(height, pixels.height)
+                assertEquals(surface.toArgb(), pixels[width / 2, height - keyboard - 1].toArgb())
+                if (keyboard > 0) assertEquals(Color.Magenta.toArgb(), pixels[width / 2, height - keyboard].toArgb())
+            }
+        }
+        check(440, 956, embedded = true, keyboard = 0)
+        check(440, 956, embedded = true, keyboard = 260)
+        check(1180, 820, embedded = false, keyboard = 0)
+    }
+
     @Test fun columnsUseContentHeightAndScrollTogetherWithFullWidthFooter() = runSkikoComposeUiTest(size = Size(1100f, 750f)) {
         lateinit var list: LazyStaggeredGridState
         var width by mutableStateOf(1100.dp)

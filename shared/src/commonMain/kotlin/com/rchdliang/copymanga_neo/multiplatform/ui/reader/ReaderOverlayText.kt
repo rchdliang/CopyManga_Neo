@@ -98,7 +98,7 @@ internal fun ReaderInfoOverlay(
             val center = groups[if (top) ReaderInfoPosition.TOP_CENTER else ReaderInfoPosition.BOTTOM_CENTER].orEmpty()
             if (left.isEmpty() && right.isEmpty() && center.isEmpty()) continue
             val insets = if (top) WindowInsets.waterfall.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
             ReaderInfoCorners(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(insets).padding(horizontal = 12.dp, vertical = 6.dp),
                 top = top, measureLeftFirst = ReaderInfoItem.CHAPTER in right,
@@ -114,7 +114,7 @@ internal fun ReaderInfoOverlay(
                 }
             }
         }
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 12.dp, vertical = 6.dp).then(freeAreaModifier)) {
             for (item in groups[ReaderInfoPosition.CUSTOM].orEmpty()) key(item) {
                 val style = settings[item]
