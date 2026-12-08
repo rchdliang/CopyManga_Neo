@@ -105,6 +105,7 @@ jobs:
           build_tools_version=$(python3 .github/scripts/android-sdk-packages.py --build-tools-version)
           for apk in app/build/outputs/apk/release/*.apk; do
             "$ANDROID_HOME/build-tools/$build_tools_version/apksigner" verify "$apk"
+            test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$apk")" = "$(git rev-list --count HEAD)"
             test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = false
           done
       - name: Remove ephemeral signing material

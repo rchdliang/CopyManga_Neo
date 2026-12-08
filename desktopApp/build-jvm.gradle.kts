@@ -43,7 +43,10 @@ compose.desktop {
                 packageVersion = rootProject.extra["copyMangaWindowsVersion"] as String
                 iconFile.set(project.file("icons/copymanga-neo.ico"))
             }
-            linux { iconFile.set(project.file("src/main/resources/copymanga-neo.png")) }
+            linux {
+                appRelease = rootProject.extra["copyMangaVersionCode"].toString()
+                iconFile.set(project.file("src/main/resources/copymanga-neo.png"))
+            }
         }
     }
 }

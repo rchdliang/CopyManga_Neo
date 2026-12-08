@@ -18,16 +18,19 @@ function metadata(source, context, commitCount) {
   }
   const base = values.COPYMANGA_VERSION_BASE;
   const hotfix = values.COPYMANGA_VERSION_HOTFIX;
-  const code = values.COPYMANGA_VERSION_CODE;
   if (!/^\d+\.\d+\.\d+$/.test(base || '') || hotfix === undefined ||
-      !/^\d*$/.test(hotfix) || !/^\d+$/.test(code || '') ||
-      Number(code) < 1 || Number(code) > 2100000000) {
-    throw new Error('Invalid release version or version code.');
+      !/^\d*$/.test(hotfix)) {
+    throw new Error('Invalid release version.');
   }
   const version = base + (hotfix ? '.' + hotfix : '');
-  if (!Number.isSafeInteger(commitCount) || commitCount < 1) throw new Error('Invalid Git commit count.');
+  if (!Number.isSafeInteger(commitCount) || commitCount < 1 || commitCount > 2100000000) throw new Error('Invalid Git commit count.');
+  // 重用迁移前标签的 IPA 时，清单须反映已打包的 Apple 构建号。
+  const legacyCode = context.payload?.inputs?.release_tag?.trim() ? values.COPYMANGA_VERSION_CODE : undefined;
+  if (legacyCode !== undefined && (!/^[1-9]\d*$/.test(legacyCode) || Number(legacyCode) > 2100000000)) {
+    throw new Error('Invalid legacy build number.');
+  }
   const shortCommit = context.sha.slice(0, 7);
-  return {version, versionCode: Number(code), tag: 'v' + version, commit: context.sha,
+  return {version, versionCode: legacyCode === undefined ? commitCount : Number(legacyCode), tag: 'v' + version, commit: context.sha,
     commitCount, shortCommit, buildVersion: version + '+' + commitCount,
     androidArtifactVersion: version + '-' + shortCommit + '+' + commitCount};
 }
@@ -200,7 +203,7 @@ async function prepare({github, context, core, root = process.cwd(), git = execF
   core.setOutput('windows_artifact_id', sourceBuild.windowsArtifactId);
   core.info('Reuse automatic build: ' + sourceBuild.url);
   core.info('Reuse iOS build: ' + sourceIosBuild.url);
-  core.info('CMP ' + meta.buildVersion + ' (iOS/desktop build ' + meta.versionCode + '), commit ' + meta.commit);
+  core.info('CMP ' + meta.buildVersion + ', commit ' + meta.commit);
   return meta;
 }
 
@@ -229,7 +232,7 @@ async function publish({github, context, core, sourceBuild, sourceIosBuild, root
         '- iOS：未签名真机 IPA，需要通过 SideStore / AltStore 等工具自行签名安装，不是 App Store 安装包。',
         '- GitHub 附件提供 SHA-256 摘要；构建清单记录来源提交、构建运行及校验值，不另附 .sha256 文件。',
         '',
-        '版本 ' + meta.buildVersion + '（iOS 和桌面构建号 ' + meta.versionCode + '）',
+        '版本 ' + meta.buildVersion,
         '源码提交：' + meta.commit,
         '复用自动构建：' + sourceBuild.url,
         '复用 iOS 构建：' + sourceIosBuild.url,

@@ -48,7 +48,7 @@ fun AppUpdateDialog(
                 Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScrollWithMouse(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(release.version, style = MaterialTheme.typography.headlineMedium,
+                Text("${release.version}+${release.buildNumber}", style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface)
                 SelectionContainer {
                     Text(
@@ -82,6 +82,7 @@ fun AppUpdateDialog(
 internal val appUpdatePreviewRelease = AppRelease(
     tag = "v1.2.3",
     version = "1.2.3",
+    buildNumber = 234,
     pageUrl = "https://github.com/rchdliang/CopyManga_Neo/releases/tag/v1.2.3",
     releaseNotes = """
         优化漫画双页阅读体验

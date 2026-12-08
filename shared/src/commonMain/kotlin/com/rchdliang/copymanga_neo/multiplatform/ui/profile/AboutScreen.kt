@@ -52,7 +52,7 @@ internal fun AboutScreen(
     ActiveRouteLaunchedEffect(state.message) {
         state.message?.let { toast.showToast(it); viewModel.clearMessage() }
     }
-    val current = LocalAppBuildInfo.current.versionName
+    val current = LocalAppBuildInfo.current.versionCode
     AboutPage(
         onNavigateBack,
         state,

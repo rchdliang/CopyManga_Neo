@@ -84,7 +84,7 @@ class AppUpdateDialogPreviewTest {
             }
         }
         onNodeWithText("发现新版本").assertIsDisplayed()
-        onNodeWithText("1.2.3").assertIsDisplayed()
+        onNodeWithText("1.2.3+234").assertIsDisplayed()
         onNodeWithText("更新说明").assertDoesNotExist()
         onNodeWithText(appUpdatePreviewRelease.releaseNotes).assertIsDisplayed()
         onNodeWithText("取消").assertIsDisplayed()

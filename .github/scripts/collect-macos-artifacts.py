@@ -20,14 +20,12 @@ def version_metadata(properties_file, count):
                        if "=" in line and not line.lstrip().startswith("#")))
     base = properties.get("COPYMANGA_VERSION_BASE", "")
     hotfix = properties.get("COPYMANGA_VERSION_HOTFIX", "")
-    build_number = properties.get("COPYMANGA_VERSION_CODE", "")
     if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", base)
             or hotfix and not re.fullmatch(r"[0-9]+", hotfix)
-            or not re.fullmatch(r"[1-9][0-9]*", build_number)
             or not re.fullmatch(r"[1-9][0-9]*", str(count))):
         raise ValueError("Invalid version.properties or Git commit count")
     artifact_version = base + (f".{hotfix}" if hotfix else "") + f"+{count}"
-    return base.rsplit(".", 1)[0] + "." + build_number, build_number, artifact_version
+    return base.rsplit(".", 1)[0] + "." + str(count), str(count), artifact_version
 
 
 def verify_bundle(bundle, architecture, package_version, build_number, inspect_arch=binary_architectures):
@@ -35,7 +33,7 @@ def verify_bundle(bundle, architecture, package_version, build_number, inspect_a
     if info.get("CFBundleIdentifier") != "com.rchdliang.copymanga_neo.desktop":
         raise ValueError("Unexpected macOS bundle identifier")
     if info.get("CFBundleShortVersionString") != package_version or str(info.get("CFBundleVersion")) != str(build_number):
-        raise ValueError("macOS bundle version does not match version.properties")
+        raise ValueError("macOS bundle version does not match the release version and Git commit count")
     executable_name = info.get("CFBundleExecutable", "")
     if not executable_name or Path(executable_name).name != executable_name or "/" in executable_name or "\\" in executable_name:
         raise ValueError("Invalid bundle executable")

@@ -29,10 +29,22 @@
    shellPath = /bin/sh;
    shellScript = "set -e\ncd \"$SRCROOT/..\"\nbash .github/scripts/build-ios-framework.sh\n";
   };
+  00000000000000000000001A = {
+   isa = PBXShellScriptBuildPhase;
+   alwaysOutOfDate = 1;
+   buildActionMask = 2147483647;
+   files = ();
+   inputPaths = ("$(SRCROOT)/iosApp/Info.plist", "$(SRCROOT)/../.github/scripts/package-ios-ipa.py");
+   outputPaths = ("$(DERIVED_FILE_DIR)/CopyMangaNeo-Info.plist");
+   name = "Generate Info.plist with Git build number";
+   runOnlyForDeploymentPostprocessing = 0;
+   shellPath = /bin/sh;
+   shellScript = "set -eu\ncd \"$SRCROOT/..\"\npython3 \"$SCRIPT_INPUT_FILE_1\" --write-info-plist \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+  };
   00000000000000000000000C = {
    isa = PBXNativeTarget;
    buildConfigurationList = 000000000000000000000010;
-   buildPhases = (00000000000000000000000B, 000000000000000000000008, 000000000000000000000009, 00000000000000000000000A);
+   buildPhases = (00000000000000000000001A, 00000000000000000000000B, 000000000000000000000008, 000000000000000000000009, 00000000000000000000000A);
    buildRules = (); dependencies = (); name = CopyMangaNeo; productName = CopyMangaNeo;
    productReference = 000000000000000000000004; productType = "com.apple.product-type.application";
   };
@@ -52,7 +64,7 @@
   000000000000000000000013 = {isa = XCBuildConfiguration; baseConfigurationReference = 000000000000000000000017; buildSettings = {
    COPYMANGA_DEBUG_BUILD = YES;
    CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "";
-   ENABLE_USER_SCRIPT_SANDBOXING = NO; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = iosApp/Info.plist;
+   ENABLE_USER_SCRIPT_SANDBOXING = NO; GENERATE_INFOPLIST_FILE = NO;
    FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
    OTHER_LDFLAGS = ("$(inherited)", "-framework", CopyMangaShared);
    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
@@ -63,7 +75,7 @@
   000000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = 000000000000000000000017; buildSettings = {
    COPYMANGA_DEBUG_BUILD = NO;
    CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "";
-   ENABLE_USER_SCRIPT_SANDBOXING = NO; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = iosApp/Info.plist;
+   ENABLE_USER_SCRIPT_SANDBOXING = NO; GENERATE_INFOPLIST_FILE = NO;
    FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
    OTHER_LDFLAGS = ("$(inherited)", "-framework", CopyMangaShared);
    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");

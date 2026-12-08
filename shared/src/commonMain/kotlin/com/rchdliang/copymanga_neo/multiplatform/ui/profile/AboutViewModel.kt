@@ -3,7 +3,6 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.AppRelease
-import com.rchdliang.copymanga_neo.domain.model.AppVersion
 import com.rchdliang.copymanga_neo.domain.repository.AppInfoRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,20 +25,20 @@ class AboutViewModel(private val repository: AppInfoRepository) : ViewModel() {
 
     private var autoCheckStarted = false
 
-    fun checkAutomatically(currentVersion: String, enabled: Boolean) {
+    fun checkAutomatically(currentBuild: Int, enabled: Boolean) {
         if (autoCheckStarted) return
         autoCheckStarted = true
-        if (enabled) checkForUpdate(currentVersion, automatic = true)
+        if (enabled) checkForUpdate(currentBuild, automatic = true)
     }
 
-    fun checkForUpdate(currentVersion: String, automatic: Boolean = false) {
+    fun checkForUpdate(currentBuild: Int, automatic: Boolean = false) {
         if (uiState.value.checking) return
         mutableState.update { it.copy(checking = true, update = null, message = null) }
         viewModelScope.launch(errors) {
             try {
                 repository.latestRelease().fold(
                     onSuccess = { release ->
-                        val newer = AppVersion.isNewer(release.version, currentVersion)
+                        val newer = release.buildNumber > currentBuild
                         mutableState.update {
                             it.copy(
                                 checking = false, update = release.takeIf { newer },

@@ -251,7 +251,7 @@ fun CopyMangaApp(
     val updateModel = models.get("application", "automatic-update") { AboutViewModel(repositories.appInfo) }
     val updateState by updateModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(updateModel, shellDrawn) {
-        if (shellDrawn) updateModel.checkAutomatically(platforms.buildInfo.versionName, preferences.autoCheckUpdates)
+        if (shellDrawn) updateModel.checkAutomatically(platforms.buildInfo.versionCode, preferences.autoCheckUpdates)
     }
     val loggedIn by session.isLoggedIn.collectAsStateWithLifecycle()
     val avatar by session.avatar.collectAsStateWithLifecycle()

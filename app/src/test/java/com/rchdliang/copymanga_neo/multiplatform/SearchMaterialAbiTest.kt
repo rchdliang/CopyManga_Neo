@@ -11,7 +11,7 @@ import java.io.DataInputStream
  */
 class SearchMaterialAbiTest {
     @Test fun sharedNovelSliderCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
-        "com/rchdliang/copymanga_neo/multiplatform/ui/novel/NovelReaderPanelsKt",
+        "com/rchdliang/copymanga_neo/multiplatform/ui/components/ReadingAdjustmentRowKt",
         requiredOwner = "androidx/compose/material3/SliderKt"
     )
     @Test fun sharedSearchCategoryCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
@@ -25,7 +25,7 @@ class SearchMaterialAbiTest {
     )
 
     @Test fun sharedDownloadMenuCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
-        "com/rchdliang/copymanga_neo/multiplatform/ui/components/DownloadSelectionControlsKt",
+        "com/rchdliang/copymanga_neo/multiplatform/ui/components/ExpressiveMenusKt",
         requiredOwner = "androidx/compose/material3/MenuDefaults"
     )
 

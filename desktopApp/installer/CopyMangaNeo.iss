@@ -27,6 +27,7 @@
 AppId=com.rchdliang.copymanga_neo.desktop
 AppName=CopyManga Neo
 AppVersion={#AppVersion}
+VersionInfoVersion={#FileVersion}
 AppPublisher=rchdliang
 DefaultDirName={localappdata}\Programs\CopyMangaNeo
 DefaultGroupName=CopyManga Neo

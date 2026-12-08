@@ -16,13 +16,29 @@ def version_properties(path):
                 for line in path.read_text(encoding="utf-8").splitlines()
                 if "=" in line and not line.lstrip().startswith("#"))
 
-def validate_app(app, versions, macho_info):
+def git_build_identity():
+    if subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"], text=True).strip() != "false":
+        raise ValueError("Full Git history is required for the iOS build number")
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], text=True).strip()
+    commit_count = int(subprocess.check_output(["git", "rev-list", "--count", commit], text=True))
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or commit_count < 1:
+        raise ValueError("Invalid Git build identity")
+    return commit, commit_count
+
+def write_info_plist(template, destination):
+    _, count = git_build_identity()
+    info = plistlib.loads(template.read_bytes())
+    info["CFBundleVersion"] = str(count)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(plistlib.dumps(info, sort_keys=False))
+
+def validate_app(app, versions, commit_count, macho_info):
     with (app / "Info.plist").open("rb") as source:
         info = plistlib.load(source)
     expected = {
         "CFBundleIdentifier": BUNDLE_ID,
         "CFBundleShortVersionString": versions["COPYMANGA_VERSION_BASE"].strip(),
-        "CFBundleVersion": versions["COPYMANGA_VERSION_CODE"].strip(),
+        "CFBundleVersion": str(commit_count),
         "DTPlatformName": "iphoneos",
     }
     for key, value in expected.items():
@@ -49,7 +65,8 @@ def package(app, output):
     executable = app / "CopyMangaNeo"
     info_text = subprocess.check_output(["xcrun", "vtool", "-show-build", str(executable)], text=True)
     subprocess.run(["xcrun", "lipo", str(executable), "-verify_arch", "arm64"], check=True)
-    info = validate_app(app, versions, info_text)
+    commit, commit_count = git_build_identity()
+    info = validate_app(app, versions, commit_count, info_text)
     output.mkdir(parents=True, exist_ok=True)
     version = versions["COPYMANGA_VERSION_BASE"].strip()
     hotfix = versions.get("COPYMANGA_VERSION_HOTFIX", "").strip()
@@ -57,10 +74,6 @@ def package(app, output):
         version += "." + hotfix
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", version):
         raise ValueError("Invalid release version")
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    commit_count = int(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], text=True).strip())
-    if not re.fullmatch(r"[0-9a-f]{40}", commit) or commit_count < 1:
-        raise ValueError("Invalid Git build identity")
     build_version = version + "+" + str(commit_count)
     ipa = output / ("CopyMangaNeo_ios_" + build_version + "_arm64_unsigned.ipa")
     with tempfile.TemporaryDirectory() as temporary:
@@ -84,4 +97,9 @@ def package(app, output):
     print(ipa.name)
 
 if __name__ == "__main__":
-    package(Path(sys.argv[1]), Path(sys.argv[2]))
+    if len(sys.argv) == 4 and sys.argv[1] == "--write-info-plist":
+        write_info_plist(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 3:
+        package(Path(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        sys.exit("Usage: package-ios-ipa.py APP OUTPUT | --write-info-plist TEMPLATE DESTINATION")

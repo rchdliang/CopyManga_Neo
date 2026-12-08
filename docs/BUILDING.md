@@ -20,25 +20,24 @@ Android Studio 打开仓库根目录，完成 Gradle Sync 后选择 `app` 运行
 
 ## 修改版本号
 
-发布版本和 iOS、桌面安装包的构建号在根目录的 [version.properties](../version.properties) 中维护。
+只在根目录的 [version.properties](../version.properties) 填写发布版本。构建号由实际打包提交的完整 Git 历史自动生成。
 
 | 字段 | 含义 |
 | --- | --- |
 | `COPYMANGA_VERSION_BASE` | 三段基础版本，如 `0.10.19`；用于 iOS 短版本 |
 | `COPYMANGA_VERSION_HOTFIX` | 可选修订号；填 `1` 时发布版本为 `0.10.19.1`，留空时使用基础版本 |
-| `COPYMANGA_VERSION_CODE` | iOS、macOS 和 Windows 安装包使用的递增构建号 |
 
 这个文件的赋值语法同时适用于 Java Properties 和 Xcode 配置，不要在其中放本地路径、密钥或机器专用设置。
 
-- Android 的 `versionCode` 直接使用 `git rev-list --count HEAD` 的结果，即当前提交及其全部祖先的数量。沿 CMP 发布历史追加提交时，版本码递增。同一提交重复打包或只修改未提交文件时，版本码相同。平行分支的提交数可能相同。
+- 各平台的构建号均使用 `git rev-list --count HEAD` 的结果，即当前提交及其全部祖先的数量。沿 CMP 发布历史追加提交时，版本码递增。同一提交重复打包或只修改未提交文件时，版本码相同。平行分支的提交数可能相同。
 - 各平台关于页显示“发布版本+提交数”，例如 `0.10.30+181`。Android 的 `versionName` 使用“发布版本-七位提交哈希”，例如 `0.10.30-d3b3d30`。
 - 构建需要 Git 和完整仓库历史；浅克隆先执行 `git fetch --unshallow`，CI checkout 使用 `fetch-depth: 0`，避免生成错误的提交数。配置缓存会跟踪 Git 输出，新增提交后自动更新生成版本。
 - 发布标签、桌面打包元数据及 iOS 系统版本沿用数字版本。Android 附件名使用“版本-七位哈希+提交数”，Windows 附件名使用“版本+提交数”。
-- Windows Inno Setup 安装向导显示数字发布版本（含可选修订号，不含 `+提交数`）；Compose 内部 Windows 应用镜像仍使用“基础版本前两段 + 构建号”的三段版本。iOS 系统版本使用三段基础版本和构建号，各平台应用内显示带 `+提交数` 的版本；不需要另改平台版本常量。
+- Windows 安装向导显示数字发布版本。Windows 镜像和 macOS 包的三段数字版本使用基础版本前两段加 Git 提交数，例如 `1.1.314`。Windows 安装程序的文件版本为 `1.1.314.0`。Linux DEB/RPM 使用提交数作为包修订号，iOS 和 macOS 的 `CFBundleVersion` 使用同一提交数。
 - `:shared:generateReleaseVersion` 自动生成共享 Kotlin 常量，所有 Kotlin 目标的编译任务自动依赖它。生成文件位于 `shared/build/generated/releaseVersion/commonMain`，不要手工编辑。
-- iOS 的 [Config.xcconfig](../iosApp/Config.xcconfig) 直接包含同一文件，将其映射到 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`；Debug/Release 共用配置。
+- iOS 的 [Config.xcconfig](../iosApp/Config.xcconfig) 读取三段基础版本作为 `MARKETING_VERSION`。Xcode 在 Debug、Release 和归档时从模板生成含 Git 构建号的 Info.plist，IPA 打包时再次核对。
 - Android Debug 与 Release 使用相同版本名。
-- Android 宿主向关于页和更新检查传入共享显示版本，`BuildConfig.VERSION_NAME` 保留系统安装包版本。更新比较忽略提交数和七位哈希，不把哈希后缀当作预发布；同一数字发布版本的不同提交不触发版本升级提示。
+- 手动与自动检查更新共用同一规则。客户端选择最新公开的 CMP 正式版，从该标签的安装包附件名读取 Git 提交数，仅在它高于当前安装包的构建号时提示更新。例如，正式版 `1.1.3+314` 会提示运行 `1.1.3+313` 的用户更新。草稿、预发布和旧 Android 分支的发布会被跳过。正式版安装包缺少可识别的构建号或构建号不一致时，手动检查会报告失败。
 - 更新元数据同时读取 Release 的附件列表，仅接受本仓库、对应标签的 HTTPS 下载地址。Android 按 `SUPPORTED_ABIS` 顺序匹配当前版本的 APK，再尝试通用包；Windows 将系统架构映射为 x64/arm64，分别提供已有的 ZIP、EXE 附件。未知架构、无匹配附件或不支持直接包下载的平台使用发布页入口，不跨架构选择安装包。
 - 版本回归测试读取 Gradle 传入的期望值，升级时不需要另改测试常量。
 
@@ -190,7 +189,7 @@ bash .github/scripts/build-ios-ipa.sh
 
 如已创建 `v<数字发布版本>` 标签，手动运行时可填写 `release_tag`。此时发布工具仍取自选定的 CMP 提交，但版本配置、提交数和三端产物均固定取自该标签对应提交，并验证标签名称与其版本配置一致；不会移动标签或改用较新的应用产物。留空时沿用运行开始时的 CMP 提交。此功能用于在更新发布工具后继续发布已经完成构建的标签版本。
 
-1. 在 `version.properties` 确定版本名和递增构建号，将准备发布的修改提交并推送到 CMP；等待 Android/Windows 自动构建成功，并在手动多平台工作流选择同一 CMP 提交构建 iOS。然后可将 `v<数字发布版本>` 标签推送到该提交，在 Actions → CMP builds and release draft → Run workflow 选择 CMP。工作流文件须已存在于默认分支才能显示手动入口。
+1. 在 `version.properties` 填写发布版本，将准备发布的修改提交并推送到 CMP；等待 Android/Windows 自动构建成功，并在手动多平台工作流选择同一 CMP 提交构建 iOS。然后可将 `v<数字发布版本>` 标签推送到该提交，在 Actions → CMP builds and release draft → Run workflow 选择 CMP。工作流文件须已存在于默认分支才能显示手动入口。
 2. 工作流固定运行开始时的提交，选择本仓库最新可用的成功 Android/Windows `push` 运行和 iOS `workflow_dispatch` 运行。三个平台任务必须实际成功，Artifact 完整且未过期；Android/Windows 必须来自同一次自动构建，iOS 来自同一提交的多平台工作流当前重跑次数。找不到时直接失败，提示等待或重跑对应来源构建，不会回退到其他提交或自动重新构建。
 3. 按固定的来源运行 ID 和 Artifact ID 下载原文件，摘要不匹配时失败；上传前再次核对来源运行、重跑次数和附件 ID。复用四个 Android Release APK、Windows x64 EXE/ZIP 和 iOS ARM64 IPA；核对 iOS 清单的提交、版本、构建号、架构、未签名状态及 SHA-256 后，创建 `v<数字发布版本>` 的 **GitHub Release 草稿**。来源构建已执行各平台配置及打包检查；手动发布保持安装包字节不变，生成汇总清单。草稿不设为 Latest，也不会自动公开发布。
 4. 从草稿下载最终安装包，验证三端安装、启动、阅读、下载及升级后的数据保留；iOS 需自行侧载签名。补充更新说明后，维护者手动发布。工作流只做构建及产物检查，不替代实机验收。
@@ -207,7 +206,7 @@ CopyMangaNeo_windows_1.2.3+234_x64_portable.zip
 CopyMangaNeo_ios_1.2.3+234_arm64_unsigned.ipa
 ```
 
-Release 上传七个安装产物和 `release-manifest.json`，共 8 个附件，不上传单独的 `.sha256` 文件，附件摘要由 GitHub 提供。`ios-device-build.json` 只保留在 iOS Actions Artifact 中，与来源 Artifact 中的校验文件一起用于发布前核对。汇总清单中的 `versionCode` 记录 iOS 和桌面的构建号，`commitCount` 记录 Git 提交数。清单还包括数字发布版本、完整提交哈希、两次来源构建的运行 ID、重跑次数、链接和三份 Artifact ID。缺少 iOS 清单或产物、校验不符或产物属于其他提交时拒绝发布。
+Release 上传七个安装产物和 `release-manifest.json`，共 8 个附件，不上传单独的 `.sha256` 文件，附件摘要由 GitHub 提供。`ios-device-build.json` 只保留在 iOS Actions Artifact 中，与来源 Artifact 中的校验文件一起用于发布前核对。新构建的汇总清单中，`versionCode` 和 `commitCount` 均为发布提交的 Git 提交数。复用迁移前标签的既有 IPA 时，CI 仍按该标签当时写入的 Apple 构建号核对 IPA。清单还包括数字发布版本、完整提交哈希、两次来源构建的运行 ID、重跑次数、链接和三份 Artifact ID。缺少 iOS 清单或产物、校验不符或产物属于其他提交时拒绝发布。
 
 自动构建使用仓库 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 和 `COPYMANGA_TAP_STRING`。前四项必须对应发布密钥，以保持覆盖升级能力。`prepare-test-signing.py` 负责恢复签名材料，自动构建执行 `:app:assembleRelease`。手动发布不读取这些 Secrets，只使用 `GITHUB_TOKEN` 的 Actions 读取权限下载产物及 Contents 写入权限维护草稿。本地 `keystore.properties` 与密钥库不会自动进入 Actions，不能提交或上传为产物。
 

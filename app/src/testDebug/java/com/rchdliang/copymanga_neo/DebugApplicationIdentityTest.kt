@@ -18,6 +18,7 @@ class DebugApplicationIdentityTest {
         val aboutVersion = portableReleaseBuildInfo.versionName
         assertTrue(aboutVersion.matches(Regex("[0-9]+(?:\\.[0-9]+){2,3}\\+[0-9]+")))
         assertEquals(BuildConfig.VERSION_NAME.substringBefore('-'), aboutVersion.substringBefore('+'))
+        assertEquals(aboutVersion.substringAfter('+').toInt(), BuildConfig.VERSION_CODE)
         assertEquals(BuildConfig.VERSION_CODE, portableReleaseBuildInfo.versionCode)
     }
 }

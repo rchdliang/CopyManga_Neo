@@ -44,15 +44,18 @@ class MacOSPackagingTests(unittest.TestCase):
     def test_version_properties_accept_spaces_and_optional_hotfix(self):
         path = self.root / "version.properties"
         for hotfix, expected in (("", "1.0.0+200"), ("1", "1.0.0.1+200")):
-            path.write_text(f"COPYMANGA_VERSION_BASE = 1.0.0\nCOPYMANGA_VERSION_HOTFIX = {hotfix}\nCOPYMANGA_VERSION_CODE = 40\n")
-            self.assertEqual(("1.0.40", "40", expected), macos.version_metadata(path, "200"))
+            path.write_text(f"COPYMANGA_VERSION_BASE = 1.0.0\nCOPYMANGA_VERSION_HOTFIX = {hotfix}\n")
+            self.assertEqual(("1.0.200", "200", expected), macos.version_metadata(path, "200"))
 
     def test_rejects_invalid_or_missing_version_before_packaging(self):
         path = self.root / "version.properties"
-        for contents in ("", "COPYMANGA_VERSION_BASE = v1.0.0\n", "COPYMANGA_VERSION_BASE = 1.0.0\nCOPYMANGA_VERSION_CODE = 0\n"):
+        for contents in ("", "COPYMANGA_VERSION_BASE = v1.0.0\n", "COPYMANGA_VERSION_BASE = 1.0.0\nCOPYMANGA_VERSION_HOTFIX = x\n"):
             path.write_text(contents)
             with self.assertRaises(ValueError):
                 macos.version_metadata(path, "200")
+        path.write_text("COPYMANGA_VERSION_BASE = 1.0.0\n")
+        with self.assertRaises(ValueError):
+            macos.version_metadata(path, "0")
 
     def test_rejects_wrong_launcher_or_jvm_architecture(self):
         for mismatched in ("CopyMangaNeo", "libjvm.dylib"):

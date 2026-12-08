@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import plistlib
 import subprocess
 import sys
@@ -25,7 +26,7 @@ class IosIpaTests(unittest.TestCase):
                          CFBundleVersion="10", DTPlatformName="iphoneos",
                          CFBundleSupportedPlatforms=["iPhoneOS"], CFBundleExecutable="CopyMangaNeo",
                          CADisableMinimumFrameDurationOnPhone=True)
-        self.versions = {"COPYMANGA_VERSION_BASE": "1.2.3", "COPYMANGA_VERSION_CODE": "10"}
+        self.versions = {"COPYMANGA_VERSION_BASE": "1.2.3"}
         (self.app / "CopyMangaNeo").write_bytes(b"fixture; not a real executable")
         for resource in ("licenses/CopyMangaNeo-GPL-3.0.txt", "licenses/kixyubook-MIT.txt", "opencc/LICENSE"):
             target = self.app / "compose-resources/app/files" / resource
@@ -38,7 +39,19 @@ class IosIpaTests(unittest.TestCase):
             plistlib.dump(self.info, output)
 
     def test_device_metadata_and_resources(self):
-        self.assertEqual(ipa.validate_app(self.app, self.versions, "    platform IOS\n")["CFBundleVersion"], "10")
+        self.assertEqual(ipa.validate_app(self.app, self.versions, 10, "    platform IOS\n")["CFBundleVersion"], "10")
+
+    def test_xcode_generates_bundle_build_from_checked_out_history(self):
+        root = MODULE.parents[2]
+        template = root / "iosApp/iosApp/Info.plist"
+        generated = Path(self.temp.name) / "Derived files/CopyMangaNeo-Info.plist"
+        env = os.environ.copy()
+        subprocess.run([sys.executable, str(MODULE), "--write-info-plist", str(template), str(generated)],
+                       cwd=root, env=env, check=True)
+        expected = plistlib.loads(template.read_bytes())
+        expected["CFBundleVersion"] = subprocess.check_output(
+            ["git", "rev-list", "--count", "HEAD"], cwd=root, env=env, text=True).strip()
+        self.assertEqual(expected, plistlib.loads(generated.read_bytes()))
 
     def test_compose_startup_requires_enabled_frame_duration_setting(self):
         key = "CADisableMinimumFrameDurationOnPhone"
@@ -50,39 +63,38 @@ class IosIpaTests(unittest.TestCase):
                     self.info[key] = invalid
                 self.save()
                 with self.assertRaisesRegex(ValueError, key):
-                    ipa.validate_app(self.app, self.versions, "platform IOS\n")
+                    ipa.validate_app(self.app, self.versions, 10, "platform IOS\n")
 
     def test_version_properties_with_whitespace_validate_app(self):
         versions_file = Path(self.temp.name) / "version.properties"
         versions_file.write_text(
             "  # Version properties = shared with Xcode\n\n"
             "COPYMANGA_VERSION_BASE = 1.2.3\n"
-            "COPYMANGA_VERSION_HOTFIX =\n"
-            "COPYMANGA_VERSION_CODE=10\n", encoding="utf-8")
+            "COPYMANGA_VERSION_HOTFIX =\n", encoding="utf-8")
         versions = ipa.version_properties(versions_file)
         self.assertEqual(versions, dict(self.versions, COPYMANGA_VERSION_HOTFIX=""))
-        self.assertEqual(ipa.validate_app(self.app, versions, "platform IOS\n"), self.info)
+        self.assertEqual(ipa.validate_app(self.app, versions, 10, "platform IOS\n"), self.info)
 
     def test_arm64_simulator_is_rejected(self):
         with self.assertRaises(ValueError):
-            ipa.validate_app(self.app, self.versions, "    platform IOSSIMULATOR\n")
+            ipa.validate_app(self.app, self.versions, 10, "    platform IOSSIMULATOR\n")
         self.info["CFBundleSupportedPlatforms"] = ["iPhoneSimulator"]
         self.save()
         with self.assertRaises(ValueError):
-            ipa.validate_app(self.app, self.versions, "    platform IOS\n")
+            ipa.validate_app(self.app, self.versions, 10, "    platform IOS\n")
 
     def test_wrong_build_and_missing_resource_are_rejected(self):
         with self.assertRaises(ValueError):
-            ipa.validate_app(self.app, dict(self.versions, COPYMANGA_VERSION_CODE="11"), "platform IOS\n")
+            ipa.validate_app(self.app, self.versions, 11, "platform IOS\n")
         next(self.app.rglob("kixyubook-MIT.txt")).unlink()
         with self.assertRaises(ValueError):
-            ipa.validate_app(self.app, self.versions, "platform IOS\n")
+            ipa.validate_app(self.app, self.versions, 10, "platform IOS\n")
 
     def test_executable_path_cannot_escape_app(self):
         self.info["CFBundleExecutable"] = "../external"
         self.save()
         with self.assertRaises(ValueError):
-            ipa.validate_app(self.app, self.versions, "platform IOS\n")
+            ipa.validate_app(self.app, self.versions, 10, "platform IOS\n")
 
     @unittest.skipUnless(sys.platform == "darwin", "Requires Apple's device toolchain and ditto")
     def test_real_device_executable_packages_with_checksum_and_manifest(self):
@@ -95,6 +107,8 @@ class IosIpaTests(unittest.TestCase):
                         "-target", "arm64-apple-ios15.0", "-isysroot", sdk,
                         str(source), "-o", str(self.app / "CopyMangaNeo")], check=True)
         output = Path(self.temp.name) / "output with spaces"
+        self.info["CFBundleVersion"] = str(ipa.git_build_identity()[1])
+        self.save()
         with patch.object(ipa, "version_properties", return_value=self.versions):
             ipa.package(self.app, output)
         archive_path, = output.glob("*.ipa")

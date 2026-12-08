@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const release = require('../../.github/scripts/cmp-release.cjs');
 
-const source = 'COPYMANGA_VERSION_BASE = 1.2.3\nCOPYMANGA_VERSION_HOTFIX =\nCOPYMANGA_VERSION_CODE = 40\n';
+const source = 'COPYMANGA_VERSION_BASE = 1.2.3\nCOPYMANGA_VERSION_HOTFIX =\n';
 const context = {
   eventName: 'workflow_dispatch', ref: 'refs/heads/CMP', sha: '1a2b3c4' + 'a'.repeat(33),
   repo: {owner: 'example', repo: 'example'},
@@ -166,8 +166,9 @@ function core() {
 test('version and optional hotfix come only from version.properties', () => {
   assert.equal(meta.tag, 'v1.2.3');
   assert.equal(release.metadata(source.replace('HOTFIX =', 'HOTFIX = 2'), context, 234).version, '1.2.3.2');
-  assert.throws(() => release.metadata(source.replace('40', '0'), context), /version/);
-  assert.throws(() => release.metadata(source + 'COPYMANGA_VERSION_CODE=41\n', context), /Invalid/);
+  assert.equal(meta.versionCode, 234);
+  assert.throws(() => release.metadata(source, context, 0), /commit count/);
+  assert.throws(() => release.metadata(source + 'COPYMANGA_VERSION_BASE=1.2.3\n', context), /Invalid/);
   assert.throws(() => release.metadata(source.replace('1.2.3', '1.2.3; echo secret'), context), /version/);
 });
 
@@ -184,7 +185,12 @@ test('tagged release metadata uses the tag commit instead of newer workflow code
   const tagged = release.readMetadata(root, taggedContext, taggedGit);
   assert.equal(tagged.commit, taggedCommit);
   assert.equal(tagged.commitCount, 200);
+  assert.equal(tagged.versionCode, 200);
   assert.equal(tagged.buildVersion, '1.2.3+200');
+  const oldTag = release.readMetadata(root, taggedContext, (command, args) =>
+    args[0] === 'show' ? source + 'COPYMANGA_VERSION_CODE = 40\n' : taggedGit(command, args));
+  assert.equal(oldTag.versionCode, 40);
+  assert.equal(oldTag.commitCount, 200);
   assert.throws(() => release.readMetadata(root, {...context, payload: {inputs: {release_tag: '../other'}}}, git), /Invalid release tag/);
   assert.throws(() => release.readMetadata(root, taggedContext, (command, args) =>
     args[0] === 'show' ? source.replace('1.2.3', '1.2.4') : taggedGit(command, args)), /does not match/);
@@ -274,7 +280,7 @@ test('successful run creates only a draft with complete assets and commit manife
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'release-manifest.json'), 'utf8'));
   assert.equal(manifest.commit, context.sha);
   assert.equal(manifest.commitCount, 234);
-  assert.equal(manifest.versionCode, 40);
+  assert.equal(manifest.versionCode, 234);
   assert.deepEqual(manifest.sourceBuild, sourceBuild);
   assert.deepEqual(manifest.sourceIosBuild, sourceIosBuild);
   for (const [name, bytes] of originalBytes) assert.deepEqual(fs.readFileSync(path.join(directory, name)), bytes);

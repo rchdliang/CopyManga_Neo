@@ -43,9 +43,14 @@ New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $installer = Join-Path $OutputDirectory "CopyMangaNeo_windows_${ArtifactVersion}_${Architecture}_setup.exe"
 # 编译失败不能留下看似本次成功生成的旧文件。
 if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer }
-& $Compiler "/DAppImage=$AppImage" "/DAppVersion=$AppVersion" "/DArtifactVersion=$ArtifactVersion" "/DAppArchitecture=$Architecture" "/DAppRuntime=$Runtime" "/DOutputDirectory=$OutputDirectory" (Join-Path $repoRoot 'desktopApp/installer/CopyMangaNeo.iss')
+$buildNumber = $ArtifactVersion.Split('+')[1]
+$fileVersion = ([version]$AppVersion).ToString(2) + ".$buildNumber.0"
+& $Compiler "/DAppImage=$AppImage" "/DAppVersion=$AppVersion" "/DFileVersion=$fileVersion" "/DArtifactVersion=$ArtifactVersion" "/DAppArchitecture=$Architecture" "/DAppRuntime=$Runtime" "/DOutputDirectory=$OutputDirectory" (Join-Path $repoRoot 'desktopApp/installer/CopyMangaNeo.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
 if (-not (Test-Path -LiteralPath $installer)) { throw 'Installer output missing' }
+if ((Get-Item -LiteralPath $installer).VersionInfo.FileVersionRaw -ne [version]$fileVersion) {
+    throw "Installer file version does not match $fileVersion"
+}
 $stream = [IO.File]::OpenRead($installer)
 $sha256 = [Security.Cryptography.SHA256]::Create()
 try {

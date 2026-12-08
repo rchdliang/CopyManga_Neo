@@ -9,6 +9,13 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class GitHubMetadataTest {
+    private fun binaries(tag: String, vararg names: String) = buildJsonArray {
+        for (name in names) add(buildJsonObject {
+            put("name", name)
+            put("browser_download_url", "https://github.com/rchdliang/CopyManga_Neo/releases/download/$tag/$name")
+        })
+    }
+
     @Test fun appAssetsAcceptOnlyUploadedDownloadsForThisRepositoryAndTag() = runTest {
         val prefix = "https://github.com/rchdliang/CopyManga_Neo/releases/download/v1.2.3/"
         val name = "CopyMangaNeo_android_1.2.3-1a2b3c4+234_arm64-v8a.apk"
@@ -37,6 +44,7 @@ class GitHubMetadataTest {
         try {
             val release = GitHubMetadata(client).latestApp()
             assertEquals(listOf(encoded, prefix + name), release.assets.map { it.downloadUrl })
+            assertEquals(234, release.buildNumber)
             assertEquals("说明", release.releaseNotes)
         } finally { client.close(); http.close() }
     }
@@ -47,6 +55,7 @@ class GitHubMetadataTest {
             fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false, body: String = "其他版本") {
                 add(buildJsonObject {
                     put("tag_name", tag); put("draft", draft); put("prerelease", prerelease); put("body", body)
+                    put("assets", binaries(tag, "CopyMangaNeo_windows_${tag.removePrefix("v")}+237_x64_setup.exe"))
                 })
             }
             release("v99.0", draft = true)
@@ -64,6 +73,7 @@ class GitHubMetadataTest {
         try {
             val release = GitHubMetadata(client).latestApp()
             assertEquals("0.10.29", release.version)
+            assertEquals(237, release.buildNumber)
             assertEquals(notes, release.releaseNotes)
             assertTrue(release.pageUrl.endsWith("/releases/tag/v0.10.29"))
         } finally { client.close(); http.close() }
@@ -73,6 +83,7 @@ class GitHubMetadataTest {
         for (body in listOf(null, JsonNull, JsonPrimitive(""))) {
             val payload = buildJsonArray { add(buildJsonObject {
                 put("tag_name", "v0.10.29"); put("draft", false); put("prerelease", false)
+                put("assets", binaries("v0.10.29", "CopyMangaNeo_ios_0.10.29+176_arm64_unsigned.ipa"))
                 if (body != null) put("body", body)
             }) }
             val http = HttpClient(MockEngine {
@@ -80,6 +91,22 @@ class GitHubMetadataTest {
             })
             val client = CopyMangaClient(http, PortableNetworkState())
             try { assertEquals("", GitHubMetadata(client).latestApp().releaseNotes) }
+            finally { client.close(); http.close() }
+        }
+    }
+
+    @Test fun missingOrConflictingBuildNumbersFailTheCheck() = runTest {
+        for (names in listOf(
+            listOf("release-manifest.json", "CopyMangaNeo_windows_1.2.2+311_x64_setup.exe"),
+            listOf("CopyMangaNeo_ios_1.2.3+311_arm64_unsigned.ipa", "CopyMangaNeo_windows_1.2.3+312_x64_setup.exe")
+        )) {
+            val payload = buildJsonArray { add(buildJsonObject {
+                put("tag_name", "v1.2.3"); put("draft", false); put("prerelease", false)
+                put("assets", binaries("v1.2.3", *names.toTypedArray()))
+            }) }
+            val http = HttpClient(MockEngine { respond(payload.toString()) })
+            val client = CopyMangaClient(http, PortableNetworkState())
+            try { assertFailsWith<IllegalArgumentException> { GitHubMetadata(client).latestApp() } }
             finally { client.close(); http.close() }
         }
     }

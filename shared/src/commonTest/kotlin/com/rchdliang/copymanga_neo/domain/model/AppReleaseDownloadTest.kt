@@ -4,7 +4,7 @@ import kotlin.test.*
 
 class AppReleaseDownloadTest {
     private fun release(vararg names: String) = AppRelease("v1.2.3", "1.2.3", "https://example.invalid/release",
-        assets = names.map { AppReleaseAsset(it, "https://example.invalid/$it") })
+        buildNumber = 234, assets = names.map { AppReleaseAsset(it, "https://example.invalid/$it") })
     private val android = "CopyMangaNeo_android_1.2.3-1a2b3c4+234_"
     private val windows = "CopyMangaNeo_windows_1.2.3+234_"
 

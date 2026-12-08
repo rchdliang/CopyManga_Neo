@@ -58,8 +58,10 @@ class GitHubMetadata(private val client: CopyMangaClient) {
                 val tag = release.getValue("tag_name").jsonPrimitive.content
                 if (!release.getValue("draft").jsonPrimitive.boolean && !release.getValue("prerelease").jsonPrimitive.boolean &&
                     tag !in legacyAndroidTags && tag.matches(Regex("v[0-9]+(\\.[0-9]+){1,3}"))) {
-                    return AppRelease(tag, tag.removePrefix("v"), "${ProjectLinks.GITHUB}/releases/tag/$tag",
-                        release["body"]?.jsonPrimitive?.contentOrNull.orEmpty(), appAssets(release, tag))
+                    val version = tag.removePrefix("v")
+                    val assets = appAssets(release, tag)
+                    return AppRelease(tag, version, "${ProjectLinks.GITHUB}/releases/tag/$tag",
+                        releaseBuildNumber(version, assets), release["body"]?.jsonPrimitive?.contentOrNull.orEmpty(), assets)
                 }
             }
             if (releases.size < 20) break
@@ -67,7 +69,20 @@ class GitHubMetadata(private val client: CopyMangaClient) {
         throw PublicReleaseUnavailableException()
     }
 
-    /** 只接收本仓库、本标签的 HTTPS 附件地址；错误条目不阻断更新说明。 */
+    private fun releaseBuildNumber(version: String, assets: List<AppReleaseAsset>): Int {
+        val v = Regex.escape(version)
+        val patterns = listOf(
+            Regex("""CopyMangaNeo_android_$v-[0-9a-f]{7}\+([1-9][0-9]*)_(?:arm64-v8a|armeabi-v7a|x86_64|universal)\.apk"""),
+            Regex("""CopyMangaNeo_windows_$v\+([1-9][0-9]*)_(?:x64|arm64)_(?:setup\.exe|portable\.zip)"""),
+            Regex("""CopyMangaNeo_ios_$v\+([1-9][0-9]*)_arm64_unsigned\.ipa""")
+        )
+        val counts = assets.mapNotNull { asset ->
+            patterns.firstNotNullOfOrNull { it.matchEntire(asset.name) }?.groupValues?.get(1)?.toInt()
+        }.distinct()
+        return requireNotNull(counts.singleOrNull()) { "正式版附件缺少一致的 Git 构建号" }
+    }
+
+    /** 只接收本仓库、本标签的 HTTPS 附件地址。 */
     private fun appAssets(release: JsonObject, tag: String): List<AppReleaseAsset> =
         (release["assets"] as? JsonArray).orEmpty().mapNotNull { element ->
             val asset = element as? JsonObject ?: return@mapNotNull null

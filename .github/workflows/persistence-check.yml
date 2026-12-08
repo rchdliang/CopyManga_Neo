@@ -19,12 +19,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Shared document migration and backup checks
+      - name: Check persistence and release updates
         run: >-
           ./gradlew :shared:desktopTest -PenableAndroid=false -Pkotlin.incremental=false
           --tests '*DocumentMigrationTest' --tests '*UserDataRestoreTest' --tests '*UserDataBackupTest'
           --tests '*PortableBackupCodecTest' --tests '*ScopedBackupTest' --tests '*WebDavSyncTest'
           --tests '*DownloadPersistenceTest' --tests '*DownloadQueueStoreTest' --tests '*PortableNetworkSettingsTest'
+          --tests '*GitHubMetadataTest' --tests '*AboutViewModelTest' --tests '*AppReleaseDownloadTest'
           --no-daemon --max-workers=1 --no-configuration-cache
       - name: Device IPA packaging validation
         run: python3 -m unittest discover -s tests/ci -p 'test_ios_ipa.py'
