@@ -1,7 +1,7 @@
 [versions]
 composeMultiplatform = "1.13.0"
 composeHotReload = "1.3.0"
-nucleus = "3.0.0-dev-202611211631"
+nucleus = "3.0.2"
 nucleusTray = "2.1.7"
 graalvm = "25i6"
 agp = "9.5.3"
@@ -78,7 +78,7 @@ compose-multiplatform-windows-x64 = { module = "org.jetbrains.compose.desktop:de
 compose-multiplatform-windows-arm64 = { module = "org.jetbrains.compose.desktop:desktop-jvm-windows-arm64", version.ref = "composeMultiplatform" }
 nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleus" }
 # 版本由 Nucleus 提供，桌面模块保留直接依赖以便插件识别 Tao 后端。
-nucleus-window-tao = { module = "dev.nucleusframework:nucleus.decorated-window-tao" }
+nucleus-window-runtime = { module = "dev.nucleusframework:nucleus.window-runtime" }
 nucleus-taskbar-tao = { module = "dev.nucleusframework:nucleus.taskbar-progress-tao", version.ref = "nucleus" }
 nucleus-tray = { module = "dev.nucleusframework:composenativetray", version.ref = "nucleusTray" }
 nucleus-notifications = { module = "dev.nucleusframework:nucleus.notification-common", version.ref = "nucleus" }
