@@ -25,7 +25,7 @@ dependencies {
     implementation(libs.multiplatform.lifecycle.viewmodel)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.nucleus.application)
-    implementation(libs.nucleus.window.tao)
+    implementation(libs.nucleus.window.runtime)
     implementation(libs.nucleus.taskbar.tao)
     implementation(libs.nucleus.tray)
     implementation(libs.nucleus.notifications)
