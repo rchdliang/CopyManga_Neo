@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
 import coil3.PlatformContext
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.data.remote.portable.*
 import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.download.portable.*
@@ -34,7 +33,7 @@ import java.nio.file.Path
 import kotlin.test.*
 
 internal fun services(root: Path) = PortableAppServices(
-    documents = platformDocumentStorage(root.resolve("settings").toString()),
+    dataDirectory = root.toString(),
     cache = platformCacheStorage(root.resolve("cache").toString()),
     secureCredentials = MemorySecureCredentialStorage(),
     deviceName = "test", deviceModel = "test",

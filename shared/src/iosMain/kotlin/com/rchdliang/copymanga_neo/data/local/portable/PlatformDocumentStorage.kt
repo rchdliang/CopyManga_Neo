@@ -74,6 +74,9 @@ actual fun platformDocumentStorage(directory: String): DocumentStorage = object 
 
     override suspend fun remove(key: String) {
         val path = path(key)
-        if (files.fileExistsAtPath(path)) check(files.removeItemAtPath(path, null)) { "本地数据删除失败：$key" }
+        if (files.fileExistsAtPath(path)) {
+            check(files.attributesOfItemAtPath(path, null)?.get(NSFileType) == NSFileTypeRegular) { "本地文档不是普通文件：$key" }
+            check(files.removeItemAtPath(path, null)) { "本地数据删除失败：$key" }
+        }
     }
 }

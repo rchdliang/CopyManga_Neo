@@ -2,7 +2,6 @@ package com.rchdliang.copymanga_neo.multiplatform.app
 
 import coil3.PlatformContext
 import coil3.disk.DiskCache
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.download.portable.desktopDownloadServices
 import com.rchdliang.copymanga_neo.data.export.portable.FileComicExportIo
@@ -32,7 +31,7 @@ class DesktopGraph private constructor(
             val disk = DiskCache.Builder().directory(cacheDirectory.resolve("images").toString().toPath())
                 .maxSizeBytes(256L * 1024 * 1024).build()
             val services = PortableAppServices(
-                documents = platformDocumentStorage(directory.resolve("settings").toString()),
+                dataDirectory = directory.toString(),
                 cache = platformCacheStorage(cacheDirectory.toString(), directory.toString()),
                 secureCredentials = if (secure.persistent) secure else MemorySecureCredentialStorage(),
                 deviceName = System.getProperty("os.name"), deviceModel = "Desktop-${System.getProperty("os.arch")}",

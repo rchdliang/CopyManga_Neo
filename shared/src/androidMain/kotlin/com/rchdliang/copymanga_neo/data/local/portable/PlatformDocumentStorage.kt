@@ -37,7 +37,12 @@ private class FileDocumentStorage(private val root: Path) : DocumentStorage {
             }
         } finally { Files.deleteIfExists(temporary) }
     }
-    override suspend fun remove(key: String): Unit = withContext(Dispatchers.IO) { Files.deleteIfExists(path(key)) }
+    override suspend fun remove(key: String): Unit = withContext(Dispatchers.IO) {
+        val file = path(key)
+        if (Files.notExists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return@withContext
+        check(Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) { "本地文档不是普通文件：$key" }
+        Files.deleteIfExists(file)
+    }
     override suspend fun append(key: String, value: String): Unit = withContext(Dispatchers.IO) {
         Files.createDirectories(root)
         Files.write(path(key), value.toByteArray(Charsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND)

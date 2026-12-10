@@ -8,11 +8,14 @@ import kotlin.test.*
 class PersistentThemeCatalogsTest {
     private class Storage:DocumentStorage {
         var value:String?=null
+        var legacy:String?=null
         var failWrite=false
         var writes=0
-        override suspend fun read(key:String)=value
+        override suspend fun read(key:String)=if (key == "public-theme-catalogs") legacy else value
         override suspend fun write(key:String,value:String) { writes++;check(!failWrite);this.value=value }
-        override suspend fun remove(key:String) { value=null }
+        override suspend fun remove(key:String) {
+            if (key == "public-theme-catalogs") legacy=null else value=null
+        }
     }
     @Test fun restartRestoresCatalogsCountsAndRefreshThrottle()=runTest {
         val storage=Storage();val first=PersistentThemeCatalogs(storage)
@@ -31,6 +34,18 @@ class PersistentThemeCatalogsTest {
         storage.failWrite=true
         val tags=listOf(ComicFilterOption("Theme","theme",42));catalogs.save(tags)
         assertEquals(tags,catalogs.themes.value);assertNotNull(catalogs.persistenceError.value)
+    }
+    @Test fun removesOnlyTheOldCatalogAfterReadingAValidReplacement()=runTest {
+        val storage = Storage().apply { legacy = "old catalog" }
+        PersistentThemeCatalogs(storage).initialize().getOrThrow()
+        assertEquals("old catalog", storage.legacy)
+        storage.value = """{"comicThemes":[{"name":"","pathWord":"","count":-1}]}"""
+        assertTrue(PersistentThemeCatalogs(storage).initialize().isFailure)
+        assertEquals("old catalog", storage.legacy)
+        storage.value = """{"comicThemes":[],"novelThemes":[],"comicEntries":{}}"""
+        PersistentThemeCatalogs(storage).initialize().getOrThrow()
+        assertNull(storage.legacy)
+        assertNotNull(storage.value)
     }
     @Test fun unreadableDocumentIsNotOverwrittenByLaterNetworkResult()=runTest {
         val storage=Storage().apply{value="broken original data"};val catalogs=PersistentThemeCatalogs(storage)

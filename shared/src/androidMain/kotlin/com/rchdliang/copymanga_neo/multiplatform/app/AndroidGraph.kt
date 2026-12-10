@@ -33,7 +33,7 @@ suspend fun createAndroidAppGraph(
             .maxSizeBytes(256L * 1024 * 1024).build()
     return PortableAppGraph.create(
         PortableAppServices(
-            documents = documents, cache = cache, startupWarnings = warnings,
+            dataDirectory = root.absolutePath, documents = documents, cache = cache, startupWarnings = warnings,
         secureCredentials = credentials,
         deviceName = Build.ID, deviceModel = "${Build.MODEL}-${Build.DEVICE}",
         createHttpClient = { settings, timeout -> createAndroidHttpClient(settings, timeout) },

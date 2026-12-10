@@ -55,11 +55,21 @@ class PersistentThemeCatalogs(private val storage:DocumentStorage):
     private suspend fun initializeLocked():Result<Unit> {
         if(initialized)return if(readable)Result.success(Unit) else Result.failure(IllegalStateException(mutableError.value))
         return try {
-            val restored=storage.read(KEY)?.let{json.decodeFromString(ThemeCatalogDocument.serializer(),it)}?:ThemeCatalogDocument()
+            val current = storage.read(KEY)
+            val restored=current?.let{json.decodeFromString(ThemeCatalogDocument.serializer(),it)}?:ThemeCatalogDocument()
             require(restored.comicThemes.all{it.name.isNotBlank()&&it.pathWord.isNotBlank()&&it.count!=null&&it.count>=0})
             require(restored.novelThemes.all{it.name.isNotBlank()&&it.path.isNotBlank()&&it.count!=null&&it.count>=0})
             document=restored.copy(comicEntries=restored.comicEntries.filter { (path,value)->path.isNotBlank()&&value.themes.all{it.name.isNotBlank()} })
-            readable=true;initialized=true;publish();Result.success(Unit)
+            readable=true;initialized=true;publish()
+            if (current != null) {
+                try {
+                    storage.remove("public-theme-catalogs")
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (error: Exception) {
+                    com.rchdliang.copymanga_neo.data.logging.AppErrorLog.record("W", "ThemeCatalog", "旧题材缓存清理失败", error)
+                }
+            }
+            Result.success(Unit)
         } catch(error:CancellationException) { throw error
         } catch(error:Exception) {
             initialized=true;readable=false;mutableError.value="标签缓存读取失败，原数据已保留";Result.failure(error)

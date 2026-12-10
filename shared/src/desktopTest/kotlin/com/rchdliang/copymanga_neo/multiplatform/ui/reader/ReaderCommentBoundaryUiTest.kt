@@ -21,7 +21,6 @@ import coil3.intercept.Interceptor
 import com.rchdliang.copymanga_neo.data.download.portable.*
 import com.rchdliang.copymanga_neo.data.export.portable.FileComicExportIo
 import com.rchdliang.copymanga_neo.data.image.portable.FileReaderImageIo
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.data.remote.portable.PortableProxyPolicy
 import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.storage.platformCacheStorage
@@ -374,7 +373,7 @@ class ReaderCommentBoundaryUiTest {
         val chapterCalls = mutableListOf<String>()
         val commentCalls = mutableListOf<String>()
         private val graph = runBlocking { PortableAppGraph.create(PortableAppServices(
-            documents = platformDocumentStorage(root.resolve("settings").toString()),
+            dataDirectory = root.toString(),
             cache = platformCacheStorage(root.resolve("cache").toString()),
             secureCredentials = MemorySecureCredentialStorage(), deviceName = "test", deviceModel = "test",
             createHttpClient = { _, _ -> HttpClient(MockEngine {

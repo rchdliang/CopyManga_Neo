@@ -30,7 +30,8 @@ data class AppDownloadServices(
     val close: () -> Unit = {}
 )
 data class PortableAppServices(
-    val documents: DocumentStorage,
+    val dataDirectory: String,
+    val documents: DocumentStorage = platformDocumentStorage("$dataDirectory/settings"),
     val cache: CacheStorage,
     val secureCredentials: SecureCredentialStorage,
     val deviceName: String,
@@ -119,6 +120,11 @@ class PortableAppGraph private constructor(
                 val scopedRestore = ScopedRestore(documents, cache, BackupPersonalData(documents, userData),
                     BackupDownloadData(documents, cache, novelCache, access), services.secureCredentials, userData)
                 probe.measure("data_recovery") { withContext(Dispatchers.Default) {
+                    try {
+                        cleanExpiredDocumentTemps(services.dataDirectory)
+                    } catch (error: okio.IOException) {
+                        warn("过期设置临时文件未能清理，将在下次启动重试")
+                    }
                     userData.recover()?.let(::warn)
                     scopedRestore.recover()?.let(::warn)
                 } }
@@ -134,7 +140,7 @@ class PortableAppGraph private constructor(
                 val novelPreferences = PortableNovelPreferences(documents)
                 val annotations = PortableNovelAnnotations(documents) { syncEvents.tryEmit(Unit) }
                 val blacklist = PortableThemeBlacklist(documents)
-                val logs = PortableNetworkLog(documents, appScope)
+                val logs = PortableNetworkLog(documents, appScope, services.dataDirectory)
                 val reads: List<suspend () -> Unit> = listOf(
                     { probe.measure("blacklist") { blacklist.initialize().getOrThrow() } },
                     { probe.measure("reading_library") { localReading.awaitReady().onFailure { warn("本地阅读数据无法读取，原文件已保留，请在本地书库重试：${it.message.orEmpty()}") } } }

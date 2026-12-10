@@ -18,7 +18,11 @@ import kotlin.time.Clock
 private data class NetworkLogSettings(val enabled: Boolean = true, val activeSlot: Int = 0)
 
 /** 诊断事件以 JSONL 追加，开关独立保存；启动只读小型设置和文件大小，不解析历史正文。 */
-class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineScope) : NetworkLogRepository {
+class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineScope, dataDirectory: String? = null) : NetworkLogRepository {
+    private val directory = dataDirectory?.let(::NetworkLogDirectory)
+    private val segments = directory?.segments ?: storage
+    private var recovered = emptyList<String>()
+    private var recoveredBytes = 0L
     private val settings = DocumentStore(storage, SETTINGS_KEY, NetworkLogSettings.serializer(), NetworkLogSettings(),
         validate = { require(it.activeSlot in 0 until SLOT_COUNT) })
     private val events = Channel<String>(128, BufferOverflow.DROP_OLDEST)
@@ -40,14 +44,14 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
                     if (bytes > SEGMENT_BYTES) return@attempt
                     var slot = settings.state.value.activeSlot
                     // 仅 stat，不读取文件；上次写入被进程中断时也能恢复准确容量。
-                    sizes[slot] = storage.size(key(slot))
+                    sizes[slot] = segments.size(key(slot))
                     if (sizes[slot] + bytes > SEGMENT_BYTES) {
                         slot = (slot + 1) % SLOT_COUNT
-                        storage.remove(key(slot))
+                        segments.remove(key(slot))
                         sizes[slot] = 0
                         settings.update { it.copy(activeSlot = slot) }.fold({}, { throw it })
                     }
-                    storage.append(key(slot), record)
+                    segments.append(key(slot), record)
                     sizes[slot] += bytes
                     publish()
                 }
@@ -69,7 +73,9 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
             val legacyEnabled = Regex("\"enabled\"\\s*:\\s*(true|false)").find(prefix)?.groupValues?.get(1)?.toBooleanStrict()
             settings.update { it.copy(enabled = legacyEnabled ?: it.enabled) }.fold({}, { throw it })
         } else settings.ensureLoaded().fold({}, { throw it })
-        for (slot in sizes.indices) sizes[slot] = storage.size(key(slot))
+        recovered = withContext(Dispatchers.Default) { directory?.migrate(sizes.indices.map(::key)).orEmpty() }
+        recoveredBytes = recovered.sumOf { segments.size(it) }
+        for (slot in sizes.indices) sizes[slot] = segments.size(key(slot))
         storage.remove(LEGACY_KEY)
         initialized = true
         publish()
@@ -114,9 +120,12 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
     override suspend fun clear(): Result<Unit> = mutex.withLock { attempt {
         initializeLocked()
         for (slot in sizes.indices) {
-            storage.remove(key(slot))
+            segments.remove(key(slot))
             sizes[slot] = 0
         }
+        for (name in recovered) segments.remove(name)
+        recovered = emptyList()
+        recoveredBytes = 0
         settings.update { it.copy(activeSlot = 0) }.fold({}, { throw it })
         publish()
     } }.also { restored.complete(Unit) }
@@ -126,8 +135,9 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
             initializeLocked()
             val active = settings.state.value.activeSlot
             // 从最旧分段输出，每次最多读取 256 KiB；解析仅发生在用户主动导出时。
-            for (step in 1..SLOT_COUNT) {
-                val text = storage.read(key((active + step) % SLOT_COUNT)) ?: continue
+            val ordered = recovered + (1..SLOT_COUNT).map { key((active + it) % SLOT_COUNT) }
+            for (name in ordered) {
+                val text = segments.read(name) ?: continue
                 for (line in text.lineSequence().filter(String::isNotBlank)) {
                     // 每次追加先换行：进程被杀留下的半行不会污染下一条，只在导出时丢弃残行。
                     val complete = try { Json.parseToJsonElement(line) is JsonObject }
@@ -147,12 +157,12 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
         )
     }
 
-    private fun publish() { mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum()) }
+    private fun publish() { mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum() + recoveredBytes) }
     private suspend fun attempt(block: suspend () -> Unit): Result<Unit> = try {
         block(); Result.success(Unit)
     } catch (cancel: CancellationException) { throw cancel }
     catch (error: Exception) {
-        mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum(), "诊断日志读写失败，请检查存储空间后重试")
+        mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum() + recoveredBytes, "诊断日志读写失败，请检查存储空间后重试")
         Result.failure(error)
     }
 

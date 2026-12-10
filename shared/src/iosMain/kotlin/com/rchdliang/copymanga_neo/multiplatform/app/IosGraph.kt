@@ -5,7 +5,6 @@ import coil3.disk.DiskCache
 import com.rchdliang.copymanga_neo.data.download.portable.iosDownloadServices
 import com.rchdliang.copymanga_neo.data.export.portable.FileComicExportIo
 import com.rchdliang.copymanga_neo.data.image.portable.IosReaderImageIo
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
 import com.rchdliang.copymanga_neo.data.storage.platformCacheStorage
 import com.rchdliang.copymanga_neo.multiplatform.platform.*
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +31,7 @@ class IosGraph private constructor(val core: PortableAppGraph, val host: IosPlat
             val cacheDirectory = "$root/cache"
             val disk = DiskCache.Builder().directory("$cacheDirectory/images".toPath()).maxSizeBytes(256L * 1024 * 1024).build()
             val services = PortableAppServices(
-                documents = platformDocumentStorage("$root/settings"), cache = platformCacheStorage(cacheDirectory, root),
+                dataDirectory = root, cache = platformCacheStorage(cacheDirectory, root),
                 secureCredentials = IosSecureCredentialStorage(), deviceName = UIDevice.currentDevice.systemName,
                 deviceModel = UIDevice.currentDevice.model, createHttpClient = ::createIosHttpClient, proxyPolicy = iosProxyPolicy,
                 downloadServices = { appScope, settings, client, probe, _ ->

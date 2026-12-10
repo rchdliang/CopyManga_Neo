@@ -25,6 +25,7 @@ jobs:
           --tests '*DocumentMigrationTest' --tests '*UserDataRestoreTest' --tests '*UserDataBackupTest'
           --tests '*PortableBackupCodecTest' --tests '*ScopedBackupTest' --tests '*WebDavSyncTest'
           --tests '*DownloadPersistenceTest' --tests '*DownloadQueueStoreTest' --tests '*PortableNetworkSettingsTest'
+          --tests '*NetworkLogDirectoryTest' --tests '*PortableNetworkLogStartupTest' --tests '*PersistentThemeCatalogsTest'
           --tests '*GitHubMetadataTest' --tests '*AboutViewModelTest' --tests '*AppReleaseDownloadTest'
           --no-daemon --max-workers=1 --no-configuration-cache
       - name: Device IPA packaging validation
