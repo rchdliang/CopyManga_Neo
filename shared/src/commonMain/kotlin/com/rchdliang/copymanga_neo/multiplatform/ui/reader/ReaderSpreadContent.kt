@@ -2,6 +2,8 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -20,8 +22,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 
@@ -40,6 +44,11 @@ internal fun ReaderSpreadContent(
     onSpreadDisplayReady: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val cutout = readerImageCutout()
+    val imagePadding = cutout?.takeIf { tools.avoidImageCutout } ?: PaddingValues(0.dp)
+    val gutterOffset = with(LocalDensity.current) {
+        (imagePadding.calculateLeftPadding(LayoutDirection.Ltr) - imagePadding.calculateRightPadding(LayoutDirection.Ltr)).toPx() / 2f
+    }
     val zooms = remember { mutableMapOf<String, ReaderZoomState>() }
     fun groupKey(group: ReaderSpread) = group.key(pages)
     if (spreads.isEmpty()) return
@@ -102,6 +111,7 @@ internal fun ReaderSpreadContent(
                     }
                 if (index == activeIndex && pairingReady) SideEffect { onSpreadDisplayReady(activeKey) }
                 val state = zooms.getOrPut(groupKey(spread)) { ReaderZoomState() }
+                val scrollWidthPage = cutout != null && spread.indices.size == 1 && contentScale == ContentScale.FillWidth
                 Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged(state::updateViewport)
                     .readerImageZoomable(state, scope, false, READER_MAX_SCALE, isContentScrolling = { pager.isScrollInProgress })
                     .readerTapGestures(rtl, false,
@@ -113,13 +123,14 @@ internal fun ReaderSpreadContent(
                             val center = state.viewportCenter()
                             val scene = (point - center - state.offset) / state.scale + center
                             val visual = spread.visualIndices(rtl)
-                            val leaf = if (visual.size == 2 && scene.x >= center.x) visual[1] else visual[0]
+                            val leaf = if (visual.size == 2 && scene.x >= center.x + gutterOffset) visual[1] else visual[0]
                             onLongPress(pages[leaf])
                         })) {
                     Row(Modifier.fillMaxSize().drawWithContent { if (pairingReady) drawContent() }.graphicsLayer {
                         scaleX = state.scale; scaleY = state.scale
                         translationX = state.offset.x; translationY = state.offset.y
-                    }) {
+                    }.then(if (scrollWidthPage) Modifier.verticalScroll(rememberScrollState(), enabled = !state.zoomed) else Modifier)
+                        .padding(imagePadding), verticalAlignment = Alignment.CenterVertically) {
                         spread.visualIndices(rtl).forEachIndexed { visualIndex, rawIndex ->
                             val leaf = pages[rawIndex]
                             key(leaf.key) {
@@ -135,6 +146,7 @@ internal fun ReaderSpreadContent(
                                         imageQuality = imageQuality,
                                         enhancementPageKey = leaf.key,
                                         paired = spread.indices.size == 2,
+                                        wrapImageHeight = scrollWidthPage,
                                     )
                                 }
                             }

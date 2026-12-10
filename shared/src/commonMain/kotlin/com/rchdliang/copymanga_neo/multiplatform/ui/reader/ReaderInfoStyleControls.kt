@@ -21,12 +21,12 @@ internal fun ReaderInfoPositionRow(valueLabel: String, onClick: () -> Unit) {
 @Composable
 internal fun ReaderInfoAdjustmentItem(
     icon: ImageVector, label: String, index: Int, value: Int, range: IntRange, format: (Int) -> String,
-    steps: Int = range.last - range.first - 1, onChange: (Int) -> Unit, onFinished: () -> Unit
+    steps: Int = range.last - range.first - 1, count: Int = 3, onChange: (Int) -> Unit, onFinished: () -> Unit
 ) {
     ReadingAdjustmentRow(
         icon = icon, label = label, valueLabel = format(value), value = value.toFloat(),
         range = range.first.toFloat()..range.last.toFloat(), steps = steps,
-        shape = ListItemDefaults.segmentedShapes(index, 3).shape,
+        shape = ListItemDefaults.segmentedShapes(index, count).shape,
         onValueChange = { onChange(it.roundToInt()) }, onValueChangeFinished = onFinished,
         modifier = Modifier.testTag("reader-info-row-$label"),
         sliderModifier = Modifier.testTag("reader-slider-$label")

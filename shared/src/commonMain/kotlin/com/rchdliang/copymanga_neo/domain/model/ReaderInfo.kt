@@ -44,11 +44,23 @@ data class ReaderInfoStyle(
 }
 
 @Serializable
-data class ReaderInfoSettings(val items: Map<ReaderInfoItem, ReaderInfoStyle> = emptyMap()) {
+data class ReaderInfoSettings(
+    val items: Map<ReaderInfoItem, ReaderInfoStyle> = emptyMap(),
+    val horizontalMarginDp: Int = 12,
+    val verticalMarginDp: Int = 6
+) {
     operator fun get(item: ReaderInfoItem) = items[item] ?: ReaderInfoStyle(item.defaultPosition)
 
     fun update(item: ReaderInfoItem, change: (ReaderInfoStyle) -> ReaderInfoStyle) =
         copy(items = items + (item to change(get(item))))
 
-    fun normalized() = copy(items = items.mapValues { it.value.normalized() })
+    fun normalized() = copy(
+        items = items.mapValues { it.value.normalized() },
+        horizontalMarginDp = horizontalMarginDp.coerceIn(MARGIN_RANGE),
+        verticalMarginDp = verticalMarginDp.coerceIn(MARGIN_RANGE)
+    )
+
+    companion object {
+        val MARGIN_RANGE = 0..48
+    }
 }

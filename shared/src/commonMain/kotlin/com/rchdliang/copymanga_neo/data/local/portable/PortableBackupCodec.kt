@@ -69,8 +69,10 @@ object PortableBackupCodec {
         put("restorationMode", value.restorationMode); put("restorationLastMode", value.restorationLastMode)
         put("restoreLevel", value.restoreLevel); put("restoreSoftLevel", value.restoreSoftLevel)
         put("readingInfo", storageJson.encodeToJsonElement(ReaderInfoSettings.serializer(), value.readingInfo))
+        put("avoidImageCutout", value.avoidImageCutout)
     }
-    fun tools(value: JsonObject, fallbackReadingInfo: ReaderInfoSettings = ReaderInfoSettings()): ReaderToolsSettings = ReaderToolsSettings(value.boolean("inlineComments"), value.boolean("continuousChapters"), value.boolean("volumeKeys"),
+    fun tools(value: JsonObject, fallbackReadingInfo: ReaderInfoSettings = ReaderInfoSettings(),
+        fallbackAvoidImageCutout: Boolean = true): ReaderToolsSettings = ReaderToolsSettings(value.boolean("inlineComments"), value.boolean("continuousChapters"), value.boolean("volumeKeys"),
         value.integer("autoInterval"), value.integer("imageRetries"), value.integer("imageTimeout"), value.integer("preload")).copy(
             sharpness = value["sharpness"]?.let { requireNotNull(it.jsonPrimitive.floatOrNull) { "备份锐化强度无效" } } ?: 0f,
             sharpnessRestore = value["sharpnessRestore"]?.let { requireNotNull(it.jsonPrimitive.floatOrNull) } ?: 0.20f,
@@ -78,7 +80,8 @@ object PortableBackupCodec {
             restorationLastMode = if ("restorationLastMode" in value) value.string("restorationLastMode") else "RESTORE",
             restoreLevel = if ("restoreLevel" in value) value.string("restoreLevel") else "M",
             restoreSoftLevel = if ("restoreSoftLevel" in value) value.string("restoreSoftLevel") else "M",
-            readingInfo = value["readingInfo"]?.let { storageJson.decodeFromJsonElement(ReaderInfoSettings.serializer(), it) } ?: fallbackReadingInfo
+            readingInfo = value["readingInfo"]?.let { storageJson.decodeFromJsonElement(ReaderInfoSettings.serializer(), it) } ?: fallbackReadingInfo,
+            avoidImageCutout = if ("avoidImageCutout" in value) value.boolean("avoidImageCutout") else fallbackAvoidImageCutout
         ).also { require(it == it.normalized()) }
     fun encode(value: SettingsBackup): String = buildJsonObject {
         put("format", "copymanga-neo-settings"); put("version", 2)

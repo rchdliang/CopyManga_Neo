@@ -19,7 +19,8 @@ data class ReaderToolsSettings(
     val restorationLastMode: String = "RESTORE",
     val restoreLevel: String = "M",
     val restoreSoftLevel: String = "M",
-    val readingInfo: ReaderInfoSettings = ReaderInfoSettings()
+    val readingInfo: ReaderInfoSettings = ReaderInfoSettings(),
+    val avoidImageCutout: Boolean = true
 ) {
     fun normalized() = copy(
         readingInfo = readingInfo.normalized(),

@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
@@ -8,6 +9,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.SwapVert
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.FormatSize
@@ -20,9 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -42,7 +43,8 @@ import org.jetbrains.compose.resources.painterResource
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderInfoOptions(
-    settings: ReaderInfoSettings, onToolsChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit
+    settings: ReaderInfoSettings, onEditPositions: (() -> Unit)? = null,
+    onToolsChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit
 ) {
     val items = ReaderInfoItem.entries
     val pager = rememberPagerState(initialPage = ReaderInfoItem.PAGES.ordinal) { items.size }
@@ -61,7 +63,8 @@ internal fun ReaderInfoOptions(
         scope.launch { pager.scrollToPage(target.ordinal) }
     }
 
-    var freeArea by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var horizontal by remember(settings.horizontalMarginDp) { mutableStateOf<Int?>(null) }
+    var vertical by remember(settings.verticalMarginDp) { mutableStateOf<Int?>(null) }
     val outline = MaterialTheme.colorScheme.primary
     val halo = MaterialTheme.colorScheme.surface
     val selectionFrame = Modifier.drawBehind {
@@ -74,15 +77,17 @@ internal fun ReaderInfoOptions(
     Box(Modifier.fillMaxWidth().aspectRatio(2.15f).testTag("reader-info-preview").clip(MaterialTheme.shapes.large)) {
         Image(painterResource(Res.drawable.reader_info_sample), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .18f)))
-        ReaderInfoOverlay("示例章节", "7 / 24", "09:41", ReaderBatteryStatus(85), preview,
-            freeAreaModifier = Modifier.onGloballyPositioned { freeArea = it }) { target ->
+        ReaderInfoOverlay("示例章节", "7 / 24", "09:41", ReaderBatteryStatus(85),
+            preview.copy(horizontalMarginDp = horizontal ?: settings.horizontalMarginDp,
+                verticalMarginDp = vertical ?: settings.verticalMarginDp), applyWindowInsets = false) { target ->
             val isSelected = target == item
-            readerInfoDragModifier(target, { freeArea }, onSelect = { select(target) }) { x, y ->
-                onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(target) {
-                    it.copy(position = ReaderInfoPosition.CUSTOM, horizontalFraction = x, verticalFraction = y)
-                }) }
-            }.then(if (isSelected) selectionFrame else Modifier).semantics { this.selected = isSelected }
+            Modifier.clickable { select(target) }.then(if (isSelected) selectionFrame else Modifier)
+                .semantics { this.selected = isSelected }
         }
+    }
+    if (onEditPositions != null) {
+        FilledTonalButton(onClick = onEditPositions, modifier = Modifier.fillMaxWidth(),
+            enabled = items.any { settings[it].position != ReaderInfoPosition.HIDDEN }) { Text("在全屏阅读器中拖动") }
     }
     ReaderInfoTabs(item, ::select)
     TabContentPager(pager, Modifier.fillMaxWidth()) { page ->
@@ -100,6 +105,18 @@ internal fun ReaderInfoOptions(
                 onToolsChange { tools -> tools.copy(readingInfo = tools.readingInfo.update(target, change)) }
             }
         }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        ReaderInfoAdjustmentItem(Icons.Outlined.SwapHoriz, "左右边距", 0, horizontal ?: settings.horizontalMarginDp,
+            ReaderInfoSettings.MARGIN_RANGE, { "$it dp" }, count = 2, onChange = { horizontal = it }, onFinished = {
+                horizontal?.let { dp -> onToolsChange { it.copy(readingInfo = it.readingInfo.copy(horizontalMarginDp = dp)) } }
+                horizontal = null
+            })
+        ReaderInfoAdjustmentItem(Icons.Outlined.SwapVert, "上下边距", 1, vertical ?: settings.verticalMarginDp,
+            ReaderInfoSettings.MARGIN_RANGE, { "$it dp" }, count = 2, onChange = { vertical = it }, onFinished = {
+                vertical?.let { dp -> onToolsChange { it.copy(readingInfo = it.readingInfo.copy(verticalMarginDp = dp)) } }
+                vertical = null
+            })
     }
 }
 

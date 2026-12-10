@@ -9,7 +9,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import coil3.compose.LocalPlatformContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImagePainter
@@ -64,6 +73,15 @@ import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewImage
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
+
+@Composable
+internal fun readerImageCutout(): PaddingValues? {
+    val padding = WindowInsets.displayCutout.asPaddingValues()
+    return padding.takeIf {
+        it.calculateTopPadding() > 0.dp || it.calculateBottomPadding() > 0.dp ||
+            it.calculateLeftPadding(LayoutDirection.Ltr) > 0.dp || it.calculateRightPadding(LayoutDirection.Ltr) > 0.dp
+    }
+}
 
 /** 图片页与章末评论页共享稳定索引，评论页独立处理触摸和滚动。 */
 @Composable
@@ -114,6 +132,8 @@ internal fun ReaderContent(
         if (pages.isEmpty()) {
             Text("暂无图片", color = Color.White, modifier = Modifier.align(Alignment.Center))
         } else if (isContinuous) {
+            val insets = if (tools.avoidImageCutout) WindowInsets.displayCutout else WindowInsets(0)
+            val edges = insets.asPaddingValues()
             val zoom = remember { ReaderZoomState() }
             androidx.compose.runtime.SideEffect { onZoomAvailable(zoom) }
             var height by remember { mutableIntStateOf(0) }
@@ -124,13 +144,13 @@ internal fun ReaderContent(
             }
             fun touchedPage(y: Float): ReaderPageEntry? {
                 val center = height / 2f
-                val sceneY = (y - center - zoom.offset.y) / zoom.scale + center
+                val sceneY = (y - center - zoom.offset.y) / zoom.scale + center + listState.layoutInfo.viewportStartOffset
                 val item = listState.layoutInfo.visibleItemsInfo.firstOrNull {
                     sceneY >= it.offset && sceneY < it.offset + it.size
                 }
                 return item?.let { pages.getOrNull(it.index) }
             }
-            Box(
+            BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
                     .clipToBounds()
@@ -165,7 +185,12 @@ internal fun ReaderContent(
                         allowTap = zoom::allowTap
                     )
             ) {
+                val viewportHeight = maxHeight
                 LazyColumn(
+                    contentPadding = PaddingValues(
+                        top = if (pages.first().source != null) edges.calculateTopPadding() else 0.dp,
+                        bottom = if (pages.last().source != null) edges.calculateBottomPadding() else 0.dp
+                    ),
                     state = listState, userScrollEnabled = !qualityAdjusting, modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -180,7 +205,7 @@ internal fun ReaderContent(
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .fillParentMaxHeight()
+                                    .height(viewportHeight)
                             ) { commentContent(page) }
                         } else ReaderImageItem(
                             page.page, page.source, contentScale, true,
@@ -191,7 +216,8 @@ internal fun ReaderContent(
                             tools = tools,
                             onReady = { onImageReady(page.key) },
                             onImageError = { onImageError(page.key) },
-                            trackReadiness = page.key in trackedPageKeys
+                            trackReadiness = page.key in trackedPageKeys,
+                            modifier = Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
                         )
                     }
                 }
@@ -224,6 +250,8 @@ internal fun ReaderImageItem(
     imageAlignment: Alignment = Alignment.Center,
     onImageError: () -> Unit = {},
     paired: Boolean = false,
+    wrapImageHeight: Boolean = isContinuous,
+    modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
         PreviewImage(
@@ -231,7 +259,7 @@ internal fun ReaderImageItem(
             drawable = Res.drawable.preview_reader_page,
             contentScale = contentScale,
                 alignment = imageAlignment,
-            modifier = if (isContinuous) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+            modifier = if (wrapImageHeight) modifier.fillMaxWidth() else modifier.fillMaxSize()
         )
         return
     }
@@ -250,8 +278,8 @@ internal fun ReaderImageItem(
         }
     }
 
-    val imageModifier = if (isContinuous) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
-    val placeholderModifier = if (isContinuous) {
+    val imageModifier = if (wrapImageHeight) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+    val placeholderModifier = if (wrapImageHeight) {
         Modifier
             .fillMaxWidth()
             .height(300.dp)
@@ -262,7 +290,7 @@ internal fun ReaderImageItem(
     ReaderImageRequestLayout(
         imageQuality,
         zoomState.scale,
-        imageModifier
+        modifier.then(imageModifier)
     ) { decodeOptions ->
         val request = remember(data, retryKey, decodeOptions) {
             ImageRequest.Builder(context)

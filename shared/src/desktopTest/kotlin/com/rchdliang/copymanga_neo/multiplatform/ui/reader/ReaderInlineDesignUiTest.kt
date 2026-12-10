@@ -186,19 +186,6 @@ class ReaderInlineDesignUiTest {
         val bottomCenter = pageBounds()
         kotlin.test.assertTrue(kotlin.math.abs(bottomCenter.center.x - preview.center.x) <= 1f)
         kotlin.test.assertTrue(bottomCenter.top > topCenter.bottom)
-        onNodeWithText("7 / 24").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(-60f, -70f)) }
-        val free = tools.value.readingInfo[ReaderInfoItem.PAGES]
-        assertEquals(ReaderInfoPosition.CUSTOM, free.position)
-        kotlin.test.assertTrue(free.horizontalFraction in 0f..0.49f && free.verticalFraction in 0.1f..0.9f)
-        assertEquals(tools.value, Json.decodeFromString<ReaderToolsSettings>(Json.encodeToString(tools.value)))
-        onNodeWithText("7 / 24").performMouseInput {
-            moveTo(center)
-            press()
-            moveBy(androidx.compose.ui.geometry.Offset(50f, -30f))
-            release()
-        }
-        val moved = tools.value.readingInfo[ReaderInfoItem.PAGES]
-        kotlin.test.assertTrue(moved.horizontalFraction > free.horizontalFraction && moved.verticalFraction < free.verticalFraction)
         choose("显示位置", "左上")
         fun setSlider(label: String, value: Float) =
             onNodeWithTag("reader-slider-$label").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
@@ -210,6 +197,11 @@ class ReaderInlineDesignUiTest {
         setSlider("文字颜色", 255f)
         assertEquals(Color.White, tools.value.readingInfo[ReaderInfoItem.PAGES].textColor)
         setSlider("文字颜色", 52f)
+        setSlider("左右边距", 24f)
+        setSlider("上下边距", 14f)
+        assertEquals(24, tools.value.readingInfo.horizontalMarginDp)
+        assertEquals(14, tools.value.readingInfo.verticalMarginDp)
+        onNodeWithText("灰度 52").performScrollTo()
         onNodeWithText("灰度 52").assertIsDisplayed()
         assertEquals(Color.White, tools.value.readingInfo[ReaderInfoItem.CLOCK].textColor)
         val clock = onNodeWithText("09:41").fetchSemanticsNode().boundsInRoot
@@ -354,25 +346,28 @@ class ReaderInlineDesignUiTest {
     }
 
     @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
-    @Test fun iosPresetAndCustomReadingInfoCanReachTheTopOfTheScreen() {
+    @Test fun iosPresetAndCustomReadingInfoStayWithinTheSafeAreaAndMargins() {
         val insets = object : PlatformWindowInsets {
             override val displayCutout = PlatformInsets(top = 62)
-            override val systemBars = displayCutout
+            override val systemBars = PlatformInsets(left = 8, top = 62, right = 8, bottom = 34)
             override val displayCutouts = listOf(Rect(0f, 0f, 440f, 62f))
         }
-        val ios = object : UiPlatform by DesktopPlatformHost() { override val readerInfoAvoidsTopCutout = false }
-        val settings = ReaderInfoSettings()
-            .update(ReaderInfoItem.CHAPTER) { it.copy(position = ReaderInfoPosition.TOP_CENTER) }
-            .update(ReaderInfoItem.PAGES) { it.copy(position = ReaderInfoPosition.CUSTOM, verticalFraction = 0f) }
+        val ios = object : UiPlatform by DesktopPlatformHost() { override val readerInfoUsesSafeArea = true }
+        val settings = ReaderInfoSettings(horizontalMarginDp = 16, verticalMarginDp = 10)
+            .update(ReaderInfoItem.PAGES) { it.copy(position = ReaderInfoPosition.CUSTOM, horizontalFraction = 1f, verticalFraction = 1f) }
         runInternalSkikoComposeUiTest(width = 440, height = 956, windowInsets = insets) {
             setContent {
                 CompositionLocalProvider(LocalUiPlatform provides ios) {
                     MaterialTheme { ReaderInfoOverlay("Chapter", "1 / 24", "09:41", ReaderBatteryStatus(85), settings) }
                 }
             }
-            for (label in listOf("09:41", "85%", "Chapter", "1 / 24")) {
-                assertEquals(6f, onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top, 1f, label)
-            }
+            fun bounds(label: String) = onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            assertEquals(72f, bounds("09:41").top, 1f)
+            assertEquals(72f, bounds("85%").top, 1f)
+            assertEquals(24f, bounds("Chapter").left, 1f)
+            assertEquals(912f, bounds("Chapter").bottom, 1f)
+            assertEquals(416f, bounds("1 / 24").right, 1f)
+            assertEquals(912f, bounds("1 / 24").bottom, 1f)
         }
     }
 

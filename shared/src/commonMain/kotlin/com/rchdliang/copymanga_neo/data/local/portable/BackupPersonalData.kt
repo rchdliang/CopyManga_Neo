@@ -36,7 +36,8 @@ internal inline fun <reified T> backupDocument(key: String, value: T): String = 
 )
 
 @Serializable
-internal data class PersonalPart(val documents: Map<String, String?>, val settingsV2: Boolean = false, val hasReadingInfo: Boolean = true, val hasGlobalLayout: Boolean = true)
+internal data class PersonalPart(val documents: Map<String, String?>, val settingsV2: Boolean = false, val hasReadingInfo: Boolean = true,
+    val hasGlobalLayout: Boolean = true, val hasImageCutoutSetting: Boolean = true)
 
 internal class BackupPersonalData(private val storage: DocumentStorage, private val old: PortableUserDataBackup) {
     suspend fun snapshot(scope: BackupScope): PersonalPart {
@@ -78,7 +79,8 @@ internal class BackupPersonalData(private val storage: DocumentStorage, private 
             "copymanga-neo-settings" -> {
                 val backup = PortableBackupCodec.decode(raw)
                 val lib = PortableBackupCodec.reading(backupJson.parseToJsonElement(backup.localReading).jsonObject)
-                val tools = PortableBackupCodec.tools(backupJson.parseToJsonElement(backup.readerTools).jsonObject)
+                val rawTools = backupJson.parseToJsonElement(backup.readerTools).jsonObject
+                val tools = PortableBackupCodec.tools(rawTools)
                 val layout = root.getValue("readerDefaults").jsonObject["pageLayout"]?.jsonPrimitive?.content
                 val global = layout?.let { backup.readerDefaults.copy(pageLayout = it) } ?: backup.readerDefaults
                 require(global == global.normalized())
@@ -88,7 +90,7 @@ internal class BackupPersonalData(private val storage: DocumentStorage, private 
                     toolsFile to backupDocument(toolsFile, tools), libraryFile to backupDocument(libraryFile, lib)
                 )
                 personalKeys.keys.associateWith { split(it, docs).copy(settingsV2 = true,
-                    hasReadingInfo = "readingInfo" in backupJson.parseToJsonElement(backup.readerTools).jsonObject, hasGlobalLayout = layout != null) }
+                    hasReadingInfo = "readingInfo" in rawTools, hasGlobalLayout = layout != null, hasImageCutoutSetting = "avoidImageCutout" in rawTools) }
             }
             else -> error("无法识别备份文件")
         }
@@ -145,7 +147,8 @@ internal class BackupPersonalData(private val storage: DocumentStorage, private 
                 volumeKeys = b.volumeKeys, autoIntervalSeconds = b.autoIntervalSeconds, imageRetries = b.imageRetries,
                 imageTimeoutSeconds = b.imageTimeoutSeconds, preloadPages = b.preloadPages, sharpness = b.sharpness,
                 sharpnessRestore = b.sharpnessRestore, restorationMode = b.restorationMode, restorationLastMode = b.restorationLastMode,
-                restoreLevel = b.restoreLevel, restoreSoftLevel = b.restoreSoftLevel, readingInfo = if (part.hasReadingInfo) b.readingInfo else a.readingInfo))
+                restoreLevel = b.restoreLevel, restoreSoftLevel = b.restoreSoftLevel, readingInfo = if (part.hasReadingInfo) b.readingInfo else a.readingInfo,
+                avoidImageCutout = if (part.hasImageCutoutSetting) b.avoidImageCutout else a.avoidImageCutout))
         }
         else -> error("旧版偏好项目无效")
     }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +88,7 @@ import coil3.request.ImageRequest
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
 import com.rchdliang.copymanga_neo.domain.model.CommentTarget
 import com.rchdliang.copymanga_neo.domain.model.DEFAULT_READER_PAGE_LAYOUT
+import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.ReaderBookmark
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
@@ -460,6 +462,13 @@ fun ReaderSuccessContent(
     val currentContinuousMode by rememberUpdatedState(isContinuous)
     var showControls by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var draggedPositions by remember { mutableStateOf<Map<ReaderInfoItem, Offset>?>(null) }
+    val editingInfo = draggedPositions != null
+    fun finishInfoEdit() {
+        val positions = draggedPositions.orEmpty()
+        if (positions.isNotEmpty()) onToolsChange { it.copy(readingInfo = it.readingInfo.withDraggedPositions(positions)) }
+        draggedPositions = null
+    }
     var showBookmarks by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var showImageMenu by rememberSaveable { mutableStateOf(false) }
@@ -993,7 +1002,8 @@ fun ReaderSuccessContent(
 
     val desktopZoomed = services?.platform is DesktopReaderKeyboard && activeZoom?.zoomed == true
     BackHandler(enabled = qualityAdjustment.active, isTransient = true) { returnFromQualityAdjustment() }
-    BackHandler(enabled = !qualityAdjustment.active && (showControls || desktopZoomed) && !showSettings && !showImageMenu && !showBookmarks && !showCatalog,
+    BackHandler(enabled = editingInfo, isTransient = true) { finishInfoEdit() }
+    BackHandler(enabled = !editingInfo && !qualityAdjustment.active && (showControls || desktopZoomed) && !showSettings && !showImageMenu && !showBookmarks && !showCatalog,
         isTransient = true) {
         qualityAdjustment.finish()
         if (desktopZoomed) activeZoom?.reset()
@@ -1012,7 +1022,7 @@ fun ReaderSuccessContent(
             .fillMaxSize()
             .background(Color.Black)
             .readerContextClick(
-                enabled = routeActive && !externalModalVisible && !showSettings && !qualityAdjustment.active &&
+                enabled = routeActive && !externalModalVisible && !showSettings && !editingInfo && !qualityAdjustment.active &&
                     !showImageMenu && !showBookmarks && !showCatalog && !restoring
             ) {
                 automatic = false
@@ -1022,14 +1032,14 @@ fun ReaderSuccessContent(
             .focusRequester(focus)
             .readerSpreadKeyboard(
                 enabled = !isContinuous,
-                blocked = showSettings || qualityAdjustment.active || showImageMenu || showBookmarks || showCatalog || restoring || !routeActive || externalModalVisible,
+                blocked = editingInfo || showSettings || qualityAdjustment.active || showImageMenu || showBookmarks || showCatalog || restoring || !routeActive || externalModalVisible,
                 rtl = dir == ReadingDirection.RIGHT_TO_LEFT, zoom = activeZoom,
                 onInteraction = { automatic = false }, onForward = { turnPage(true) }, onBackward = { turnPage(false) }
             )
             .readerKeyboardNavigation(
                 enabled = isContinuous && services?.platform is DesktopReaderKeyboard,
                 direction = dir,
-                blocked = !routeActive || externalModalVisible || showSettings || qualityAdjustment.active || showImageMenu || showBookmarks || showCatalog || restoring || viewportCorrection.active
+                blocked = editingInfo || !routeActive || externalModalVisible || showSettings || qualityAdjustment.active || showImageMenu || showBookmarks || showCatalog || restoring || viewportCorrection.active
             ) { command ->
                 showControls = false
                 automatic = false
@@ -1047,7 +1057,7 @@ fun ReaderSuccessContent(
             }
             .onFocusChanged { if (!it.isFocused) pressedVolumeKeys.clear() }
             .onPreviewKeyEvent { event ->
-                if (!routeActive || qualityAdjustment.active || showSettings || showImageMenu || showBookmarks || showCatalog || externalModalVisible || !tools.volumeKeys || (event.key != Key.VolumeUp && event.key != Key.VolumeDown)) false
+                if (!routeActive || editingInfo || qualityAdjustment.active || showSettings || showImageMenu || showBookmarks || showCatalog || externalModalVisible || !tools.volumeKeys || (event.key != Key.VolumeUp && event.key != Key.VolumeDown)) false
                 else {
                     if (event.type == KeyEventType.KeyUp) pressedVolumeKeys.remove(event.key)
                     if (event.type == KeyEventType.KeyDown && pressedVolumeKeys.add(event.key)) {
@@ -1173,13 +1183,17 @@ fun ReaderSuccessContent(
                     }
                 })
         }
+        if (editingInfo) ReaderInfoEditingBackdrop { finishInfoEdit() }
         if (!showControls && !qualityAdjustment.active && displayedPage?.source != null) {
             val pageLabel = readerRestingPageLabel(
                 displayedPosition.rangeLabel ?: "${displayedPage.page + 1}", displayedPage.imageCount
             )
             ReaderLiveInfoOverlay(
-                displayedPage.chapterName, pageLabel, tools.readingInfo, services?.platform,
-                deviceStatusActive = routeActive && reportingState.isAtLeast(Lifecycle.State.RESUMED)
+                displayedPage.chapterName, pageLabel, tools.readingInfo.withDraggedPositions(draggedPositions.orEmpty()), services?.platform,
+                deviceStatusActive = routeActive && reportingState.isAtLeast(Lifecycle.State.RESUMED),
+                onMove = if (editingInfo) { item, x, y ->
+                    draggedPositions = draggedPositions.orEmpty() + (item to Offset(x, y))
+                } else null
             )
         }
         AnimatedVisibility(
@@ -1242,6 +1256,7 @@ fun ReaderSuccessContent(
         )
     }
     val currentFirstPageSingle by rememberUpdatedState(firstPageSingle)
+    val hasImageCutout = readerImageCutout() != null
     if (showSettings) ReaderSettingsDialog(
         dir,
         PageScale.fromName(pageScale),
@@ -1254,10 +1269,20 @@ fun ReaderSuccessContent(
         leadingSettings = {
             ReaderSpreadOptions(tools, onToolsChange, page?.chapterUuid, page?.page ?: 0,
                 page?.imageCount ?: 0, spreadEnabled, isContinuous, tools.pageLayout, onPageLayoutChange)
+            if (hasImageCutout) ReaderSettingSwitch(Icons.Outlined.AspectRatio, "漫画避让屏幕挖孔", tools.avoidImageCutout,
+                first = false, last = false) { enabled -> onToolsChange { it.copy(avoidImageCutout = enabled) } }
         },
         onQualitySelected = { beginQualityAdjustment() },
         qualityEnabled = page?.source != null,
-        infoSettings = { ReaderInfoOptions(tools.readingInfo, onToolsChange) },
+        infoSettings = {
+            ReaderInfoOptions(tools.readingInfo, onEditPositions = if (displayedPage?.source != null) ({
+                automatic = false
+                keyboardScrollJob?.cancel()
+                showSettings = false
+                showControls = false
+                draggedPositions = emptyMap()
+            }) else null, onToolsChange = onToolsChange)
+        },
         onResetReadingInfo = { onToolsChange { it.copy(readingInfo = com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings()) } },
         pageLayout = tools.pageLayout,
         turnSettings = { ReaderToolsOptions(tools, onToolsChange) },

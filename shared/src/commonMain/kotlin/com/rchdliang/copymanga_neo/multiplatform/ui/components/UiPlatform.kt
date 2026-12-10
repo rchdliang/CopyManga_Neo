@@ -23,7 +23,8 @@ interface UiPlatform {
     val backDispatcher: UiBackDispatcher
     @Composable fun isPhone(): Boolean = false
     @Composable fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBars
-    val readerInfoAvoidsTopCutout: Boolean get() = true
+    /** iOS reports its rounded corners and home indicator through the window safe area. */
+    val readerInfoUsesSafeArea: Boolean get() = false
     val supportsPredictiveBack: Boolean get() = false
     val supportsScreenOrientation: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)

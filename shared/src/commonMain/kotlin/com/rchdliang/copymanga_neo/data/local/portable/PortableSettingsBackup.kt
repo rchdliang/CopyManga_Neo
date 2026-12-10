@@ -46,7 +46,8 @@ class PortableSettingsBackup(
             val incoming = PortableBackupCodec.decode(serialized)
             val previous = snapshot()
             val previousTools = PortableBackupCodec.tools(storageJson.parseToJsonElement(previous.readerTools).jsonObject)
-            val incomingTools = PortableBackupCodec.tools(storageJson.parseToJsonElement(incoming.readerTools).jsonObject, previousTools.readingInfo)
+            val incomingTools = PortableBackupCodec.tools(storageJson.parseToJsonElement(incoming.readerTools).jsonObject,
+                previousTools.readingInfo, previousTools.avoidImageCutout)
             // Once a validated import starts, navigation cannot leave a half-written import.
             withContext(NonCancellable) {
                 var comicChange: com.rchdliang.copymanga_neo.domain.model.ComicPreferencesChange? =
