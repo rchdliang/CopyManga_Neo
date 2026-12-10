@@ -56,9 +56,6 @@ val enableStartupProbes = providers.gradleProperty("enableStartupProbes")
 
 
 android {
-    sourceSets.getByName("main").assets.directories.add(
-        (rootProject.extra["readerRestoreModelsDirectory"] as File).absolutePath
-    )
     sourceSets.getByName("main").kotlin.directories.add(
         if (enableStartupProbes) "src/startupProbes/java" else "src/startupNoop/java"
     )
@@ -135,16 +132,29 @@ android {
     }
 }
 
-// 模型 assets 同时被资源合并及 Lint 的模型生成、分析任务读取。
-// 显式关联生产任务，避免 Release 完整任务图中的隐式依赖校验失败。
-tasks.matching {
-    it.name.matches(Regex("merge.*Assets")) || it.name.contains("lint", ignoreCase = true)
-}.configureEach {
-    dependsOn(rootProject.tasks.named("prepareReaderRestoreModels"))
+abstract class CompileAndroidRestoreModels : Exec() {
+    @get:OutputDirectory abstract val assetsDirectory: DirectoryProperty
 }
 
+val compileAndroidRestoreModels = tasks.register<CompileAndroidRestoreModels>("compileAndroidRestoreModels") {
+    val sources = rootProject.layout.projectDirectory.dir("native/reader-restore")
+    val compiler = androidComponents.sdkComponents.ndkDirectory.get().asFileTree.matching {
+        include("shader-tools/*/glslc", "shader-tools/*/glslc.exe")
+    }.singleFile
+    val python = providers.environmentVariable("PYTHON").getOrElse(if (compiler.extension == "exe") "python" else "python3")
+    val script = sources.file("compile_models.py")
+    inputs.files(compiler, script)
+    inputs.dir(sources.dir("models"))
+    inputs.files(sources.dir("vendor/vulkan").asFileTree.matching { include("LICENSE.md", "LICENSES/*.txt", "NOTICE.txt") })
+    commandLine(python, script.asFile, "--models", sources.dir("models").asFile, "--android-glslc", compiler)
+    val destination = assetsDirectory
+    argumentProviders.add(CommandLineArgumentProvider { listOf("--output", destination.get().asFile.absolutePath) })
+}
 
 androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(compileAndroidRestoreModels, CompileAndroidRestoreModels::assetsDirectory)
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
             val abi = output.filters.firstOrNull { it.filterType == ABI }?.identifier

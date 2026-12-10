@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a pinned Khronos compiler when a host compiler has not been provided."""
 from pathlib import Path
-import argparse, hashlib, os, shutil, subprocess, urllib.request, zipfile
+import argparse, hashlib, os, subprocess, urllib.request, zipfile
 REV="e1b562a8bed273a02f30b59b66a5d499793cede5"
 SHA="99c8dc8bafeeec24bc4629e92cf39c667208d0a01c336603759c4e042fbcbe3d"
 def compiler(root):
@@ -41,8 +41,4 @@ def main():
     wanted=re.search(r'^glslang\s*=\s*"([^"]+)"',catalog,re.M).group(1)
     if wanted not in version: raise RuntimeError("glslang version must match the version catalog")
     subprocess.run([os.sys.executable,str(root/"native/reader-restore/compile_models.py"),"--models",str(root/"native/reader-restore/models"),"--output",str(args.output),"--compiler",str(executable)],check=True)
-    shutil.copyfile(root/"native/reader-restore/vendor/vulkan/LICENSE.md",args.output/"reader-restore/LICENSE-Vulkan-Headers.txt")
-    shutil.copyfile(root/"native/reader-restore/vendor/vulkan/NOTICE.txt",args.output/"reader-restore/NOTICE-Vulkan-Headers.txt")
-    for license in (root/"native/reader-restore/vendor/vulkan/LICENSES").glob("*.txt"):
-        shutil.copyfile(license,args.output/"reader-restore"/("LICENSE-Vulkan-"+license.name))
 if __name__=="__main__":main()

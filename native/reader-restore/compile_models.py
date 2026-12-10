@@ -49,14 +49,20 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--models",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
-    parser.add_argument("--compiler",type=Path,required=True)
+    compilers = parser.add_mutually_exclusive_group(required=True)
+    compilers.add_argument("--compiler", type=Path, help="Desktop glslang executable")
+    compilers.add_argument("--android-glslc", type=Path, help="glslc from the project's Android NDK")
     args=parser.parse_args()
     output=args.output/"reader-restore"
     output.mkdir(parents=True,exist_ok=True)
     work=args.output.parent/"shader-sources"
     work.mkdir(parents=True,exist_ok=True)
     provenance={"upstream":"https://github.com/bloc97/Anime4K","commit":"7684e9586f8dcc738af08a1cdceb024cc184f426","models":{}}
-    version=subprocess.check_output([str(args.compiler),"--version"],text=True)
+    if args.android_glslc:
+        compile_command = [str(args.android_glslc), "--target-env=vulkan1.0", "-fshader-stage=compute", "-Os"]
+    else:
+        compile_command = [str(args.compiler), "-V", "--target-env", "vulkan1.0", "-S", "comp"]
+    version=subprocess.check_output([compile_command[0],"--version"],text=True)
     upstream=json.loads((args.models/"UPSTREAM.json").read_text(encoding="utf-8"))
     for mode, middle in (("restore",""),("soft","Soft_")):
         for level in LEVELS:
@@ -75,7 +81,7 @@ def main():
                     glsl=work/f"{key}_{number}.comp"
                     spv=glsl.with_suffix(".spv")
                     glsl.write_text(shader,encoding="utf-8")
-                    subprocess.run([str(args.compiler),"-V","--target-env","vulkan1.0","-S","comp","-o",str(spv),str(glsl)],check=True,stdout=subprocess.DEVNULL)
+                    subprocess.run([*compile_command, "-o", str(spv), str(glsl)], check=True, stdout=subprocess.DEVNULL)
                     code=spv.read_bytes()
                     data += struct.pack("<II",target,len(inputs))
                     data += struct.pack("<"+"I"*len(inputs),*inputs)
@@ -85,6 +91,11 @@ def main():
             provenance["models"][key]={"sourceSha256":digest,"packSha256":hashlib.sha256(output_file.read_bytes()).hexdigest(),"passes":len(graph),"halo":halo}
     shutil.copyfile(args.models/"LICENSE.txt",output/"LICENSE.txt")
     shutil.copyfile(args.models/"NOTICE.txt",output/"NOTICE.txt")
+    vulkan = Path(__file__).resolve().parent / "vendor" / "vulkan"
+    shutil.copyfile(vulkan / "LICENSE.md", output / "LICENSE-Vulkan-Headers.txt")
+    shutil.copyfile(vulkan / "NOTICE.txt", output / "NOTICE-Vulkan-Headers.txt")
+    for license_file in (vulkan / "LICENSES").glob("*.txt"):
+        shutil.copyfile(license_file, output / ("LICENSE-Vulkan-" + license_file.name))
     (output/"PROVENANCE.json").write_text(json.dumps(provenance,indent=2)+"\n",encoding="utf-8")
     print("Vulkan packs:", ", ".join(provenance["models"]))
 if __name__ == "__main__": main()

@@ -8,13 +8,13 @@
 - Android SDK、Build Tools、NDK、CMake 与应用依赖版本统一在 [版本目录](../gradle/libs.versions.toml) 中维护，app/shared 引用同一配置。AndroidX 与 Compose Multiplatform 使用各自的库坐标及版本，不强行合并两套 Material3/Navigation。Foojay 是 settings 阶段插件，其版本在 settings.gradle.kts 中声明。
 - 在本地 `local.properties` 设置 `sdk.dir`，或设置 `ANDROID_HOME`。CMP CI 通过 `python3 .github/scripts/android-sdk-packages.py` 读取同一版本目录，安装 SDK 平台、Build Tools、CMake 和 NDK；该脚本需要 Python 3.11+。
 - 桌面安装包使用对应操作系统及架构的 JDK；Windows EXE 安装向导需要 Inno Setup 6.5+，Linux DEB/RPM 需要系统打包工具。Windows 编译器可放入 PATH，也可通过环境变量 `ISCC` 指定 `ISCC.exe` 完整路径；标准的 Inno Setup 6 安装目录会自动检测。
-- CMP Android、Windows、Linux 的 Vulkan 画质修复需要 Python 3、CMake 和宿主 C++ 编译器；Windows 使用 Visual Studio C++ Build Tools，Linux 使用 GCC/Clang。Android NDK 版本来自版本目录，CMake 版本以应用构建脚本为准，可由已接受许可的 SDK 管理器安装。模型随包分发，首次构建需下载并编译固定版本的 glslang。Windows Native Image 自身的工具链要求仍按下文执行。
+- CMP Android、Windows、Linux 的 Vulkan 画质修复需要 Python 3 和 CMake。Android 使用版本目录指定的 NDK 编译原生库和着色器；Windows 桌面使用 Visual Studio C++ Build Tools，Linux 桌面使用 GCC/Clang。桌面首次构建需下载并编译固定版本的 glslang。模型随包分发。Windows Native Image 自身的工具链要求仍按下文执行。
 - iOS 构建需要 macOS 和 Xcode；直接安装需要签名。未签名设备 IPA 可交给 SideStore / AltStore 使用用户自己的账号重签名。
 - 内存与并发默认值见 [gradle.properties](../gradle.properties)。内存受限时使用 `--max-workers=1`，不要同时运行多个平台构建。
 
 Android Studio 打开仓库根目录，完成 Gradle Sync 后选择 `app` 运行配置。修改构建脚本后重新同步；不要在仍运行的构建中改动输入文件。
 
-画质修复构建由 `gradle/reader-restore.gradle.kts` 管理：`prepareReaderRestoreModels` 将十组模型编译到 `build/reader-restore/generated-resources`，Android assets 与桌面资源自动依赖该任务；`prepareReaderRestoreDesktop` 编译并打包宿主 JNI 库。Android 原生库由 externalNativeBuild 构建。普通构建不需要手工复制模型或运行库。桌面跨平台打包需用 `-PreaderRestoreNativeLibrary=<目标平台库路径>` 提供与 `copymanga.desktopTarget` 匹配的预编译库，不会自动跨平台编译。运行时需要可用的 Vulkan GPU 驱动；缺少驱动时应用保留原图。
+Android 的 `:app:compileAndroidRestoreModels` 使用 NDK 自带的 `glslc -Os` 编译十组 Vulkan 模型，并将生成的 assets 接入 APK。Android 原生库由 externalNativeBuild 构建。桌面使用 `gradle/reader-restore.gradle.kts` 中的 `prepareReaderRestoreModels` 生成模型，使用 `prepareReaderRestoreDesktop` 编译并打包宿主 JNI 库。桌面跨平台打包需用 `-PreaderRestoreNativeLibrary=<目标平台库路径>` 提供与 `copymanga.desktopTarget` 匹配的预编译库。运行时需要可用的 Vulkan GPU 驱动；缺少驱动时应用保留原图。
 
 画质修复构建使用的 glslang 仅为宿主着色器编译工具，不链接或分发进应用；其源码下载中保留上游 `LICENSE.txt`。该工具包含多项许可证，不能概括为单一 MIT；若另行分发构建工具包，应保留该工具及其依赖的完整声明。应用随包分发的 Anime4K 模型和 Vulkan-Headers 声明由模型资源任务自动复制，版权信息不会因生成 SPIR-V 而省略。
 
