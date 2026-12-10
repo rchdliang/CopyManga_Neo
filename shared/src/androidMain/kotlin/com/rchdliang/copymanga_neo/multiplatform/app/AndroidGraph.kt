@@ -5,7 +5,7 @@ import android.os.Build
 import coil3.disk.DiskCache
 import com.rchdliang.copymanga_neo.data.download.portable.DownloadRuntime
 import com.rchdliang.copymanga_neo.data.download.portable.androidDownloadServices
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
+import com.rchdliang.copymanga_neo.data.local.portable.AppDocumentStorage
 import com.rchdliang.copymanga_neo.data.storage.platformCacheStorage
 import com.rchdliang.copymanga_neo.data.remote.portable.*
 import com.rchdliang.copymanga_neo.data.repository.portable.AndroidSecureCredentialStorage
@@ -24,7 +24,7 @@ suspend fun createAndroidAppGraph(
     startupTrace.mark("graph_start")
     val app = context.applicationContext
     val root = app.filesDir.resolve("shared-data")
-    val documents = platformDocumentStorage(root.resolve("settings").absolutePath)
+    val documents = AppDocumentStorage(root.absolutePath)
     val cache = platformCacheStorage(root.resolve("content").absolutePath, app.applicationInfo.dataDir)
     val credentials = AndroidSecureCredentialStorage(app)
     val warnings = reconcileAndroidBackup(root, app.noBackupFilesDir, documents, cache, credentials)

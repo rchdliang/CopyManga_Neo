@@ -93,11 +93,25 @@ Android 版需要 HTTPS 地址。服务器应提供强 ETag，客户端用条件
 
 ## 平台存储边界
 
+各平台在应用数据根目录下按下表存放文档。`DocumentStorage` 仍接受原文件名，ZIP 条目、还原事务、WebDAV 数据和文档信封继续使用原有逻辑键。
+
+| 目录 | 文档 |
+|---|---|
+| `settings/` | 应用和逐书偏好、阅读工具、屏蔽标签、设备请求身份、网络与 WebDAV 配置、日志开关 |
+| `reading/` | 阅读历史与书签、进度、书架阅读状态和小说标注 |
+| `sync/` | WebDAV 检查点、两个基线槽和恢复后的同步标记 |
+| `downloads/` | 下载索引、队列和旧下载清理标记 |
+| `exports/` | 漫画导出任务、进度、草稿及其索引，小说插图导出记录及其索引 |
+| `metadata/` | 漫画卡片元数据、公共题材目录、简繁字典 |
+| `backup/` | 备份暂存、待恢复、不可用任务和旧版恢复事务记录 |
+
+首次读写之前，存储层扫描旧 `settings/` 的直属文件。已识别的文档及其 `.before-vN` 原件先复制到临时目录，校验 SHA-256 后原子发布，再移除旧文件。中断后下次启动继续。同名且内容相同的文件去重；内容不同则使用新位置，并保存旧原件到 `migration-conflicts/<分类>/<SHA-256>/<原文件名>`。未知文件留在原处。Android 云备份同时排除新旧布局中依赖离线文件的索引、任务和票据，以及迁移暂存和冲突副本。
+
 网络请求日志的 16 个轮转分片保存在应用数据目录的 `diagnostics/network/`，开关与当前槽位保存在 `settings/network-log-settings.json`。从 v1.1.3 升级时逐个原子移动旧分片，中途退出可在下次初始化时继续。同名分片内容相同只保留一份，内容不同则将旧分片保存为带摘要的历史副本，日志导出和清空均包含这些副本。
 
-启动时仅清理 `settings/` 直属、修改时间已满 24 小时的数字命名 `.write-*.tmp` 普通文件。新版 `shared-public-theme-catalogs` 从磁盘加载并通过校验后才删除旧 `public-theme-catalogs`。
+启动时仅清理上表所列目录直属、修改时间已满 24 小时的数字命名 `.write-*.tmp` 普通文件。新版 `shared-public-theme-catalogs` 从磁盘加载并通过校验后才删除旧 `public-theme-catalogs`。
 
-- Android 的普通文档保存在 `filesDir/shared-data/settings`，下载内容在 `filesDir/shared-data/content`，图片缓存在 `cacheDir/shared-images`。凭据由 Android Keystore 配合 AES-GCM 加密，密文在 `noBackupFilesDir/shared-credentials.bin`。系统云备份排除离线内容及依赖它们的下载索引、任务和分项恢复票据。旧云备份在新安装上留下的无图片章节记录会在启动时核对。
+- Android 的应用数据根目录是 `filesDir/shared-data`，下载内容在 `filesDir/shared-data/content`，图片缓存在 `cacheDir/shared-images`。凭据由 Android Keystore 配合 AES-GCM 加密，密文在 `noBackupFilesDir/shared-credentials.bin`。旧云备份在新安装上留下的无图片章节记录会在启动时核对。
 - Windows：普通数据由桌面宿主的数据目录管理；凭据通过当前用户 DPAPI 加密后存盘。Linux 使用 Secret Service/libsecret，不以普通明文文件替代；安全存储工具不可用时，桌面宿主只保留本次会话的内存凭据并提示用户。
 - iOS：普通数据在 Application Support 下的 `CopyMangaNeo` 目录，凭据使用 Keychain。这里只说明实现，不代表已完成实机验证。
 

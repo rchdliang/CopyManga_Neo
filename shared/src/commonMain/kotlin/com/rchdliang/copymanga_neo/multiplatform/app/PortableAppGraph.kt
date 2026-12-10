@@ -31,7 +31,7 @@ data class AppDownloadServices(
 )
 data class PortableAppServices(
     val dataDirectory: String,
-    val documents: DocumentStorage = platformDocumentStorage("$dataDirectory/settings"),
+    val documents: DocumentStorage = AppDocumentStorage(dataDirectory),
     val cache: CacheStorage,
     val secureCredentials: SecureCredentialStorage,
     val deviceName: String,
@@ -123,7 +123,7 @@ class PortableAppGraph private constructor(
                     try {
                         cleanExpiredDocumentTemps(services.dataDirectory)
                     } catch (error: okio.IOException) {
-                        warn("过期设置临时文件未能清理，将在下次启动重试")
+                        warn("过期文档临时文件未能清理，将在下次启动重试")
                     }
                     userData.recover()?.let(::warn)
                     scopedRestore.recover()?.let(::warn)

@@ -12,7 +12,7 @@ import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
 import com.rchdliang.copymanga_neo.data.local.portable.PortableLocalReading
 import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHECKPOINT
 import com.rchdliang.copymanga_neo.data.local.portable.backupDocument
-import com.rchdliang.copymanga_neo.data.local.portable.platformDocumentStorage
+import com.rchdliang.copymanga_neo.data.local.portable.AppDocumentStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.data.repository.portable.SecureCredentialStorage
 import com.rchdliang.copymanga_neo.domain.model.*
@@ -343,7 +343,7 @@ class WebDavSyncTest {
             val record = ShelfReadingRecord(key).read(chapter, chapter, true, time)
                 .observeCatalog(listOf(ShelfChapter(chapter, chapter, latest = true)))
             val shelf = ShelfReadingSnapshot(mapOf(key.id to record))
-            platformDocumentStorage(root.resolve(device).resolve("settings").toString())
+            AppDocumentStorage(root.resolve(device).toString())
                 .write("shelf-reading.json", backupDocument("shelf-reading.json", shelf))
         }
         seedOfflineShelf("a", "v1", 1)
@@ -542,7 +542,7 @@ class WebDavSyncTest {
         assertTrue(dav.reads().drop(beforeReads).none { it.first == baseFile })
         assertEquals(2000, b.localReading.snapshot.value.records.size)
         assertEquals(19, b.localReading.latest("guest", "comic", "series-1999")?.page)
-        val checkpointBytes = Files.size(root.resolve("a/settings").resolve(WEB_DAV_CHECKPOINT))
+        val checkpointBytes = AppDocumentStorage(root.resolve("a").toString()).size(WEB_DAV_CHECKPOINT)
         assertTrue(checkpointBytes < 8192)
         val idleReads = dav.reads().size
         val idleGets = dav.gets.get()

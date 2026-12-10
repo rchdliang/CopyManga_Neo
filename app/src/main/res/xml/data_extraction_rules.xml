@@ -9,5 +9,14 @@
         <exclude domain="file" path="shared-data/settings/novel-illustration-export-index.json" />
         <exclude domain="file" path="shared-data/settings/selective-restore.json" />
         <exclude domain="file" path="shared-data/settings/selective-backup-staging.json" />
+        <exclude domain="file" path="shared-data/downloads/download-records" />
+        <exclude domain="file" path="shared-data/downloads/download-queue" />
+        <exclude domain="file" path="shared-data/exports/comic-export-task.json" />
+        <exclude domain="file" path="shared-data/exports/comic-export-progress.json" />
+        <exclude domain="file" path="shared-data/exports/novel-illustration-export-index.json" />
+        <exclude domain="file" path="shared-data/backup/selective-restore.json" />
+        <exclude domain="file" path="shared-data/backup/selective-backup-staging.json" />
+        <exclude domain="file" path="shared-data/migration-staging/" />
+        <exclude domain="file" path="shared-data/migration-conflicts/" />
     </cloud-backup>
 </data-extraction-rules>
