@@ -26,7 +26,8 @@ import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
 import com.rchdliang.copymanga_neo.multiplatform.ui.library.LocalLibraryContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.library.LocalLibraryState
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderSettings
-import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderInfoOptions
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderInfoEditor
+import com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderBatteryStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -57,15 +58,15 @@ class TabContentPagerTest {
 
     @Test fun librarySwipesFromEmptyPagesAndSupportsMouseDrag() = bothThemes { colors ->
         screen(colors) { LocalLibraryContent(LocalLibraryState(owner = "guest")) }
-        checkCurrent("阅读历史", colors.primary)
+        checkCurrent("历史", colors.primary)
         onRoot().performTouchInput { swipeLeft() }
-        checkCurrent("我的书签", colors.primary)
+        checkCurrent("书签", colors.primary)
         onNodeWithText("把喜欢的地方留在这里").assertIsDisplayed()
         onRoot().performMouseInput {
             moveTo(Offset(32f, 380f)); press()
             moveBy(Offset(150f, 0f)); moveBy(Offset(150f, 0f)); release()
         }
-        checkCurrent("阅读历史", colors.primary)
+        checkCurrent("历史", colors.primary)
         onNodeWithText("从下一次阅读开始").assertIsDisplayed()
     }
 
@@ -86,7 +87,10 @@ class TabContentPagerTest {
 
     @Test fun comicInfoSwipesBetweenItemsAndSliderOnlyChangesItsItem() = bothThemes { colors ->
         var tools by mutableStateOf(ReaderToolsSettings())
-        screen(colors) { Column { ReaderInfoOptions(tools.readingInfo) { update -> tools = update(tools) } } }
+        screen(colors) { ReaderInfoEditor("章节", "7 / 24", "09:41", ReaderBatteryStatus(85), tools.readingInfo) {
+            tools = tools.copy(readingInfo = it)
+        } }
+        onNodeWithText("7 / 24").performClick()
         checkCurrent("页码", colors.primary)
         val position = onNodeWithTag("reader-menu-显示位置")
         for (label in listOf("章节名", "电量", "时间")) {
@@ -99,9 +103,10 @@ class TabContentPagerTest {
             swipe(Offset(width * .90f, centerY), Offset(width * .20f, centerY), durationMillis = 300)
         }
         checkCurrent("电量", colors.primary)
-        assertTrue(tools.readingInfo[ReaderInfoItem.BATTERY].resolvedGray < 128)
-        assertEquals(255, tools.readingInfo[ReaderInfoItem.CHAPTER].resolvedGray)
         onNodeWithText("7 / 24").performClick()
         checkCurrent("页码", colors.primary)
+        onNodeWithText("完成").performClick()
+        assertTrue(tools.readingInfo[ReaderInfoItem.BATTERY].resolvedGray < 128)
+        assertEquals(255, tools.readingInfo[ReaderInfoItem.CHAPTER].resolvedGray)
     }
 }

@@ -18,10 +18,11 @@ class ReaderRestorePreferencesTest {
         assertEquals(255, release.readingInfo[ReaderInfoItem.CLOCK].resolvedGray)
         assertTrue(release.avoidImageCutout)
         assertEquals(12, release.readingInfo.horizontalMarginDp)
-        assertEquals(6, release.readingInfo.verticalMarginDp)
+        assertEquals(6, release.readingInfo.topMarginDp)
+        assertEquals(6, release.readingInfo.bottomMarginDp)
         val updated = release.copy(avoidImageCutout = false, readingInfo = release.readingInfo.update(ReaderInfoItem.CLOCK) {
             it.withGray(143).copy(fontSizeSp = 21, outlineDp = 3)
-        }.copy(horizontalMarginDp = 21, verticalMarginDp = 9))
+        }.copy(horizontalMarginDp = 21, topMarginDp = 9, bottomMarginDp = 17))
         val backup = PortableBackupCodec.tools(updated)
         val restored = PortableBackupCodec.tools(backup)
         assertEquals(updated, restored)

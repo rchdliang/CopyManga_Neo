@@ -11,8 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -65,9 +63,9 @@ internal fun ReaderInfoLabel(text: String, appearance: ReaderInfoStyle, numeric:
 @Composable
 internal fun ReaderLiveInfoOverlay(
     chapter: String, pages: String, settings: ReaderInfoSettings, platform: ReaderPlatform?, deviceStatusActive: Boolean,
-    onMove: ((ReaderInfoItem, Float, Float) -> Unit)? = null
+    onFinishEdit: ((ReaderInfoSettings) -> Unit)? = null
 ) {
-    val time = if (deviceStatusActive && settings[ReaderInfoItem.CLOCK].position != ReaderInfoPosition.HIDDEN) {
+    val time = if (deviceStatusActive && (onFinishEdit != null || settings[ReaderInfoItem.CLOCK].position != ReaderInfoPosition.HIDDEN)) {
         val clock by produceState(readerClockLabel(Clock.System.now(), TimeZone.currentSystemDefault())) {
             while (true) {
                 value = readerClockLabel(Clock.System.now(), TimeZone.currentSystemDefault())
@@ -76,31 +74,25 @@ internal fun ReaderLiveInfoOverlay(
         }
         clock
     } else null
-    val battery = if (deviceStatusActive && settings[ReaderInfoItem.BATTERY].position != ReaderInfoPosition.HIDDEN) {
+    val battery = if (deviceStatusActive && (onFinishEdit != null || settings[ReaderInfoItem.BATTERY].position != ReaderInfoPosition.HIDDEN)) {
         val flow = remember(platform) { platform?.batteryStatuses() ?: flowOf(ReaderBatteryStatus()) }
         flow.collectAsState(initial = ReaderBatteryStatus()).value
     } else null
-    if (onMove == null) ReaderInfoOverlay(chapter, pages, time, battery, settings)
-    else {
-        var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        ReaderInfoOverlay(chapter, pages, time, battery, settings,
-            freeAreaModifier = Modifier.onGloballyPositioned { area = it }) { item ->
-            readerInfoDragModifier(item, { area }) { x, y -> onMove(item, x, y) }
-        }
-    }
+    if (onFinishEdit == null) ReaderInfoOverlay(chapter, pages, time, battery, settings)
+    else ReaderInfoEditor(chapter, pages, time, battery, settings, onFinishEdit)
 }
 
 @Composable
 internal fun ReaderInfoOverlay(
     chapter: String, pages: String, time: String?, battery: ReaderBatteryStatus?,
     settings: ReaderInfoSettings = ReaderInfoSettings(),
-    applyWindowInsets: Boolean = true,
     freeAreaModifier: Modifier = Modifier,
     itemModifier: @Composable (ReaderInfoItem) -> Modifier = { Modifier }
 ) {
-    val useSafeArea = applyWindowInsets && LocalUiPlatform.current?.readerInfoUsesSafeArea == true
+    val useSafeArea = LocalUiPlatform.current?.readerInfoUsesSafeArea == true
     val safeSides = WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-    val margins = Modifier.padding(horizontal = settings.horizontalMarginDp.dp, vertical = settings.verticalMarginDp.dp)
+    val margins = Modifier.padding(start = settings.horizontalMarginDp.dp, top = settings.topMarginDp.dp,
+        end = settings.horizontalMarginDp.dp, bottom = settings.bottomMarginDp.dp)
     val groups = remember(settings, time != null, battery != null) {
         ReaderInfoItem.entries.filter {
             (it != ReaderInfoItem.CLOCK || time != null) && (it != ReaderInfoItem.BATTERY || battery != null)
@@ -112,11 +104,11 @@ internal fun ReaderInfoOverlay(
             val right = groups[if (top) ReaderInfoPosition.TOP_RIGHT else ReaderInfoPosition.BOTTOM_RIGHT].orEmpty()
             val center = groups[if (top) ReaderInfoPosition.TOP_CENTER else ReaderInfoPosition.BOTTOM_CENTER].orEmpty()
             if (left.isEmpty() && right.isEmpty() && center.isEmpty()) continue
-            val insets = if (!applyWindowInsets || useSafeArea) WindowInsets(0) else if (top) WindowInsets.waterfall.only(safeSides)
+            val insets = if (useSafeArea) WindowInsets(0) else if (top) WindowInsets.waterfall.only(safeSides)
             else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
             ReaderInfoCorners(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(insets).then(margins),
-                top = top, avoidTopCutout = applyWindowInsets && !useSafeArea, measureLeftFirst = ReaderInfoItem.CHAPTER in right,
+                top = top, avoidTopCutout = !useSafeArea, measureLeftFirst = ReaderInfoItem.CHAPTER in right,
                 bothVisible = left.isNotEmpty() && right.isNotEmpty(),
                 centerHasNeighbors = center.isNotEmpty() && (left.isNotEmpty() || right.isNotEmpty())) {
                 for ((alignment, items) in listOf(AbsoluteAlignment.Left to left, AbsoluteAlignment.Right to right,
@@ -129,7 +121,7 @@ internal fun ReaderInfoOverlay(
                 }
             }
         }
-        val freeInsets = if (applyWindowInsets && !useSafeArea) WindowInsets.safeDrawing.only(safeSides) else WindowInsets(0)
+        val freeInsets = if (useSafeArea) WindowInsets(0) else WindowInsets.safeDrawing.only(safeSides)
         Box(Modifier.fillMaxSize().windowInsetsPadding(freeInsets).then(margins).then(freeAreaModifier)) {
             for (item in groups[ReaderInfoPosition.CUSTOM].orEmpty()) key(item) {
                 val style = settings[item]

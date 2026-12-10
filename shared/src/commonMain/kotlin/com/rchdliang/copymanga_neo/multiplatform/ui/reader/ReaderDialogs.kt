@@ -35,8 +35,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListGap
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListHeading
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListRow
@@ -59,8 +57,7 @@ fun ReaderSettingsDialog(
     qualitySettings: (@Composable () -> Unit)? = null,
     onQualitySelected: (() -> Unit)? = null,
     qualityEnabled: Boolean = true,
-    infoSettings: (@Composable () -> Unit)? = null,
-    onResetReadingInfo: (() -> Unit)? = null,
+    onInfoSelected: (() -> Unit)? = null,
     pageLayout: String? = null
 ) {
     var pages by remember { mutableStateOf<List<ReaderSettingsPage>>(emptyList()) }
@@ -73,12 +70,6 @@ fun ReaderSettingsDialog(
     val displayContent by rememberUpdatedState<@Composable () -> Unit> {
         ReaderDisplaySettings(readingDirection, pageScale, screenOrientation,
             onReadingDirectionChange, onPageScaleChange, onScreenOrientationChange, onResetPreferences, leadingSettings)
-    }
-    val info by rememberUpdatedState(infoSettings)
-    val resetInfo by rememberUpdatedState(onResetReadingInfo)
-    val infoResetButton: (@Composable () -> Unit)? = if (onResetReadingInfo == null) null else {
-        { TextButton(onClick = { resetInfo?.invoke() },
-            modifier = Modifier.semantics { contentDescription = "重置全部阅读信息" }) { Text("重置全部") } }
     }
     val layoutLabel = when (pageLayout) {
         "AUTO" -> "自动布局"
@@ -103,9 +94,7 @@ fun ReaderSettingsDialog(
                     loading = { navigate(ReaderSettingsPage("图片加载", grouped = true) { loading() }) },
                     pairing = pairingSettings, help = helpSettings, qualityEnabled = qualityEnabled,
                     displaySummary = "$layoutLabel · ${pageScale.choiceLabel}",
-                    info = if (infoSettings == null) null else {
-                        { navigate(ReaderSettingsPage("阅读信息", infoResetButton, grouped = true, titleWeight = FontWeight.Normal) { info?.invoke() }) }
-                    })
+                    info = onInfoSelected)
             }
         }
     }

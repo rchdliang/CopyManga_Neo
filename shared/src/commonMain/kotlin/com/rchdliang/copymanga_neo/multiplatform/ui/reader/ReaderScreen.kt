@@ -88,7 +88,6 @@ import coil3.request.ImageRequest
 import com.rchdliang.copymanga_neo.domain.model.CommentKind
 import com.rchdliang.copymanga_neo.domain.model.CommentTarget
 import com.rchdliang.copymanga_neo.domain.model.DEFAULT_READER_PAGE_LAYOUT
-import com.rchdliang.copymanga_neo.domain.model.ReaderInfoItem
 import com.rchdliang.copymanga_neo.domain.model.LocalReadingRecord
 import com.rchdliang.copymanga_neo.domain.model.ReaderBookmark
 import com.rchdliang.copymanga_neo.domain.model.ReaderToolsSettings
@@ -462,13 +461,7 @@ fun ReaderSuccessContent(
     val currentContinuousMode by rememberUpdatedState(isContinuous)
     var showControls by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var draggedPositions by remember { mutableStateOf<Map<ReaderInfoItem, Offset>?>(null) }
-    val editingInfo = draggedPositions != null
-    fun finishInfoEdit() {
-        val positions = draggedPositions.orEmpty()
-        if (positions.isNotEmpty()) onToolsChange { it.copy(readingInfo = it.readingInfo.withDraggedPositions(positions)) }
-        draggedPositions = null
-    }
+    var editingInfo by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var showImageMenu by rememberSaveable { mutableStateOf(false) }
@@ -1002,7 +995,6 @@ fun ReaderSuccessContent(
 
     val desktopZoomed = services?.platform is DesktopReaderKeyboard && activeZoom?.zoomed == true
     BackHandler(enabled = qualityAdjustment.active, isTransient = true) { returnFromQualityAdjustment() }
-    BackHandler(enabled = editingInfo, isTransient = true) { finishInfoEdit() }
     BackHandler(enabled = !editingInfo && !qualityAdjustment.active && (showControls || desktopZoomed) && !showSettings && !showImageMenu && !showBookmarks && !showCatalog,
         isTransient = true) {
         qualityAdjustment.finish()
@@ -1183,16 +1175,17 @@ fun ReaderSuccessContent(
                     }
                 })
         }
-        if (editingInfo) ReaderInfoEditingBackdrop { finishInfoEdit() }
-        if (!showControls && !qualityAdjustment.active && displayedPage?.source != null) {
-            val pageLabel = readerRestingPageLabel(
-                displayedPosition.rangeLabel ?: "${displayedPage.page + 1}", displayedPage.imageCount
-            )
+        if (editingInfo || (!showControls && !qualityAdjustment.active && displayedPage?.source != null)) {
+            val current = displayedPage ?: page
+            val pageLabel = current?.let {
+                readerRestingPageLabel(displayedPosition?.rangeLabel ?: (it.page + 1).coerceAtMost(it.imageCount).toString(), it.imageCount)
+            }.orEmpty()
             ReaderLiveInfoOverlay(
-                displayedPage.chapterName, pageLabel, tools.readingInfo.withDraggedPositions(draggedPositions.orEmpty()), services?.platform,
+                current?.chapterName ?: chapterName, pageLabel, tools.readingInfo, services?.platform,
                 deviceStatusActive = routeActive && reportingState.isAtLeast(Lifecycle.State.RESUMED),
-                onMove = if (editingInfo) { item, x, y ->
-                    draggedPositions = draggedPositions.orEmpty() + (item to Offset(x, y))
+                onFinishEdit = if (editingInfo) { draft ->
+                    if (draft != tools.readingInfo) onToolsChange { it.copy(readingInfo = draft) }
+                    editingInfo = false
                 } else null
             )
         }
@@ -1274,16 +1267,13 @@ fun ReaderSuccessContent(
         },
         onQualitySelected = { beginQualityAdjustment() },
         qualityEnabled = page?.source != null,
-        infoSettings = {
-            ReaderInfoOptions(tools.readingInfo, onEditPositions = if (displayedPage?.source != null) ({
-                automatic = false
-                keyboardScrollJob?.cancel()
-                showSettings = false
-                showControls = false
-                draggedPositions = emptyMap()
-            }) else null, onToolsChange = onToolsChange)
+        onInfoSelected = {
+            automatic = false
+            keyboardScrollJob?.cancel()
+            showSettings = false
+            showControls = false
+            editingInfo = true
         },
-        onResetReadingInfo = { onToolsChange { it.copy(readingInfo = com.rchdliang.copymanga_neo.domain.model.ReaderInfoSettings()) } },
         pageLayout = tools.pageLayout,
         turnSettings = { ReaderToolsOptions(tools, onToolsChange) },
         loadingSettings = { ReaderLoadingOptions(tools, onToolsChange) },

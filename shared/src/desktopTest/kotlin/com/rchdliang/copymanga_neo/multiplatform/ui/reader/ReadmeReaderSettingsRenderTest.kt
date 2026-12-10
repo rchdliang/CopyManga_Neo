@@ -35,7 +35,7 @@ class ReadmeReaderSettingsRenderTest {
                             leadingSettings = { ReaderSpreadOptions(tools, {}, "sample", 4, 31, true, false, "DOUBLE", {}) },
                             turnSettings = { ReaderToolsOptions(tools, {}) },
                             loadingSettings = { ReaderLoadingOptions(tools, {}) },
-                            infoSettings = { ReaderInfoOptions(tools.readingInfo) {} },
+                            onInfoSelected = {},
                             pairingSettings = { ReaderPairingOption(tools, {}, "sample", 4, 31) },
                             helpSettings = { ReaderOperationHelp() },
                             onQualitySelected = {}

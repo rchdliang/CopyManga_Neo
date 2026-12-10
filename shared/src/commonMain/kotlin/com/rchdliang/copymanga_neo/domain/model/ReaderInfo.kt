@@ -47,7 +47,8 @@ data class ReaderInfoStyle(
 data class ReaderInfoSettings(
     val items: Map<ReaderInfoItem, ReaderInfoStyle> = emptyMap(),
     val horizontalMarginDp: Int = 12,
-    val verticalMarginDp: Int = 6
+    val topMarginDp: Int = 6,
+    val bottomMarginDp: Int = 6
 ) {
     operator fun get(item: ReaderInfoItem) = items[item] ?: ReaderInfoStyle(item.defaultPosition)
 
@@ -57,7 +58,8 @@ data class ReaderInfoSettings(
     fun normalized() = copy(
         items = items.mapValues { it.value.normalized() },
         horizontalMarginDp = horizontalMarginDp.coerceIn(MARGIN_RANGE),
-        verticalMarginDp = verticalMarginDp.coerceIn(MARGIN_RANGE)
+        topMarginDp = topMarginDp.coerceIn(MARGIN_RANGE),
+        bottomMarginDp = bottomMarginDp.coerceIn(MARGIN_RANGE)
     )
 
     companion object {
