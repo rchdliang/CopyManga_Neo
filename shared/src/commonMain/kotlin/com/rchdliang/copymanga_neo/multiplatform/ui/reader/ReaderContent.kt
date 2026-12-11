@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -111,6 +113,7 @@ internal fun ReaderContent(
     imageQuality: ReaderImageQuality? = null,
     qualityAdjusting: Boolean = false,
     pageShapes: Map<String, Boolean>? = null,
+    onPageScrollAvailable: (ScrollState?) -> Unit = {},
     onSpreadDisplayReady: (String) -> Unit = {},
     onImageError: (String) -> Unit = {},
 ) {
@@ -136,6 +139,7 @@ internal fun ReaderContent(
             val edges = insets.asPaddingValues()
             val zoom = remember { ReaderZoomState() }
             androidx.compose.runtime.SideEffect { onZoomAvailable(zoom) }
+            SideEffect { onPageScrollAvailable(null) }
             var height by remember { mutableIntStateOf(0) }
             val visibleIndex by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex } }
             DisposableEffect(zoom) { onDispose { zoom.stopFling() } }
@@ -226,7 +230,7 @@ internal fun ReaderContent(
         } else {
             ReaderSpreadContent(pages, spreads, pagerState, isRtl, contentScale, imageLoader, tools,
                 onForward, onBackward, onShowMenu, onImageLongPress, onUserInteraction,
-                onImageReady, onDimensions, onZoomAvailable, commentContent, imageQuality, pageShapes, onSpreadDisplayReady)
+                onImageReady, onDimensions, onZoomAvailable, commentContent, imageQuality, onPageScrollAvailable, pageShapes, onSpreadDisplayReady)
         }
     }
 }

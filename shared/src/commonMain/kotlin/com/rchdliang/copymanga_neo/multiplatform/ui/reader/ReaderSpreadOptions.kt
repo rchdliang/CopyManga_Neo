@@ -164,9 +164,12 @@ internal fun ReaderOperationHelp() {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= 400.dp
                 val bindings = listOf(
-                    "按阅读方向翻页" to "方向键", "上一组 / 下一组" to "PageUp / PageDown",
-                    "下一组 / 上一组" to "空格 / Shift＋空格", "缩放 / 复原" to "＋、－ / 0",
-                    "平移画面" to "放大后用方向键或滚轮", "以指针为中心缩放" to "Ctrl＋滚轮",
+                    "按阅读方向翻页" to "← / →",
+                    "长图上下滚动" to "↑、↓、滚轮或鼠标左键拖动",
+                    "按屏滚动 / 翻页" to "PageUp、PageDown / 空格、Shift＋空格",
+                    "缩放 / 复原" to "＋、－ / 0",
+                    "平移画面" to "放大后用方向键或滚轮",
+                    "以指针为中心缩放" to "Ctrl＋滚轮",
                     "输入框获得焦点" to "暂停阅读快捷键"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {

@@ -1,10 +1,13 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -85,5 +88,117 @@ class ReaderSpreadInputUiTest {
             waitForIdle(); assertEquals(1, pages)
             onNodeWithTag("reader").performMouseInput { advanceEventTime(400); scroll(-1f) }
             waitForIdle(); assertEquals(0, pages)
+        }
+
+    @Test fun scrollableSpreadKeyboardScrollsTallPageWithArrowsAndSpaceBeforeTurningPage() =
+        runSkikoComposeUiTest(size = Size(600f, 400f)) {
+            val focus = FocusRequester()
+            val zoom = ReaderZoomState()
+            val pageScroll = ScrollState(0)
+            var page = 0
+            setContent {
+                Box(
+                    Modifier.fillMaxSize().testTag("reader").onSizeChanged(zoom::updateViewport)
+                        .focusRequester(focus)
+                        .readerSpreadKeyboard(
+                            enabled = true,
+                            blocked = false,
+                            rtl = true,
+                            zoom = zoom,
+                            onInteraction = {},
+                            onForward = { page++ },
+                            onBackward = { page-- },
+                            pageScroll = pageScroll,
+                            animateScroll = true,
+                        )
+                        .focusable()
+                ) {
+                    Column(Modifier.fillMaxSize().verticalScroll(pageScroll)) {
+                        Box(Modifier.fillMaxWidth().height(900.dp))
+                    }
+                }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            }
+            waitForIdle()
+            assertTrue(pageScroll.maxValue > 0)
+
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle()
+            val afterDown = pageScroll.value
+            assertTrue(afterDown > 0); assertEquals(0, page)
+
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.DirectionUp) }
+            waitForIdle()
+            assertTrue(pageScroll.value < afterDown); assertEquals(0, page)
+
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.Spacebar) }
+            waitForIdle()
+            assertTrue(pageScroll.value > 0); assertEquals(0, page)
+
+            while (pageScroll.canScrollForward) {
+                onNodeWithTag("reader").performKeyInput { pressKey(Key.PageDown) }
+                waitForIdle()
+            }
+            assertEquals(0, page)
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.PageDown) }
+            waitForIdle(); assertEquals(1, page)
+
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.DirectionRight) }
+            waitForIdle(); assertEquals(0, page, "RTL 右方向键应直接翻回上一页")
+
+            while (pageScroll.canScrollBackward) {
+                onNodeWithTag("reader").performKeyInput {
+                    keyDown(Key.ShiftLeft); pressKey(Key.Spacebar); keyUp(Key.ShiftLeft)
+                }
+                waitForIdle()
+            }
+            assertEquals(0, page)
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.PageUp) }
+            waitForIdle(); assertEquals(-1, page)
+
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.Equals) }
+            waitForIdle(); assertTrue(zoom.zoomed)
+            onNodeWithTag("reader").performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle(); assertTrue(pageScroll.value > 0, "放大后上下方向键仍应滚动长图")
+        }
+
+    @Test fun spreadWheelScrollsTallPageBeforeTurningPageAtBoundary() =
+        runSkikoComposeUiTest(size = Size(400f, 400f)) {
+            val zoom = ReaderZoomState()
+            val pageScroll = ScrollState(0)
+            var pages = 0
+            setContent {
+                Box(
+                    Modifier.fillMaxSize().testTag("reader").onSizeChanged(zoom::updateViewport)
+                        .readerSpreadWheel(
+                            zoom = zoom,
+                            enabled = true,
+                            onInteraction = {},
+                            onForward = { pages++ },
+                            onBackward = { pages-- },
+                            canScrollVertically = { deltaY ->
+                                (deltaY > 0f && pageScroll.canScrollForward) || (deltaY < 0f && pageScroll.canScrollBackward)
+                            },
+                        )
+                ) {
+                    Column(Modifier.fillMaxSize().verticalScroll(pageScroll)) {
+                        Box(Modifier.fillMaxWidth().height(900.dp))
+                    }
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("reader").performMouseInput { repeat(4) { scroll(1f) } }
+            waitForIdle()
+            assertTrue(pageScroll.value > 0)
+            assertEquals(0, pages, "长图尚未滚到底前滚轮不应翻页")
+
+            while (pageScroll.canScrollForward) {
+                onNodeWithTag("reader").performMouseInput { scroll(3f) }
+                waitForIdle()
+            }
+            assertEquals(0, pages, "刚滚到底部时应留出防误触间隔")
+
+            onNodeWithTag("reader").performMouseInput { advanceEventTime(400); scroll(1f) }
+            waitForIdle(); assertEquals(1, pages, "到底停顿后继续滚轮应翻页")
         }
 }

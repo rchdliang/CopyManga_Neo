@@ -12,6 +12,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -403,6 +404,7 @@ fun ReaderSuccessContent(
     var selectedContinuousKey by rememberSaveable { mutableStateOf<String?>(null) }
     val preferredIndex = pages.indexOfFirst { it.key == preferredRawKey }
     var activeZoom by remember { mutableStateOf<ReaderZoomState?>(null) }
+    var activePageScroll by remember { mutableStateOf<ScrollState?>(null) }
     androidx.compose.runtime.SideEffect {
         val keys = pages.map { it.key }.toSet()
         widePages.keys.toList().filter { it !in keys }.forEach { widePages.remove(it) }
@@ -1026,6 +1028,8 @@ fun ReaderSuccessContent(
                 enabled = !isContinuous,
                 blocked = editingInfo || showSettings || qualityAdjustment.active || showImageMenu || showBookmarks || showCatalog || restoring || !routeActive || externalModalVisible,
                 rtl = dir == ReadingDirection.RIGHT_TO_LEFT, zoom = activeZoom,
+                pageScroll = activePageScroll,
+                animateScroll = tools.pageAnimation,
                 onInteraction = { automatic = false }, onForward = { turnPage(true) }, onBackward = { turnPage(false) }
             )
             .readerKeyboardNavigation(
@@ -1090,6 +1094,7 @@ fun ReaderSuccessContent(
                 if (widePages[key] != wide) widePages[key] = wide
             },
             onZoomAvailable = { activeZoom = it },
+            onPageScrollAvailable = { activePageScroll = it },
             isContinuous = isContinuous,
             isRtl = dir == ReadingDirection.RIGHT_TO_LEFT,
             contentScale = PageScale.fromName(pageScale).toContentScale(),
