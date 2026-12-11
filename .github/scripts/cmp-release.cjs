@@ -6,7 +6,10 @@ const {execFileSync} = require('node:child_process');
 
 const TAG_REF_PATTERN = /^refs\/tags\/(v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)$/;
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
-const DEFAULT_WAIT_TIMEOUT_MS = 35 * 60 * 1000;
+const DEFAULT_WAIT_TIMEOUT_MS = {
+  desktop: 35 * 60 * 1000,
+  ios: 150 * 60 * 1000,
+};
 const DEFAULT_POLL_INTERVAL_MS = 30 * 1000;
 
 function metadata(source, context, commitCount) {
@@ -188,7 +191,7 @@ async function findActiveBuilds(github, context, meta, kind, {optional = false} 
 async function findBuild(github, context, meta, kind = 'desktop', {
   optional = false,
   wait = false,
-  waitTimeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
+  waitTimeoutMs = DEFAULT_WAIT_TIMEOUT_MS[kind],
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = () => Date.now(),

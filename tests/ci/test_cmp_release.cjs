@@ -42,7 +42,7 @@ test('automatic builds watch CMP branch pushes (desktop/Android) and v* tag push
   assert.doesNotMatch(triggers, /^\s+(?:tags-ignore|pull_request|release|paths|paths-ignore):/m);
   assert.match(workflow, /^  group: .*github\.sha.*$/m);
   assert.match(workflow, /^  cancel-in-progress: false$/m);
-  assert.match(workflow, /^  prepare:\r?\n[\s\S]*?^\s+timeout-minutes: 45$/m);
+  assert.match(workflow, /^  prepare:\r?\n[\s\S]*?^\s+timeout-minutes: 165$/m);
   for (const platform of ['android', 'windows']) {
     assert.match(workflow, new RegExp(
       '^  ' + platform + ':\\r?\\n    if: \\(github\\.event_name == \'push\' && github\\.ref == \'refs/heads/CMP\'\\) \\|\\| needs\\.prepare\\.outputs\\.need_desktop == \'true\'\\r?\\n    needs: prepare$',
@@ -681,4 +681,60 @@ test('prepare never waits for current run and only waits for active iOS builds w
   assert.equal(iosPolls, 1);
   assert.equal(activeIosOutputs.need_ios, 'false');
   assert.equal(activeIosOutputs.ios_run_id, sourceIosBuild.runId);
+});
+
+test('active iOS wait budget defaults to 2.5 hours (150 minutes) before falling back', async t => {
+  const {root} = fixture(t);
+  const mock = api();
+  mock.build.runs = [
+    mock.build.runs[0],
+    {...mock.build.runs[1], status: 'in_progress', conclusion: null},
+  ];
+  mock.build.jobs[200] = [{name: 'ios', status: 'in_progress', conclusion: null}];
+  let elapsedMs = 0;
+  const outputs = {};
+  await release.prepare({
+    github: mock.github,
+    context: {...context, runId: 999},
+    core: {...core(), setOutput: (key, value) => outputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 20 * 60 * 1000,
+      sleep: async ms => {
+        elapsedMs += ms;
+        // 超过 desktop 默认的 35 分钟、但在 iOS 默认的 150 分钟内完成。
+        if (elapsedMs >= 140 * 60 * 1000) {
+          mock.build.runs[1].status = 'completed';
+          mock.build.runs[1].conclusion = 'success';
+          mock.build.jobs[200] = [{name: 'ios', status: 'completed', conclusion: 'success'}];
+        }
+      },
+      now: () => elapsedMs,
+    },
+  });
+  assert.equal(outputs.need_ios, 'false');
+  assert.equal(outputs.ios_run_id, sourceIosBuild.runId);
+  assert.ok(elapsedMs >= 140 * 60 * 1000 && elapsedMs < 150 * 60 * 1000);
+
+  const expiredMock = api();
+  expiredMock.build.runs = [
+    expiredMock.build.runs[0],
+    {...expiredMock.build.runs[1], status: 'in_progress', conclusion: null},
+  ];
+  expiredMock.build.jobs[200] = [{name: 'ios', status: 'in_progress', conclusion: null}];
+  let expiredElapsedMs = 0;
+  const expiredOutputs = {};
+  await release.prepare({
+    github: expiredMock.github,
+    context: {...context, runId: 999},
+    core: {...core(), setOutput: (key, value) => expiredOutputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 60 * 60 * 1000,
+      sleep: async ms => { expiredElapsedMs += ms; },
+      now: () => expiredElapsedMs,
+    },
+  });
+  assert.equal(expiredOutputs.need_ios, 'true');
+  assert.equal(expiredElapsedMs, 150 * 60 * 1000);
 });
