@@ -208,7 +208,8 @@ internal fun ReaderContent(
                                     .height(viewportHeight)
                             ) { commentContent(page) }
                         } else ReaderImageItem(
-                            page.page, page.source, contentScale, true,
+                            page.page, page.source,
+                            if (contentScale == ContentScale.FillHeight) ContentScale.FillWidth else contentScale, true,
                             index == visibleIndex, false, zoomState = zoom,
                             imageLoader = imageLoader,
                             imageQuality = imageQuality,
@@ -375,7 +376,25 @@ internal fun ReaderImageItem(
                         if (paired && readerWideImage(image.width.toFloat(), image.height.toFloat())) {
                             return@SubcomposeAsyncImage
                         }
-                        val currentPainter = readerRestorePainter(
+                        val needsTiling = readerImageNeedsTiling(
+                            decodedWidth = image.width,
+                            decodedHeight = image.height,
+                            isSampled = result.result.isSampled,
+                            requestedSize = decodeOptions.size,
+                        )
+                        val tiledImage = rememberReaderTiledImage(
+                            enabled = needsTiling,
+                            data = data,
+                            diskCacheKey = result.result.diskCacheKey,
+                            retryKey = retryKey,
+                            imageLoader = imageLoader,
+                            overviewWidth = image.width,
+                            overviewHeight = image.height,
+                            zoomState = zoomState,
+                            contentScale = contentScale,
+                            alignment = imageAlignment,
+                        )
+                        val currentPainter = if (needsTiling) result.painter else readerRestorePainter(
                             original = result.painter,
                             source = result.result.image, pageKey = enhancementPageKey, active = isActivePage)
                         val sharpness = if (isActivePage) LocalReaderSharpness.current else 0f
@@ -407,6 +426,7 @@ internal fun ReaderImageItem(
                                             translationX = zoomState.offset.x
                                             translationY = zoomState.offset.y
                                         }
+                                        .readerTiledImageOverlay(tiledImage, zoomState, contentScale, imageAlignment)
                                         .readerSharpen(sharpness, enhancementPageKey),
                                     contentScale = contentScale,
                 alignment = imageAlignment
@@ -417,7 +437,9 @@ internal fun ReaderImageItem(
                             Image(
                                 painter = currentPainter,
                                 contentDescription = null,
-                                modifier = imageModifier.readerSharpen(sharpness, enhancementPageKey),
+                                modifier = imageModifier
+                                    .readerTiledImageOverlay(tiledImage, zoomState, contentScale, imageAlignment)
+                                    .readerSharpen(sharpness, enhancementPageKey),
                                 contentScale = contentScale,
                 alignment = imageAlignment
                             )
