@@ -4,9 +4,13 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 
+const TAG_REF_PATTERN = /^refs\/tags\/(v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)$/;
+
 function metadata(source, context, commitCount) {
-  if (context.eventName !== 'workflow_dispatch' || context.ref !== 'refs/heads/CMP') {
-    throw new Error('Run this workflow manually on the CMP branch.');
+  const isManualCmp = context.eventName === 'workflow_dispatch' && context.ref === 'refs/heads/CMP';
+  const isTagPush = context.eventName === 'push' && TAG_REF_PATTERN.test(context.ref || '');
+  if (!isManualCmp && !isTagPush) {
+    throw new Error('Run this workflow on a version tag push or manually on the CMP branch.');
   }
   if (!/^[0-9a-f]{40}$/.test(context.sha)) throw new Error('Invalid release commit.');
   const values = {};
@@ -43,13 +47,15 @@ function readMetadata(root, context, git = execFileSync) {
   if (git('git', ['rev-parse', '--is-shallow-repository'], options).trim() !== 'false') {
     throw new Error('Full Git history is required for artifact naming.');
   }
-  const releaseTag = (context.payload?.inputs?.release_tag || '').trim();
-  if (releaseTag && !/^v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(releaseTag)) {
+  const inputTag = (context.payload?.inputs?.release_tag || '').trim();
+  if (inputTag && !/^v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(inputTag)) {
     throw new Error('Invalid release tag.');
   }
-  const commit = releaseTag ? git('git', ['rev-parse', '--verify', 'refs/tags/' + releaseTag + '^{commit}'], options).trim() : context.sha;
-  const commitCount = Number(git('git', ['rev-list', '--count', releaseTag ? commit : 'HEAD'], options).trim());
-  const source = releaseTag ? git('git', ['show', commit + ':version.properties'], options) :
+  const pushedTag = context.eventName === 'push' ? ((context.ref || '').match(TAG_REF_PATTERN)?.[1] || '') : '';
+  const releaseTag = pushedTag || inputTag;
+  const commit = inputTag ? git('git', ['rev-parse', '--verify', 'refs/tags/' + inputTag + '^{commit}'], options).trim() : context.sha;
+  const commitCount = Number(git('git', ['rev-list', '--count', inputTag ? commit : 'HEAD'], options).trim());
+  const source = inputTag ? git('git', ['show', commit + ':version.properties'], options) :
     fs.readFileSync(path.join(root, 'version.properties'), 'utf8');
   const meta = metadata(source, {...context, sha: commit}, commitCount);
   if (releaseTag && meta.tag !== releaseTag) throw new Error('Release tag does not match version.properties at its commit.');
@@ -82,16 +88,17 @@ async function destination(github, context, meta) {
   return matching[0];
 }
 
-// 桌面/Android 复用自动构建，iOS 复用手动多平台构建；所有产物必须属于同一提交。
+// 桌面/Android 可复用自动或补建构建，iOS 可复用手动或标签自动构建；所有产物必须属于同一提交。
 const buildKinds = {
-  desktop: {workflow: 'cmp-release.yml', event: 'push', jobs: ['android', 'windows']},
-  ios: {workflow: 'multiplatform-manual.yml', event: 'workflow_dispatch', jobs: ['ios']},
+  desktop: {workflows: ['cmp-release.yml'], events: ['push', 'workflow_dispatch'], jobs: ['android', 'windows']},
+  ios: {workflows: ['multiplatform-manual.yml', 'cmp-release.yml'], events: ['workflow_dispatch', 'push'], jobs: ['ios']},
 };
 
-async function inspectBuild(github, context, meta, workflowId, run, kind = 'desktop') {
+async function inspectBuild(github, context, meta, workflowId, run, kind = 'desktop', workflowName = buildKinds[kind].workflows[0]) {
   const spec = buildKinds[kind];
   const repository = context.repo.owner + '/' + context.repo.repo;
-  if (run.workflow_id !== workflowId || run.event !== spec.event || run.head_branch !== 'CMP' ||
+  const allowedBranches = ['CMP', meta.tag];
+  if (run.workflow_id !== workflowId || !spec.events.includes(run.event) || !allowedBranches.includes(run.head_branch) ||
       run.head_sha !== meta.commit || run.status !== 'completed' || run.conclusion !== 'success' ||
       run.repository?.full_name !== repository || run.head_repository?.full_name !== repository) return null;
   const params = {...context.repo, run_id: run.id, per_page: 100};
@@ -111,6 +118,7 @@ async function inspectBuild(github, context, meta, workflowId, run, kind = 'desk
   });
   if (selected.some(artifact => !artifact)) return null;
   return {
+    workflow: workflowName,
     runId: run.id, runAttempt: run.run_attempt, workflowId,
     url: 'https://github.com/' + repository + '/actions/runs/' + run.id,
     ...(kind === 'ios' ? {iosArtifactId: selected[0].id} :
@@ -118,32 +126,61 @@ async function inspectBuild(github, context, meta, workflowId, run, kind = 'desk
   };
 }
 
-async function findBuild(github, context, meta, kind = 'desktop') {
+async function findBuild(github, context, meta, kind = 'desktop', {optional = false} = {}) {
   const spec = buildKinds[kind];
-  const {data: workflow} = await github.rest.actions.getWorkflow({...context.repo, workflow_id: spec.workflow});
-  const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-    ...context.repo, workflow_id: workflow.id, branch: 'CMP', event: spec.event,
-    head_sha: meta.commit, status: 'success', per_page: 100,
-  });
-  for (const run of runs.sort((a, b) => b.id - a.id)) {
-    const build = await inspectBuild(github, context, meta, workflow.id, run, kind);
+  const candidates = [];
+  for (const workflowName of spec.workflows) {
+    let workflow;
+    try {
+      ({data: workflow} = await github.rest.actions.getWorkflow({...context.repo, workflow_id: workflowName}));
+    } catch (error) {
+      if (optional && error.status === 404) continue;
+      throw error;
+    }
+    const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+      ...context.repo, workflow_id: workflow.id, head_sha: meta.commit, status: 'success', per_page: 100,
+    });
+    for (const run of runs) candidates.push({workflowName, workflowId: workflow.id, run});
+  }
+  for (const {workflowName, workflowId, run} of candidates.sort((a, b) => b.run.id - a.run.id)) {
+    const build = await inspectBuild(github, context, meta, workflowId, run, kind, workflowName);
     if (build) return build;
   }
-  throw new Error('No successful CMP ' + spec.event + ' build with complete, unexpired ' + spec.jobs.join('/') + ' artifacts for ' +
+  if (optional) return null;
+  throw new Error('No successful ' + spec.events.join('/') + ' build with complete, unexpired ' + spec.jobs.join('/') + ' artifacts for ' +
     meta.commit + '. Wait for the automatic build or rerun it, then run this release workflow again. No rebuild was started.');
 }
 
 async function verifyBuild(github, context, meta, sourceBuild, kind = 'desktop') {
+  const spec = buildKinds[kind];
   if (!sourceBuild || !Number.isSafeInteger(sourceBuild.runId) || sourceBuild.runId < 1) {
     throw new Error('A pinned source build is required.');
   }
-  const {data: workflow} = await github.rest.actions.getWorkflow({...context.repo, workflow_id: buildKinds[kind].workflow});
+  const workflowName = sourceBuild.workflow || spec.workflows[0];
+  if (!spec.workflows.includes(workflowName)) {
+    throw new Error('Source build workflow is not eligible.');
+  }
+  const {data: workflow} = await github.rest.actions.getWorkflow({...context.repo, workflow_id: workflowName});
   const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id: sourceBuild.runId});
-  const current = await inspectBuild(github, context, meta, workflow.id, run, kind);
+  const current = await inspectBuild(github, context, meta, workflow.id, run, kind, workflowName);
   if (!current || Object.keys(current).some(key => current[key] !== sourceBuild[key])) {
     throw new Error('Source build or artifacts changed or expired; run the release workflow again.');
   }
   return current;
+}
+
+function currentBuild(context) {
+  if (!Number.isSafeInteger(context.runId) || context.runId < 1) {
+    throw new Error('A valid current workflow run ID is required.');
+  }
+  const repository = context.repo.owner + '/' + context.repo.repo;
+  return {
+    workflow: 'cmp-release.yml',
+    runId: context.runId,
+    runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1),
+    url: 'https://github.com/' + repository + '/actions/runs/' + context.runId,
+    source: 'current-run',
+  };
 }
 
 function binaries(meta) {
@@ -192,28 +229,33 @@ function prepareAssets(directory, meta, sourceBuild, sourceIosBuild) {
 async function prepare({github, context, core, root = process.cwd(), git = execFileSync}) {
   const meta = readMetadata(root, context, git);
   await destination(github, context, meta);
-  const sourceBuild = await findBuild(github, context, meta);
-  const sourceIosBuild = await findBuild(github, context, meta, 'ios');
-  core.setOutput('source_ios_build', sourceIosBuild);
-  core.setOutput('ios_run_id', sourceIosBuild.runId);
-  core.setOutput('ios_artifact_id', sourceIosBuild.iosArtifactId);
-  core.setOutput('source_build', sourceBuild);
-  core.setOutput('source_run_id', sourceBuild.runId);
-  core.setOutput('android_artifact_id', sourceBuild.androidArtifactId);
-  core.setOutput('windows_artifact_id', sourceBuild.windowsArtifactId);
-  core.info('Reuse automatic build: ' + sourceBuild.url);
-  core.info('Reuse iOS build: ' + sourceIosBuild.url);
+  const sourceBuild = await findBuild(github, context, meta, 'desktop', {optional: true});
+  const sourceIosBuild = await findBuild(github, context, meta, 'ios', {optional: true});
+  core.setOutput('release_commit', meta.commit);
+  core.setOutput('need_desktop', sourceBuild ? 'false' : 'true');
+  core.setOutput('need_ios', sourceIosBuild ? 'false' : 'true');
+  core.setOutput('source_ios_build', sourceIosBuild || '');
+  core.setOutput('ios_run_id', sourceIosBuild ? sourceIosBuild.runId : '');
+  core.setOutput('ios_artifact_id', sourceIosBuild ? sourceIosBuild.iosArtifactId : '');
+  core.setOutput('source_build', sourceBuild || '');
+  core.setOutput('source_run_id', sourceBuild ? sourceBuild.runId : '');
+  core.setOutput('android_artifact_id', sourceBuild ? sourceBuild.androidArtifactId : '');
+  core.setOutput('windows_artifact_id', sourceBuild ? sourceBuild.windowsArtifactId : '');
+  core.info(sourceBuild ? 'Reuse automatic build: ' + sourceBuild.url : 'Build desktop/Android in current run.');
+  core.info(sourceIosBuild ? 'Reuse iOS build: ' + sourceIosBuild.url : 'Build iOS in current run.');
   core.info('CMP ' + meta.buildVersion + ', commit ' + meta.commit);
   return meta;
 }
 
-async function publish({github, context, core, sourceBuild, sourceIosBuild, root = process.cwd(), git = execFileSync}) {
+async function publish({github, context, core, sourceBuild = null, sourceIosBuild = null, builtDesktop = false, builtIos = false, root = process.cwd(), git = execFileSync}) {
   const meta = readMetadata(root, context, git);
   let release = await destination(github, context, meta);
-  sourceBuild = await verifyBuild(github, context, meta, sourceBuild);
-  sourceIosBuild = await verifyBuild(github, context, meta, sourceIosBuild, 'ios');
+  sourceBuild = builtDesktop ? currentBuild(context) : await verifyBuild(github, context, meta, sourceBuild);
+  sourceIosBuild = builtIos ? currentBuild(context) : await verifyBuild(github, context, meta, sourceIosBuild, 'ios');
   const directory = path.join(root, 'release-assets');
   const files = prepareAssets(directory, meta, sourceBuild, sourceIosBuild);
+  const desktopLabel = (builtDesktop ? '本次补建桌面/Android：' : '复用自动构建：') + sourceBuild.url;
+  const iosLabel = (builtIos ? '本次补建 iOS：' : '复用 iOS 构建：') + sourceIosBuild.url;
   if (!release) {
     const {data} = await github.rest.repos.createRelease({
       ...context.repo,
@@ -234,8 +276,8 @@ async function publish({github, context, core, sourceBuild, sourceIosBuild, root
         '',
         '版本 ' + meta.buildVersion,
         '源码提交：' + meta.commit,
-        '复用自动构建：' + sourceBuild.url,
-        '复用 iOS 构建：' + sourceIosBuild.url,
+        desktopLabel,
+        iosLabel,
         '',
         '发布前请补充更新说明，并用本页附件完成三端安装、启动、阅读及升级后的数据保留验收。',
         '构建通过不代表设备验收完成。本工作流不会自动公开发布。',
@@ -269,8 +311,8 @@ async function publish({github, context, core, sourceBuild, sourceIosBuild, root
   }
   await core.summary.addHeading('CMP Release 草稿')
     .addLink(meta.tag, finalRelease.html_url)
-    .addRaw('\n\n复用自动构建：' + sourceBuild.url)
-    .addRaw('\n\n复用 iOS 构建：' + sourceIosBuild.url)
+    .addRaw('\n\n' + desktopLabel)
+    .addRaw('\n\n' + iosLabel)
     .addRaw('\n\n仅创建草稿；请验收附件、补充更新说明后手动发布。\n').write();
 }
 

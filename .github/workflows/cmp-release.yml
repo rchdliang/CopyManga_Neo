@@ -1,11 +1,12 @@
 name: CMP builds and release draft
-run-name: CMP ${{ github.event_name == 'push' && 'Android + Windows build' || 'Android + Windows + iOS release draft' }} (${{ github.sha }})
+run-name: CMP ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) && 'Android + Windows + iOS release draft' || 'Android + Windows build' }} (${{ github.sha }})
 
-# 仅分支推送自动构建，不监听标签，避免同一提交的分支和标签各构建一次。
-# 手动运行复用同一提交的成功自动构建，只创建草稿；草稿仍由维护者验收后公开。
+# CMP 分支推送仅构建 Android/Windows；推送 v* 标签或手动触发时复用已构建平台、补建缺失平台（如 iOS）并汇总草稿。
+# 仅创建草稿，不自动公开发布；草稿仍由维护者验收后公开。
 on:
   push:
     branches: [CMP]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -19,7 +20,7 @@ permissions:
 
 concurrency:
   # 不同提交各自构建；手动发布仍共用互斥组，避免同时修改草稿。
-  group: cmp-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'release-draft' }}
+  group: cmp-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) && 'release-draft' || format('push-{0}', github.sha) }}
   cancel-in-progress: false
 
 defaults:
@@ -28,13 +29,16 @@ defaults:
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/CMP'
+    if: github.ref == 'refs/heads/CMP' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     outputs:
+      release_commit: ${{ steps.source.outputs.release_commit }}
+      need_desktop: ${{ steps.source.outputs.need_desktop }}
+      need_ios: ${{ steps.source.outputs.need_ios }}
       source_build: ${{ steps.source.outputs.source_build }}
       source_run_id: ${{ steps.source.outputs.source_run_id }}
       android_artifact_id: ${{ steps.source.outputs.android_artifact_id }}
@@ -52,21 +56,21 @@ jobs:
         run: node --test tests/ci/test_cmp_release.cjs
       - name: Validate version and destination
         id: source
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
         uses: actions/github-script@v9
         with:
           script: |
             await require('./.github/scripts/cmp-release.cjs').prepare({github, context, core});
 
   android:
-    if: github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/CMP') || needs.prepare.outputs.need_desktop == 'true'
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.release_commit || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-java@v6
@@ -124,14 +128,14 @@ jobs:
           overwrite: true
 
   windows:
-    if: github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/CMP') || needs.prepare.outputs.need_desktop == 'true'
     needs: prepare
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.release_commit || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-java@v6
@@ -175,9 +179,101 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  draft:
-    if: github.event_name == 'workflow_dispatch'
+  ios:
+    if: needs.prepare.outputs.need_ios == 'true'
     needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 180
+    outputs:
+      artifact_name: ${{ steps.upload.outputs.artifact_name }}
+    env:
+      # Also reaches the Gradle call made inside the Xcode shell build phase.
+      ORG_GRADLE_PROJECT_enableAndroid: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.release_commit || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Show Java and Gradle versions
+        run: ./gradlew --version
+      - name: Verify ARM64 runner and inspect Xcode project
+        id: xcode
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+          xcodebuild -list -project iosApp/iosApp.xcodeproj
+      - name: Restore Kotlin Native toolchain and caches
+        id: konan-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: ios-konan-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Validate IPA packaging checks
+        run: python3 -m unittest discover -s tests/ci -p 'test_*.py'
+      - name: Configure Gradle heap for iOS Release linking
+        run: echo 'org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8' >> "$HOME/.gradle/gradle.properties"
+      - name: Build Kotlin framework, Xcode app and unsigned device IPA
+        env:
+          COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
+          ORG_GRADLE_PROJECT_requireOfficialAppConfig: 'true'
+        run: bash .github/scripts/build-ios-ipa.sh
+      - name: Save Kotlin Native toolchain and caches
+        if: steps.konan-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan-cache.outputs.cache-primary-key }}
+      - name: Verify iOS packaged configuration
+        env:
+          COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
+        run: python3 .github/scripts/verify-app-config.py ios 'build/CopyMangaNeo_ios_*_arm64_unsigned.ipa'
+      - name: Record iOS artifact name
+        id: upload
+        env:
+          RELEASE_COMMIT: ${{ needs.prepare.outputs.release_commit || github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: echo "artifact_name=ios-device-ipa-${RELEASE_COMMIT}-${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - name: Upload ios-device-ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.upload.outputs.artifact_name }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/CopyMangaNeo_ios_*_arm64_unsigned.ipa
+            build/CopyMangaNeo_ios_*_arm64_unsigned.ipa.sha256
+            build/ios-device-build.json
+      - name: Upload ios-build-result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-build-result-${{ needs.prepare.outputs.release_commit || github.sha }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/ios-device-build.xcresult/
+            build/ios-device/Build/Products/Release-iphoneos/*.dSYM/
+            build/ios-build-timings/
+            build/ios-build-logs/
+            build/reports/profile/
+
+  draft:
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) &&
+      needs.prepare.result == 'success' &&
+      ((needs.prepare.outputs.need_desktop == 'true' && needs.android.result == 'success' && needs.windows.result == 'success') ||
+       (needs.prepare.outputs.need_desktop == 'false' && needs.android.result == 'skipped' && needs.windows.result == 'skipped')) &&
+      ((needs.prepare.outputs.need_ios == 'true' && needs.ios.result == 'success') ||
+       (needs.prepare.outputs.need_ios == 'false' && needs.ios.result == 'skipped'))
+    needs: [prepare, android, windows, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -190,6 +286,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_desktop != 'true'
         with:
           artifact-ids: ${{ needs.prepare.outputs.android_artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -197,6 +294,7 @@ jobs:
           digest-mismatch: error
           path: release-assets
       - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_desktop != 'true'
         with:
           artifact-ids: ${{ needs.prepare.outputs.windows_artifact_id }}
           run-id: ${{ needs.prepare.outputs.source_run_id }}
@@ -204,20 +302,44 @@ jobs:
           digest-mismatch: error
           path: release-assets
       - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_desktop == 'true'
+        with:
+          name: cmp-release-android-${{ github.run_id }}
+          digest-mismatch: error
+          path: release-assets
+      - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_desktop == 'true'
+        with:
+          name: cmp-release-windows-${{ github.run_id }}
+          digest-mismatch: error
+          path: release-assets
+      - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_ios != 'true'
         with:
           artifact-ids: ${{ needs.prepare.outputs.ios_artifact_id }}
           run-id: ${{ needs.prepare.outputs.ios_run_id }}
           github-token: ${{ github.token }}
           digest-mismatch: error
           path: release-assets
+      - uses: actions/download-artifact@v8
+        if: needs.prepare.outputs.need_ios == 'true'
+        with:
+          name: ${{ needs.ios.outputs.artifact_name }}
+          digest-mismatch: error
+          path: release-assets
       - name: Validate assets and create or resume draft
         uses: actions/github-script@v9
         env:
+          CMP_NEED_DESKTOP: ${{ needs.prepare.outputs.need_desktop }}
+          CMP_NEED_IOS: ${{ needs.prepare.outputs.need_ios }}
           CMP_SOURCE_BUILD: ${{ needs.prepare.outputs.source_build }}
           CMP_SOURCE_IOS_BUILD: ${{ needs.prepare.outputs.source_ios_build }}
         with:
           script: |
             await require('./.github/scripts/cmp-release.cjs').publish({
-              github, context, core, sourceBuild: JSON.parse(process.env.CMP_SOURCE_BUILD),
-              sourceIosBuild: JSON.parse(process.env.CMP_SOURCE_IOS_BUILD),
+              github, context, core,
+              builtDesktop: process.env.CMP_NEED_DESKTOP === 'true',
+              builtIos: process.env.CMP_NEED_IOS === 'true',
+              sourceBuild: process.env.CMP_SOURCE_BUILD ? JSON.parse(process.env.CMP_SOURCE_BUILD) : null,
+              sourceIosBuild: process.env.CMP_SOURCE_IOS_BUILD ? JSON.parse(process.env.CMP_SOURCE_IOS_BUILD) : null,
             });

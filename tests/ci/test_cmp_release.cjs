@@ -13,11 +13,13 @@ const context = {
 };
 const meta = release.metadata(source, context, 234);
 const sourceBuild = {
+  workflow: 'cmp-release.yml',
   runId: 100, runAttempt: 1, workflowId: 10,
   url: 'https://github.com/example/example/actions/runs/100',
   androidArtifactId: 201, windowsArtifactId: 202,
 };
 const sourceIosBuild = {
+  workflow: 'multiplatform-manual.yml',
   runId: 200, runAttempt: 1, workflowId: 20,
   url: 'https://github.com/example/example/actions/runs/200', iosArtifactId: 301,
 };
@@ -31,31 +33,39 @@ const git = (command, args) => {
   }
 };
 
-test('automatic builds only watch CMP branch pushes, not tag or PR events', () => {
+test('automatic builds watch CMP branch pushes (desktop/Android) and v* tag pushes, not PR events', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/cmp-release.yml'), 'utf8');
   const triggers = workflow.match(/^on:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
   assert.ok(triggers, 'workflow triggers must be present');
-  assert.match(triggers, /^  push:\r?\n    branches: \[CMP\]$/m);
+  assert.match(triggers, /^  push:\r?\n    branches: \[CMP\]\r?\n    tags: \['v\*'\]$/m);
   assert.match(triggers, /^  workflow_dispatch:$/m);
-  assert.doesNotMatch(triggers, /^\s+(?:tags|tags-ignore|pull_request|release|paths|paths-ignore):/m);
+  assert.doesNotMatch(triggers, /^\s+(?:tags-ignore|pull_request|release|paths|paths-ignore):/m);
   assert.match(workflow, /^  group: .*github\.sha.*$/m);
   assert.match(workflow, /^  cancel-in-progress: false$/m);
   for (const platform of ['android', 'windows']) {
-    assert.match(workflow, new RegExp('^  ' + platform + ':\\r?\\n    if: github.event_name == \'push\'\\r?\\n    needs: prepare$', 'm'));
+    assert.match(workflow, new RegExp(
+      '^  ' + platform + ':\\r?\\n    if: \\(github\\.event_name == \'push\' && github\\.ref == \'refs/heads/CMP\'\\) \\|\\| needs\\.prepare\\.outputs\\.need_desktop == \'true\'\\r?\\n    needs: prepare$',
+      'm'));
   }
+  assert.match(workflow, /^  ios:\r?\n    if: needs\.prepare\.outputs\.need_ios == 'true'\r?\n    needs: prepare$/m);
 });
 
 test('push builds cannot validate release destinations or write release drafts', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/cmp-release.yml'), 'utf8');
-  assert.match(workflow, /- name: Validate version and destination\r?\n        id: source\r?\n        if: github\.event_name == 'workflow_dispatch'/);
-  assert.match(workflow, /^  draft:\r?\n    if: github\.event_name == 'workflow_dispatch'\r?\n    needs: prepare$/m);
+  assert.match(workflow, /- name: Validate version and destination\r?\n        id: source\r?\n        if: github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)\)/);
   const draft = workflow.slice(workflow.indexOf('\n  draft:'));
+  assert.match(draft, /needs: \[prepare, android, windows, ios\]/);
+  assert.match(draft, /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   assert.doesNotMatch(draft, /gradlew|setup-java|secrets\./);
   assert.match(draft, /actions: read/);
+  assert.match(draft, /contents: write/);
   assert.equal((draft.match(/github-token: \$\{\{ github.token \}\}/g) || []).length, 3);
   assert.equal((draft.match(/run-id: \$\{\{ needs.prepare.outputs.source_run_id \}\}/g) || []).length, 2);
-  assert.equal((draft.match(/digest-mismatch: error/g) || []).length, 3);
+  assert.equal((draft.match(/digest-mismatch: error/g) || []).length, 6);
   assert.ok(draft.includes('run-id: ${{ needs.prepare.outputs.ios_run_id }}'));
+  assert.ok(draft.includes('name: cmp-release-android-${{ github.run_id }}'));
+  assert.ok(draft.includes('name: cmp-release-windows-${{ github.run_id }}'));
+  assert.ok(draft.includes('name: ${{ needs.ios.outputs.artifact_name }}'));
   for (const platform of ['android', 'windows', 'ios']) {
     assert.ok(draft.includes('artifact-ids: ${{ needs.prepare.outputs.' + platform + '_artifact_id }}'));
   }
@@ -196,9 +206,13 @@ test('tagged release metadata uses the tag commit instead of newer workflow code
     args[0] === 'show' ? source.replace('1.2.3', '1.2.4') : taggedGit(command, args)), /does not match/);
 });
 
-test('only manual CMP runs are eligible', () => {
+test('only manual CMP runs and version tag pushes are eligible', t => {
+  const {root} = fixture(t);
   assert.throws(() => release.metadata(source, {...context, ref: 'refs/heads/Android'}), /CMP/);
-  assert.throws(() => release.metadata(source, {...context, eventName: 'push'}), /manually/);
+  assert.throws(() => release.metadata(source, {...context, eventName: 'push'}), /CMP/);
+  const tagContext = {...context, eventName: 'push', ref: 'refs/tags/v1.2.3'};
+  assert.deepEqual(release.readMetadata(root, tagContext, git), {...meta, commit: context.sha});
+  assert.throws(() => release.readMetadata(root, {...context, eventName: 'push', ref: 'refs/tags/v1.2.4'}, git), /does not match/);
 });
 
 test('asset names include Git identity and both Windows package types', () => {
@@ -316,11 +330,14 @@ test('publishing a draft during upload stops further writes', async t => {
   assert.equal(mock.state.writes.filter(([kind]) => kind === 'upload').length, 1);
 });
 
-test('manual preparation pins a successful push run and both immutable artifact IDs', async t => {
+test('preparation reuses matching builds or requests missing platforms cleanly', async t => {
   const {root} = fixture(t);
   const mock = api();
   const outputs = {};
   await release.prepare({github: mock.github, context, core: {...core(), setOutput: (key, value) => outputs[key] = value}, root, git});
+  assert.equal(outputs.release_commit, meta.commit);
+  assert.equal(outputs.need_desktop, 'false');
+  assert.equal(outputs.need_ios, 'false');
   assert.deepEqual(outputs.source_build, sourceBuild);
   assert.deepEqual(outputs.source_ios_build, sourceIosBuild);
   assert.equal(outputs.ios_run_id, sourceIosBuild.runId);
@@ -330,20 +347,42 @@ test('manual preparation pins a successful push run and both immutable artifact 
   assert.equal(outputs.windows_artifact_id, sourceBuild.windowsArtifactId);
   assert.equal(mock.state.writes.length, 0);
   assert.deepEqual(mock.build.requests[0].args, {
-    ...context.repo, workflow_id: 10, branch: 'CMP', event: 'push', head_sha: meta.commit, status: 'success', per_page: 100,
+    ...context.repo, workflow_id: 10, head_sha: meta.commit, status: 'success', per_page: 100,
   });
+
+  const noIosMock = api();
+  noIosMock.build.runs = [noIosMock.build.runs[0]];
+  const noIosOutputs = {};
+  await release.prepare({
+    github: noIosMock.github, context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3'},
+    core: {...core(), setOutput: (key, value) => noIosOutputs[key] = value}, root, git,
+  });
+  assert.equal(noIosOutputs.need_desktop, 'false');
+  assert.equal(noIosOutputs.need_ios, 'true');
+  assert.equal(noIosOutputs.source_ios_build, '');
+  assert.equal(noIosOutputs.ios_run_id, '');
+  assert.equal(noIosOutputs.ios_artifact_id, '');
+  assert.equal(noIosOutputs.source_run_id, sourceBuild.runId);
+
+  const emptyMock = api();
+  emptyMock.build.runs = [];
+  const emptyOutputs = {};
+  await release.prepare({github: emptyMock.github, context, core: {...core(), setOutput: (key, value) => emptyOutputs[key] = value}, root, git});
+  assert.equal(emptyOutputs.need_desktop, 'true');
+  assert.equal(emptyOutputs.need_ios, 'true');
+  assert.equal(emptyOutputs.source_build, '');
 });
 
 test('selection rejects other commits, workflows, branches, repositories and non-successful push runs', async () => {
   for (const change of [
     {head_sha: 'b'.repeat(40)}, {workflow_id: 99}, {head_branch: 'Android'},
     {repository: {full_name: 'other/repo'}}, {head_repository: {full_name: 'other/repo'}},
-    {event: 'workflow_dispatch'}, {event: 'pull_request'}, {status: 'in_progress'},
+    {event: 'pull_request'}, {status: 'in_progress'},
     {conclusion: 'failure'}, {conclusion: 'cancelled'},
   ]) {
     const mock = buildApi();
     Object.assign(mock.state.runs[0], change);
-    await assert.rejects(release.findBuild(mock.github, context, meta), /No successful CMP push build/);
+    await assert.rejects(release.findBuild(mock.github, context, meta), /No successful/);
   }
 });
 
@@ -390,13 +429,14 @@ test('newest eligible run wins, but incomplete newer runs cannot mix platform ar
   await assert.rejects(release.findBuild(mock.github, context, meta), /No successful/);
 });
 
-test('no successful build or API failure stops preparation without publishing', async t => {
+test('API failure stops preparation and non-optional lookup still rejects missing builds', async t => {
   const {root} = fixture(t);
   const mock = api();
   mock.build.runs = [];
-  await assert.rejects(release.prepare({github: mock.github, context, core: core(), root, git}), /No rebuild was started/);
+  await assert.rejects(release.findBuild(mock.github, context, meta), /No successful/);
   assert.equal(mock.state.writes.length, 0);
   mock.github.rest.actions.getWorkflow = async () => { throw new Error('forbidden'); };
+  await assert.rejects(release.prepare({github: mock.github, context, core: core(), root, git}), /forbidden/);
   await assert.rejects(release.findBuild(mock.github, context, meta), /forbidden/);
 });
 
@@ -421,7 +461,7 @@ test('iOS selection requires same commit, successful iOS job and current attempt
   assert.deepEqual(await release.findBuild(mock.github, context, meta, 'ios'), sourceIosBuild);
   for (const change of [
     state => state.runs[1].head_sha = 'b'.repeat(40),
-    state => state.runs[1].event = 'push',
+    state => state.runs[1].event = 'pull_request',
     state => state.jobs[200][0].conclusion = 'skipped',
     state => state.artifacts[200][0].expired = true,
     state => state.artifacts[200][0].name = 'ios-device-ipa-' + meta.commit + '-2',
@@ -430,6 +470,20 @@ test('iOS selection requires same commit, successful iOS job and current attempt
     change(bad.state);
     await assert.rejects(release.findBuild(bad.github, context, meta, 'ios'), /No successful/);
   }
+
+  const autoIos = buildApi();
+  autoIos.state.runs = [{
+    ...autoIos.state.runs[1],
+    id: 205, workflow_id: 10, event: 'push', head_branch: meta.tag,
+  }];
+  autoIos.state.jobs[205] = [{name: 'ios', status: 'completed', conclusion: 'success'}];
+  autoIos.state.artifacts[205] = [{
+    ...autoIos.state.artifacts[200][0],
+    workflow_run: {id: 205, head_sha: meta.commit},
+  }];
+  const reusedAutoIos = await release.findBuild(autoIos.github, context, meta, 'ios');
+  assert.equal(reusedAutoIos.workflow, 'cmp-release.yml');
+  assert.equal(reusedAutoIos.runId, 205);
 });
 
 test('iOS manifest mismatches and corrupted IPA prevent any draft writes', async t => {
@@ -464,4 +518,19 @@ test('iOS validation manifest remains mandatory even though it is not a release 
   const mock = api();
   await assert.rejects(release.publish({github: mock.github, context, core: core(), sourceBuild, sourceIosBuild, root, git}), /exactly/);
   assert.equal(mock.state.writes.length, 0);
+});
+
+test('publishing with current-run built iOS records run provenance without external iOS recheck', async t => {
+  const {root, directory} = fixture(t);
+  const mock = api();
+  await release.publish({
+    github: mock.github, context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3', runId: 500},
+    core: core(), sourceBuild, builtIos: true, root, git,
+  });
+  const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'release-manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.sourceBuild, sourceBuild);
+  assert.equal(manifest.sourceIosBuild.runId, 500);
+  assert.equal(manifest.sourceIosBuild.source, 'current-run');
+  assert.equal(mock.state.assets.length, 8);
+  assert.equal(mock.state.writes[0][1].draft, true);
 });
