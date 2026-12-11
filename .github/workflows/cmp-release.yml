@@ -1,7 +1,7 @@
 name: CMP builds and release draft
 run-name: CMP ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) && 'Android + Windows + iOS release draft' || 'Android + Windows build' }} (${{ github.sha }})
 
-# CMP 分支推送仅构建 Android/Windows；推送 v* 标签或手动触发时复用已构建平台、补建缺失平台（如 iOS）并汇总草稿。
+# CMP 分支推送仅构建 Android/Windows；推送 v* 标签或手动触发时等待或复用同提交已构建平台、补建缺失平台（如 iOS）并汇总草稿。
 # 仅创建草稿，不自动公开发布；草稿仍由维护者验收后公开。
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
   prepare:
     if: github.ref == 'refs/heads/CMP' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read

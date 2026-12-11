@@ -42,6 +42,7 @@ test('automatic builds watch CMP branch pushes (desktop/Android) and v* tag push
   assert.doesNotMatch(triggers, /^\s+(?:tags-ignore|pull_request|release|paths|paths-ignore):/m);
   assert.match(workflow, /^  group: .*github\.sha.*$/m);
   assert.match(workflow, /^  cancel-in-progress: false$/m);
+  assert.match(workflow, /^  prepare:\r?\n[\s\S]*?^\s+timeout-minutes: 45$/m);
   for (const platform of ['android', 'windows']) {
     assert.match(workflow, new RegExp(
       '^  ' + platform + ':\\r?\\n    if: \\(github\\.event_name == \'push\' && github\\.ref == \'refs/heads/CMP\'\\) \\|\\| needs\\.prepare\\.outputs\\.need_desktop == \'true\'\\r?\\n    needs: prepare$',
@@ -533,4 +534,151 @@ test('publishing with current-run built iOS records run provenance without exter
   assert.equal(manifest.sourceIosBuild.source, 'current-run');
   assert.equal(mock.state.assets.length, 8);
   assert.equal(mock.state.writes[0][1].draft, true);
+});
+
+test('prepare waits for active CMP push build and reuses it without waiting for ios on CMP push', async t => {
+  const {root} = fixture(t);
+  const mock = api();
+  mock.build.runs = [{...mock.build.runs[0], status: 'in_progress', conclusion: null}];
+  let pollCount = 0;
+  const logs = [];
+  const outputs = {};
+  await release.prepare({
+    github: mock.github,
+    context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3', runId: 999},
+    core: {...core(), info: msg => logs.push(msg), setOutput: (key, value) => outputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 100,
+      waitTimeoutMs: 5000,
+      sleep: async () => {
+        pollCount++;
+        if (pollCount === 2) {
+          mock.build.runs[0].status = 'completed';
+          mock.build.runs[0].conclusion = 'success';
+        }
+      },
+      now: () => pollCount * 100,
+    },
+  });
+  assert.equal(pollCount, 2);
+  assert.equal(outputs.need_desktop, 'false');
+  assert.equal(outputs.need_ios, 'true');
+  assert.equal(outputs.source_run_id, sourceBuild.runId);
+  assert.ok(logs.some(line => line.includes('Waiting for active desktop build')));
+});
+
+test('prepare stops waiting immediately when active build fails or exceeds wait timeout', async t => {
+  const {root} = fixture(t);
+  const failedMock = api();
+  failedMock.build.runs = [{...failedMock.build.runs[0], status: 'in_progress', conclusion: null}];
+  let failPolls = 0;
+  const failedOutputs = {};
+  await release.prepare({
+    github: failedMock.github,
+    context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3', runId: 999},
+    core: {...core(), setOutput: (key, value) => failedOutputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 100,
+      waitTimeoutMs: 5000,
+      sleep: async () => {
+        failPolls++;
+        failedMock.build.runs[0].status = 'completed';
+        failedMock.build.runs[0].conclusion = 'failure';
+      },
+      now: () => failPolls * 100,
+    },
+  });
+  assert.equal(failPolls, 1);
+  assert.equal(failedOutputs.need_desktop, 'true');
+
+  const timeoutMock = api();
+  timeoutMock.build.runs = [{...timeoutMock.build.runs[0], status: 'in_progress', conclusion: null}];
+  let timeMs = 0;
+  const timeoutLogs = [];
+  const timeoutOutputs = {};
+  await release.prepare({
+    github: timeoutMock.github,
+    context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3', runId: 999},
+    core: {...core(), info: msg => timeoutLogs.push(msg), setOutput: (key, value) => timeoutOutputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 100,
+      waitTimeoutMs: 250,
+      sleep: async ms => { timeMs += ms; },
+      now: () => timeMs,
+    },
+  });
+  assert.equal(timeoutOutputs.need_desktop, 'true');
+  assert.ok(timeoutLogs.some(line => line.includes('Timed out waiting for active desktop build')));
+});
+
+test('prepare never waits for current run and only waits for active iOS builds when iOS job can succeed', async t => {
+  const {root} = fixture(t);
+  const selfMock = api();
+  selfMock.build.runs = [{
+    ...selfMock.build.runs[0],
+    id: 999, event: 'push', head_branch: meta.tag, status: 'in_progress', conclusion: null,
+  }];
+  selfMock.build.jobs[999] = [{name: 'prepare', status: 'in_progress', conclusion: null}];
+  let selfPolled = false;
+  const selfOutputs = {};
+  await release.prepare({
+    github: selfMock.github,
+    context: {...context, eventName: 'push', ref: 'refs/tags/v1.2.3', runId: 999},
+    core: {...core(), setOutput: (key, value) => selfOutputs[key] = value},
+    root, git,
+    waitOptions: {sleep: async () => { selfPolled = true; }},
+  });
+  assert.equal(selfPolled, false);
+  assert.equal(selfOutputs.need_desktop, 'true');
+  assert.equal(selfOutputs.need_ios, 'true');
+
+  const skippedIosMock = api();
+  skippedIosMock.build.runs = [
+    skippedIosMock.build.runs[0],
+    {...skippedIosMock.build.runs[1], status: 'in_progress', conclusion: null},
+  ];
+  skippedIosMock.build.jobs[200] = [{name: 'ios', status: 'completed', conclusion: 'skipped'}];
+  let skippedPolled = false;
+  const skippedOutputs = {};
+  await release.prepare({
+    github: skippedIosMock.github,
+    context: {...context, runId: 999},
+    core: {...core(), setOutput: (key, value) => skippedOutputs[key] = value},
+    root, git,
+    waitOptions: {sleep: async () => { skippedPolled = true; }},
+  });
+  assert.equal(skippedPolled, false);
+  assert.equal(skippedOutputs.need_ios, 'true');
+
+  const activeIosMock = api();
+  activeIosMock.build.runs = [
+    activeIosMock.build.runs[0],
+    {...activeIosMock.build.runs[1], status: 'in_progress', conclusion: null},
+  ];
+  activeIosMock.build.jobs[200] = [{name: 'ios', status: 'in_progress', conclusion: null}];
+  let iosPolls = 0;
+  const activeIosOutputs = {};
+  await release.prepare({
+    github: activeIosMock.github,
+    context: {...context, runId: 999},
+    core: {...core(), setOutput: (key, value) => activeIosOutputs[key] = value},
+    root, git,
+    waitOptions: {
+      pollIntervalMs: 100,
+      waitTimeoutMs: 5000,
+      sleep: async () => {
+        iosPolls++;
+        activeIosMock.build.runs[1].status = 'completed';
+        activeIosMock.build.runs[1].conclusion = 'success';
+        activeIosMock.build.jobs[200] = [{name: 'ios', status: 'completed', conclusion: 'success'}];
+      },
+      now: () => iosPolls * 100,
+    },
+  });
+  assert.equal(iosPolls, 1);
+  assert.equal(activeIosOutputs.need_ios, 'false');
+  assert.equal(activeIosOutputs.ios_run_id, sourceIosBuild.runId);
 });

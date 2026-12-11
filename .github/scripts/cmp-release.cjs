@@ -5,6 +5,9 @@ const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 
 const TAG_REF_PATTERN = /^refs\/tags\/(v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)$/;
+const ACTIVE_RUN_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
+const DEFAULT_WAIT_TIMEOUT_MS = 35 * 60 * 1000;
+const DEFAULT_POLL_INTERVAL_MS = 30 * 1000;
 
 function metadata(source, context, commitCount) {
   const isManualCmp = context.eventName === 'workflow_dispatch' && context.ref === 'refs/heads/CMP';
@@ -126,7 +129,7 @@ async function inspectBuild(github, context, meta, workflowId, run, kind = 'desk
   };
 }
 
-async function findBuild(github, context, meta, kind = 'desktop', {optional = false} = {}) {
+async function findCompletedBuild(github, context, meta, kind, {optional = false} = {}) {
   const spec = buildKinds[kind];
   const candidates = [];
   for (const workflowName of spec.workflows) {
@@ -145,6 +148,71 @@ async function findBuild(github, context, meta, kind = 'desktop', {optional = fa
   for (const {workflowName, workflowId, run} of candidates.sort((a, b) => b.run.id - a.run.id)) {
     const build = await inspectBuild(github, context, meta, workflowId, run, kind, workflowName);
     if (build) return build;
+  }
+  return null;
+}
+
+async function findActiveBuilds(github, context, meta, kind, {optional = false} = {}) {
+  const spec = buildKinds[kind];
+  const repository = context.repo.owner + '/' + context.repo.repo;
+  const allowedBranches = ['CMP', meta.tag];
+  const active = [];
+  for (const workflowName of spec.workflows) {
+    let workflow;
+    try {
+      ({data: workflow} = await github.rest.actions.getWorkflow({...context.repo, workflow_id: workflowName}));
+    } catch (error) {
+      if (optional && error.status === 404) continue;
+      throw error;
+    }
+    const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+      ...context.repo, workflow_id: workflow.id, head_sha: meta.commit, per_page: 100,
+    });
+    for (const run of runs) {
+      if (run.id === context.runId || run.workflow_id !== workflow.id || !ACTIVE_RUN_STATUSES.has(run.status) ||
+          !spec.events.includes(run.event) || !allowedBranches.includes(run.head_branch) ||
+          run.head_sha !== meta.commit ||
+          run.repository?.full_name !== repository || run.head_repository?.full_name !== repository) continue;
+      if (kind === 'ios' && workflowName === 'cmp-release.yml' && run.event === 'push' && run.head_branch === 'CMP') continue;
+      const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+        ...context.repo, run_id: run.id, filter: 'latest', per_page: 100,
+      });
+      if (spec.jobs.some(name => jobs.some(job => job.name === name && job.status === 'completed' && job.conclusion !== 'success')) ||
+          jobs.some(job => job.name === 'prepare' && job.status === 'completed' && job.conclusion !== 'success')) continue;
+      active.push({id: run.id, url: 'https://github.com/' + repository + '/actions/runs/' + run.id});
+    }
+  }
+  return active.sort((a, b) => b.id - a.id);
+}
+
+async function findBuild(github, context, meta, kind = 'desktop', {
+  optional = false,
+  wait = false,
+  waitTimeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = () => Date.now(),
+  log = () => {},
+} = {}) {
+  const spec = buildKinds[kind];
+  const deadline = now() + waitTimeoutMs;
+  let logged = false;
+  while (true) {
+    const completed = await findCompletedBuild(github, context, meta, kind, {optional});
+    if (completed) return completed;
+    if (!wait) break;
+    const active = await findActiveBuilds(github, context, meta, kind, {optional});
+    if (!active.length) break;
+    const remaining = deadline - now();
+    if (remaining <= 0) {
+      log('Timed out waiting for active ' + kind + ' build: ' + active[0].url);
+      break;
+    }
+    if (!logged) {
+      log('Waiting for active ' + kind + ' build to finish: ' + active.map(item => item.url).join(', '));
+      logged = true;
+    }
+    await sleep(Math.min(pollIntervalMs, remaining));
   }
   if (optional) return null;
   throw new Error('No successful ' + spec.events.join('/') + ' build with complete, unexpired ' + spec.jobs.join('/') + ' artifacts for ' +
@@ -226,11 +294,14 @@ function prepareAssets(directory, meta, sourceBuild, sourceIosBuild) {
   return [...names, 'release-manifest.json'];
 }
 
-async function prepare({github, context, core, root = process.cwd(), git = execFileSync}) {
+async function prepare({github, context, core, root = process.cwd(), git = execFileSync, waitOptions = {}}) {
   const meta = readMetadata(root, context, git);
   await destination(github, context, meta);
-  const sourceBuild = await findBuild(github, context, meta, 'desktop', {optional: true});
-  const sourceIosBuild = await findBuild(github, context, meta, 'ios', {optional: true});
+  const log = message => core.info(message);
+  const [sourceBuild, sourceIosBuild] = await Promise.all([
+    findBuild(github, context, meta, 'desktop', {optional: true, wait: true, log, ...waitOptions}),
+    findBuild(github, context, meta, 'ios', {optional: true, wait: true, log, ...waitOptions}),
+  ]);
   core.setOutput('release_commit', meta.commit);
   core.setOutput('need_desktop', sourceBuild ? 'false' : 'true');
   core.setOutput('need_ios', sourceIosBuild ? 'false' : 'true');
