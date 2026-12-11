@@ -28,7 +28,8 @@ internal fun openSkiaReaderTileSource(
     val metadata = fs.metadataOrNull(path) ?: return null
     if (!metadata.isRegularFile) return null
     val bytes = try {
-        fs.source(path).buffer().use { input ->
+        val input = fs.source(path).buffer()
+        try {
             val output = Buffer()
             try {
                 while (true) {
@@ -40,6 +41,8 @@ internal fun openSkiaReaderTileSource(
             } finally {
                 output.clear()
             }
+        } finally {
+            input.close()
         }
     } catch (_: Throwable) {
         return null

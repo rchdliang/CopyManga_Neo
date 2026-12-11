@@ -8,6 +8,7 @@ import okio.FileSystem
 import okio.HashingSink
 import okio.Path
 import okio.Path.Companion.toPath
+import okio.use
 import okio.SYSTEM
 import okio.blackholeSink
 import okio.buffer
