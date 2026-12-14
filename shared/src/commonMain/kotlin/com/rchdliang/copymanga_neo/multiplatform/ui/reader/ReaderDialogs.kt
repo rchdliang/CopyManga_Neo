@@ -15,7 +15,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -104,7 +104,7 @@ fun ReaderSettingsDialog(
     if (section == null || section.grouped) {
         GroupedListDialog(title, back, body, confirm, section?.secondaryAction,
             titleWeight = section?.titleWeight ?: FontWeight.Normal, containerColor = AlertDialogDefaults.containerColor)
-    } else AlertDialog(
+    } else AppAlertDialog(
         onDismissRequest = back, title = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f),
         properties = DialogProperties(usePlatformDefaultWidth = false), text = body, confirmButton = confirm

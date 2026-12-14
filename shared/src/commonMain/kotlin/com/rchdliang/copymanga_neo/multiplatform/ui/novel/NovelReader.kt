@@ -43,7 +43,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -760,7 +760,7 @@ private fun NovelReaderBody(
     if (seek) {
         val initialProgress = rememberSaveable { fraction }
         var targetProgress by rememberSaveable { mutableFloatStateOf(initialProgress) }
-        if (LocalRouteActive.current) AlertDialog(
+        if (LocalRouteActive.current) AppAlertDialog(
             onDismissRequest = { seek = false },
             title = { Text("跳转阅读进度", color = MaterialTheme.colorScheme.onSurface) },
             text = {

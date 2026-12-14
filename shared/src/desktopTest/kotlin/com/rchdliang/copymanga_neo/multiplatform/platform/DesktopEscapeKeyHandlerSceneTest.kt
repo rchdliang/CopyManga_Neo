@@ -1,12 +1,12 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppDropdownMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ProvideWindowsWindowInput
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.WindowsTextClipboard
@@ -49,7 +49,7 @@ class DesktopEscapeKeyHandlerSceneTest {
             ProvideWindowsWindowInput(clipboard) {
                 MaterialTheme {
                     Box(Modifier.fillMaxSize().desktopMouseNavigation { pageBacks++ }, contentAlignment = Alignment.Center) {
-                        if (dialog) AlertDialog(onDismissRequest = { dialog = false },
+                        if (dialog) AppAlertDialog(onDismissRequest = { dialog = false },
                             text = {
                                 Box(Modifier.size(150.dp)) {
                                     AppDropdownMenu(menu, { menu = false }) {

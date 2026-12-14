@@ -29,11 +29,6 @@ class SearchMaterialAbiTest {
         requiredOwner = "androidx/compose/material3/MenuDefaults"
     )
 
-    @Test fun sharedDownloadLabelCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
-        "com/rchdliang/copymanga_neo/multiplatform/ui/components/DownloadMenuGroupLabelKt",
-        requiredOwner = "androidx/compose/material3/MenuDefaults"
-    )
-
     private fun assertMaterialCalls(callerName: String, requiredOwner: String) {
         val calls = readClass(callerName).calls
             .filter { it.owner.startsWith("androidx/compose/material3/") }

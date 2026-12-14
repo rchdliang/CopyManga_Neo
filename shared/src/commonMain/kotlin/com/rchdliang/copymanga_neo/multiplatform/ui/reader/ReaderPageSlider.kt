@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
@@ -55,11 +56,18 @@ internal fun ReaderPageSlider(
 }
 
 @Composable
-internal expect fun ReaderSliderControl(
+private fun ReaderSliderControl(
     value: Float, range: IntRange, steps: Int, enabled: Boolean, modifier: Modifier, interactions: MutableInteractionSource,
     onValueChange: (Float) -> Unit, onValueChangeFinished: (() -> Unit)?, thumb: @Composable () -> Unit,
     track: @Composable (SliderState) -> Unit = { SliderDefaults.Track(it, enabled = enabled) }
-)
+) {
+    val state = remember(range, steps) { SliderState(value, steps = steps, trackRange = range.first.toFloat()..range.last.toFloat()) }
+    state.value = value
+    Slider(
+        state = state, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled, modifier = modifier, interactionSource = interactions, thumb = { thumb() }, track = track
+    )
+}
 
 @Composable
 private fun ReaderPageBubble(label: String) {

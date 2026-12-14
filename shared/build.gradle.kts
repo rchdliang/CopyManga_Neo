@@ -112,7 +112,7 @@ kotlin {
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
         binaries.framework { baseName = "CopyMangaShared"; isStatic = true }
     }
-    // AndroidX 和 JetBrains Material3 的自定义滑块使用不同的重载。
+    // 桌面与 iOS 共用的非 Android 弹窗属性等平台实现。
     applyDefaultHierarchyTemplate {
         common {
             group("nonAndroid") {

@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -83,7 +83,7 @@ internal fun RegisterDialog(
         ) onRegister(accountText, passwordText, confirmationText)
     }
 
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) AppAlertDialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
         icon = {
             Icon(

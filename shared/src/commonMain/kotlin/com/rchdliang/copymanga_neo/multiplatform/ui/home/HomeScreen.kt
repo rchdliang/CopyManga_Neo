@@ -38,7 +38,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -147,7 +147,7 @@ private fun HomeRiskControlDialog(
     onDismiss: () -> Unit,
     onNavigateToDownloads: () -> Unit
 ) {
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) AppAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
         title = { Text("已触发风控", color = MaterialTheme.colorScheme.onSurface) },

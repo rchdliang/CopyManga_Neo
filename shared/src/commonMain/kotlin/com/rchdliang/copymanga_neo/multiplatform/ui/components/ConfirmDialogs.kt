@@ -47,7 +47,7 @@ internal fun ConfirmationDialog(
     onDismissRequest: () -> Unit = onDismiss
 ) {
     if (!LocalRouteActive.current) return
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (dismissEnabled) onDismissRequest() },
         title = { Text(title) },
         text = description?.let { { Text(it) } },
@@ -84,7 +84,6 @@ internal fun UnsavedChangesDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SaveChangesPrompt(
     busy: Boolean,
@@ -93,7 +92,7 @@ private fun SaveChangesPrompt(
     onSave: () -> Unit,
     changes: (@Composable () -> Unit)?
 ) {
-    BasicAlertDialog(onDismissRequest = { if (!busy) onContinue() }, modifier = Modifier.widthIn(max = 448.dp)) {
+    AppBasicAlertDialog(onDismissRequest = { if (!busy) onContinue() }, modifier = Modifier.widthIn(max = 448.dp)) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {

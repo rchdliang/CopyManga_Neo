@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
@@ -221,7 +222,7 @@ private fun ExportRangeDialog(group: ExportChapterGroup, onDismiss: () -> Unit, 
     val start = first.toIntOrNull()
     val end = last.toIntOrNull()
     val valid = start != null && end != null && start in 1..group.chapters.size && end in start..group.chapters.size
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("选择区间") },
         text = {

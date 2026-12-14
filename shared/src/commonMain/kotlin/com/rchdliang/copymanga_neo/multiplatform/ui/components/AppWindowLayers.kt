@@ -2,7 +2,10 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -56,4 +59,44 @@ internal fun AppDropdownMenu(
     DropdownMenu(expanded, onDismissRequest, modifier.windowLayerBack(onDismissRequest)) {
         WindowLayerClipboard { content() }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AppBasicAlertDialog(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(),
+    content: @Composable () -> Unit,
+) {
+    BasicAlertDialog(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.windowLayerBack { if (properties.dismissOnBackPress) onDismissRequest() },
+        properties = properties,
+    ) {
+        WindowLayerClipboard(content)
+    }
+}
+
+@Composable
+internal fun AppAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = { WindowLayerClipboard(confirmButton) },
+        modifier = modifier.windowLayerBack { if (properties.dismissOnBackPress) onDismissRequest() },
+        dismissButton = dismissButton?.let { button -> { WindowLayerClipboard(button) } },
+        icon = icon?.let { content -> { WindowLayerClipboard(content) } },
+        title = title?.let { content -> { WindowLayerClipboard(content) } },
+        text = text?.let { content -> { WindowLayerClipboard(content) } },
+        properties = properties,
+    )
 }
