@@ -57,7 +57,7 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -197,7 +197,7 @@ internal fun NovelReaderDirectoryOverlay(
 @Composable
 internal fun NovelBookTextCacheDialog(onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
     var skip by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("缓存全书") },
         text = {

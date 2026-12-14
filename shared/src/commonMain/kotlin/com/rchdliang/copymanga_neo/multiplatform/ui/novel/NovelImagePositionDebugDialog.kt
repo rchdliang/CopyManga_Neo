@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +38,7 @@ internal fun NovelImagePositionDebugDialog(
     val toast = LocalToastHost.current
     val scope = rememberCoroutineScope()
     var copied by remember(sample.id) { mutableStateOf(false) }
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) AppAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text("发现带行号的小说插图", color = MaterialTheme.colorScheme.onSurface)

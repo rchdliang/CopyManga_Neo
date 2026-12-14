@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,7 +12,7 @@ fun DesktopTransferCloseDialog(
     onStop: () -> Unit,
     onReturn: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onReturn,
         title = { Text("下载或导出仍在进行") },
         text = {
@@ -38,7 +37,7 @@ fun DesktopSaveFailureDialog(
     onDiscardExit: () -> Unit,
     onReturn: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onReturn,
         title = { Text(if (failedQuit) "阅读记录未能保存" else "窗口保持打开") },
         text = { Text(message + if (failedQuit)

@@ -73,7 +73,7 @@ internal fun <T> AppSelectionMenu(
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1), modifier = Modifier.selectableGroup()) {
             choices.forEachIndexed { index, option ->
                 val title = label(option)
-                AppSelectableMenuItem(selected = option == selected, onClick = { onDismissRequest(); onSelect(option) },
+                SelectableDropdownMenuItem(selected = option == selected, onClick = { onDismissRequest(); onSelect(option) },
                     shapes = MenuDefaults.itemShape(index, choices.size),
                     modifier = itemModifier(option)
                         .then(if (tagPrefix == null) Modifier else Modifier.testTag("$tagPrefix$title"))
@@ -129,14 +129,6 @@ internal fun <T> AnchoredSelectionMenu(
     }
 }
 
-/** AndroidX 与 Compose Multiplatform 对原生单选菜单项使用不同的 API 名称。 */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal expect fun AppSelectableMenuItem(
-    selected: Boolean, onClick: () -> Unit, shapes: MenuItemShapes, modifier: Modifier,
-    text: @Composable () -> Unit, leadingIcon: (@Composable () -> Unit)?, selectedLeadingIcon: @Composable () -> Unit
-)
-
 internal class MenuCommand(
     val label: String, val icon: ImageVector? = null, val enabled: Boolean = true,
     val destructive: Boolean = false, val invoke: () -> Unit
@@ -153,7 +145,7 @@ internal fun AppCommandMenu(expanded: Boolean, onDismissRequest: () -> Unit, gro
         val first = visibleGroups.firstNotNullOfOrNull { group -> group.commands.firstOrNull { it.enabled } }
         visibleGroups.forEachIndexed { groupIndex, group ->
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupIndex, visibleGroups.size), modifier = Modifier.fillMaxWidth()) {
-                group.label?.let { title -> DownloadMenuGroupLabel { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                group.label?.let { title -> MenuDefaults.DropdownMenuGroupLabel { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 group.commands.forEachIndexed { index, command ->
                     val itemColors = if (command.destructive) MenuDefaults.itemColors(
                         textColor = MaterialTheme.colorScheme.error, leadingIconColor = MaterialTheme.colorScheme.error

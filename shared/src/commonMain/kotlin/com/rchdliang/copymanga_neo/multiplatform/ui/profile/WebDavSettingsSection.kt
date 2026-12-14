@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSettings
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -83,7 +84,7 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
             finally { busy = false }
         }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("WebDAV 连接") },
         text = {

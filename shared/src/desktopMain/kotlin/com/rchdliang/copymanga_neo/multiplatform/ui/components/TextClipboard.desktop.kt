@@ -1,11 +1,5 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.BasicAlertDialogOverride
-import androidx.compose.material3.BasicAlertDialogOverrideScope
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ComponentOverrideApi
-import androidx.compose.material3.LocalBasicAlertDialogOverride
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -93,28 +87,8 @@ internal class WindowsTextClipboard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ComponentOverrideApi::class)
 @Composable
 internal fun ProvideWindowsWindowInput(clipboard: WindowsTextClipboard, content: @Composable () -> Unit) {
     val input = remember(clipboard) { WindowLayerInput(clipboard) { onBack -> desktopMouseNavigation(onBack) } }
-    val original = LocalBasicAlertDialogOverride.current
-    val dialogs = remember(original) { WindowsAlertDialogOverride(original) }
-    CompositionLocalProvider(LocalWindowLayerInput provides input, LocalClipboard provides clipboard,
-        LocalBasicAlertDialogOverride provides dialogs, content = content)
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ComponentOverrideApi::class)
-private class WindowsAlertDialogOverride(private val original: BasicAlertDialogOverride) : BasicAlertDialogOverride {
-    @Composable
-    override fun BasicAlertDialogOverrideScope.BasicAlertDialog() {
-        CompositionLocalProvider(LocalBasicAlertDialogOverride provides original) {
-            BasicAlertDialog(onDismissRequest, modifier.windowLayerBack {
-                if (properties.dismissOnBackPress) onDismissRequest()
-            }, properties) {
-                CompositionLocalProvider(LocalBasicAlertDialogOverride provides this@WindowsAlertDialogOverride) {
-                    WindowLayerClipboard(content)
-                }
-            }
-        }
-    }
+    CompositionLocalProvider(LocalWindowLayerInput provides input, LocalClipboard provides clipboard, content = content)
 }

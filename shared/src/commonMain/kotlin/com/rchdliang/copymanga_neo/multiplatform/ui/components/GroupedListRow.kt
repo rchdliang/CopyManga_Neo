@@ -21,7 +21,6 @@ import androidx.compose.ui.window.DialogProperties
 
 internal val GroupedListGap = 2.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupedListDialog(
     title: String, onDismissRequest: () -> Unit, text: @Composable () -> Unit,
@@ -30,7 +29,7 @@ internal fun GroupedListDialog(
     titleWeight: FontWeight = FontWeight.Normal,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer
 ) {
-    BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties,
+    AppBasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = containerColor) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

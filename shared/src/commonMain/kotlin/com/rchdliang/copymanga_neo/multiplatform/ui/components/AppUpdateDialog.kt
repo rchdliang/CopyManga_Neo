@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +39,7 @@ fun AppUpdateDialog(
         ).mapNotNull { (label, url) -> url?.let { label to it } }
         else -> listOf("GitHub" to (release.downloadUrlFor(downloadTarget) ?: release.pageUrl))
     }.ifEmpty { listOf("GitHub" to release.pageUrl) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("发现新版本", color = MaterialTheme.colorScheme.onSurface) },
         text = {

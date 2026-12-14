@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.NovelReaderPreferences
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import kotlinx.coroutines.CancellationException
 
@@ -119,7 +120,7 @@ private fun NovelFontPicker(
     val platform = LocalNovelReaderPlatform.current
     val usePreset = preferences.systemFont == null || platform?.supportsSystemFonts != true ||
             (fonts != null && fonts.none { it.id == preferences.systemFont })
-    AlertDialog(onDismissRequest = close, title = { Text("字体") }, text = {
+    AppAlertDialog(onDismissRequest = close, title = { Text("字体") }, text = {
         MouseDragLazyColumn(
             Modifier.fillMaxWidth().heightIn(max = 392.dp).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(2.dp)

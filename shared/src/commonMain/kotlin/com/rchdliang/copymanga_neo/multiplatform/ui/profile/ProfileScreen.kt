@@ -51,7 +51,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
@@ -657,7 +657,7 @@ internal fun LoginDialog(
         }
     }
 
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) AppAlertDialog(
         modifier = modifier,
         onDismissRequest = { if (!busy) onDismiss() },
         text = {

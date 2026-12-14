@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FormatColorFill
-import androidx.compose.material3.AlertDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -181,7 +181,7 @@ internal fun NovelAnnotationEditor(
         busy = saving, onContinue = { confirmDiscard = false },
         onDiscard = { confirmDiscard = false; onDismiss() }
     )
-    if (LocalRouteActive.current) AlertDialog(
+    if (LocalRouteActive.current) AppAlertDialog(
         onDismissRequest = requestDismiss,
         title = {
             Text(
