@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,9 +54,11 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -68,7 +71,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,9 +107,15 @@ import com.rchdliang.copymanga_neo.domain.reading.NovelReaderEntry
 import com.rchdliang.copymanga_neo.domain.reading.NovelSearchScope
 import com.rchdliang.copymanga_neo.domain.reading.NovelTextDocument
 import com.rchdliang.copymanga_neo.domain.reading.textIn
+import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
 internal val LocalNovelDisplay = staticCompositionLocalOf<NovelDisplayDocument?> { null }
+
+private val NovelSettingsSaver = Saver<NovelReaderPreferences, String>(
+    save = { Json.encodeToString(NovelReaderPreferences.serializer(), it) },
+    restore = { Json.decodeFromString(NovelReaderPreferences.serializer(), it) }
+)
 
 private val NovelSelectionSaver = Saver<NovelTextSelection?, List<Any>>(
     save = { selected ->
@@ -253,9 +261,12 @@ internal fun NovelReader(
     )
 }
 
+// 嵌套的样例可从独立阅读配色切回跟随应用。
+private val LocalNovelBaseColors = staticCompositionLocalOf<ColorScheme?> { null }
+
 @Composable
-private fun NovelReaderTheme(preferences: NovelReaderPreferences, content: @Composable () -> Unit) {
-    val base = MaterialTheme.colorScheme
+internal fun NovelReaderTheme(preferences: NovelReaderPreferences, content: @Composable () -> Unit) {
+    val base = LocalNovelBaseColors.current ?: MaterialTheme.colorScheme
     val colors = when (preferences.theme) {
         "LIGHT" -> lightColorScheme()
         "DARK" -> darkColorScheme()
@@ -266,7 +277,9 @@ private fun NovelReaderTheme(preferences: NovelReaderPreferences, content: @Comp
 
         else -> base
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    CompositionLocalProvider(LocalNovelBaseColors provides base) {
+        MaterialTheme(colorScheme = colors, content = content)
+    }
 }
 
 /** 系统栏与常亮由宿主实现；正文、浮层与返回规则仍共用同一套阅读逻辑。 */
@@ -393,6 +406,15 @@ private fun NovelReaderBody(
     val textMenu = remember { NovelReaderTextMenuState() }
     var controlsVisible by rememberSaveable { mutableStateOf(initiallyShowControls) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    // 草稿跟随面板会话，切换标签、暂时离开路由或重建窗口时不提交。
+    val settingsDraft = if (sheet == "settings") {
+        rememberSaveable(stateSaver = NovelSettingsSaver) { mutableStateOf(preferences) }
+    } else null
+    fun closeSheet() {
+        val draft = if (sheet == "settings") settingsDraft?.value?.normalized() else null
+        sheet = null
+        if (draft != null && draft != preferences) actions.preferences(draft)
+    }
     val inlineImages = remember { NovelGallerySource() }
     var seek by rememberSaveable { mutableStateOf(false) }
     var galleryKey by rememberSaveable {
@@ -444,8 +466,13 @@ private fun NovelReaderBody(
         controlsVisible = false
     }
     val fullscreenTop = novelReaderPlatform()?.fullscreenTextTopInset(showSystemBars)
-    val bodyInsets = if (fullscreenTop == null) WindowInsets.displayCutout
-        else WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    val scrolling = preferences.mode == "SCROLL"
+    val cutout = WindowInsets.displayCutout
+    // 滚动模式的顶部留白随正文滑走，翻页模式每页保留顶部安全区。
+    val bodyInsets = if (scrolling || fullscreenTop != null) {
+        cutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    } else cutout
+    val scrollTopPadding = maxOf(12.dp, fullscreenTop ?: cutout.asPaddingValues().calculateTopPadding())
     Box(Modifier.fillMaxSize()) {
         NovelReaderTextMenuHost(
             state = textMenu,
@@ -460,7 +487,7 @@ private fun NovelReaderBody(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(bodyInsets)
-                .padding(top = if (preferences.mode == "SCROLL") 0.dp else fullscreenTop ?: 0.dp)
+                .padding(top = if (scrolling) 0.dp else fullscreenTop ?: 0.dp)
         ) {
             CompositionLocalProvider(LocalNovelGallerySource provides inlineImages) {
                 key(document) {
@@ -472,7 +499,7 @@ private fun NovelReaderBody(
                         navigation,
                         onLocation = { location = it; actions.position(it) },
                         onPageLabel = { pageLabel = it },
-                        scrollTopPadding = maxOf(12.dp, fullscreenTop ?: 0.dp),
+                        scrollTopPadding = scrollTopPadding,
                         onImage = { controlsVisible = false; galleryKey = it },
                         onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
                         onDismissControls = { controlsVisible = false },
@@ -693,7 +720,7 @@ private fun NovelReaderBody(
     )
     if (sheet != null && sheet != "directory" && sheet != "bookmarks") if (LocalRouteActive.current) AppModalBottomSheet(
         visible = !peekingAtText,
-        onDismissRequest = { sheet = null },
+        onDismissRequest = ::closeSheet,
         contentWindowInsets = { WindowInsets.displayCutout },
     ) {
         Column(
@@ -704,18 +731,16 @@ private fun NovelReaderBody(
             if (sheet == "images") NovelReaderImageHeader(
                 document.images.size, actions.illustrationBlur, actions.setIllustrationBlur,
                 actions.illustrationExportBusy, actions.exportIllustrations
-            ) else NovelSheetHeader("阅读设置") { sheet = null }
+            ) else NovelSheetHeader("阅读设置", ::closeSheet)
             when (sheet) {
                 "images" -> NovelReaderImageGrid(volume, document.images, blurred = actions.illustrationBlur != false,
                     source = gridImages) {
                     galleryKey = it
                 }
 
-                else -> NovelReaderSettings(
-                    preferences = preferences,
-                    volume = volume,
-                    currentLine = location.line,
-                    onPreferences = actions.preferences
+                else -> if (settingsDraft != null) NovelReaderSettings(
+                    preferences = settingsDraft.value,
+                    onPreferences = { settingsDraft.value = it }
                 )
             }
         }
@@ -759,23 +784,23 @@ private fun NovelReaderBody(
     }
     if (seek) {
         val initialProgress = rememberSaveable { fraction }
-        var targetProgress by rememberSaveable { mutableFloatStateOf(initialProgress) }
+        val progressSlider = rememberSliderState(initialProgress)
         if (LocalRouteActive.current) AppAlertDialog(
             onDismissRequest = { seek = false },
             title = { Text("跳转阅读进度", color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Column {
-                    Text("本卷进度 ${(targetProgress * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+                    Text("本卷进度 ${(progressSlider.value * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
                     Slider(
-                        value = targetProgress,
-                        onValueChange = { targetProgress = it },
+                        state = progressSlider,
+                        onValueChange = { progressSlider.value = it },
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "本卷阅读进度" }
                     )
                 }
             },
             confirmButton = {
                 DialogActionButton("跳转", {
-                    if (targetProgress != initialProgress) navigate(document.locationAtProgress(targetProgress))
+                    if (progressSlider.value != initialProgress) navigate(document.locationAtProgress(progressSlider.value))
                     seek = false
                 })
             },
@@ -952,7 +977,6 @@ private fun NovelReaderSettingsPreview() {
                 NovelSheetHeader("阅读设置") {}
                 NovelReaderSettings(
                     preferences = preferences,
-                    volume = remember { previewNovelVolume() },
                     onPreferences = { preferences = it }
                 )
             }

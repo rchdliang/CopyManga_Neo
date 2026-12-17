@@ -10,11 +10,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocaleList
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -31,11 +35,13 @@ import com.rchdliang.copymanga_neo.domain.reading.NovelReaderPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
-import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 internal fun novelFont(value: String): FontFamily = when (value) {
     "SERIF" -> FontFamily.Serif
@@ -63,21 +69,30 @@ internal data class NovelPagination(
     val complete: Boolean = false
 )
 
-/** 每次重排使用独立测量器；先发布可读页面，后台继续排版，并可随设置变更取消。 */
+internal fun NovelReaderPage.covers(document: NovelReaderDocument, location: NovelReaderLocation): Boolean =
+    if (document.imageItem(location.section) != null) {
+        blocks.any { (it.entry as? NovelReaderEntry.Image)?.section?.key == location.section }
+    } else containsText(location.line, location.character)
+
+/** Skiko 保持在界面协程分帧排版，Android 使用后台测量。位置变化只影响发布时机。 */
 @Composable
 internal fun rememberNovelPagination(
     document: NovelReaderDocument,
     preferences: NovelReaderPreferences,
     widthPx: Int,
-    heightPx: Int
+    heightPx: Int,
+    location: NovelReaderLocation = NovelReaderLocation()
 ): NovelPagination {
+    val background = LocalNovelReaderPlatform.current?.supportsBackgroundTextMeasurement == true
+    val latestLocation by rememberUpdatedState(location)
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
+    val locales = LocalLocaleList.current
     val style = novelTextStyle(preferences)
     val measurer =
-        remember(document, preferences, style, widthPx, heightPx, density, resolver, direction) {
-            TextMeasurer(resolver, density, direction, cacheSize = 0)
+        remember(document, preferences, style, widthPx, heightPx, density, resolver, locales, direction) {
+            TextMeasurer(resolver, locales, density, direction, cacheSize = 0)
         }
     val spacing = with(density) { preferences.paragraphSpacing.dp.roundToPx() }
     val preview = LocalInspectionMode.current
@@ -97,11 +112,16 @@ internal fun rememberNovelPagination(
             } else NovelPagination()
         )
     }
-    LaunchedEffect(measurer, widthPx, heightPx) {
+    LaunchedEffect(measurer, background, preview) {
         if (preview || widthPx <= 0 || heightPx <= 0) return@LaunchedEffect
-        val pages = withContext(Dispatchers.Default) {
-            paginateNovel(document, measurer, style, widthPx, heightPx, spacing) { pages ->
-                withContext(Dispatchers.Main) { result = NovelPagination(pages) }
+        val pages = withContext(if (background) Dispatchers.Default else EmptyCoroutineContext) {
+            paginateNovel(
+                document, measurer, style, widthPx, heightPx, spacing,
+                frameBound = !background,
+                priority = { it.covers(document, latestLocation) }
+            ) { pages ->
+                if (background) withContext(Dispatchers.Main) { result = NovelPagination(pages) }
+                else result = NovelPagination(pages)
             }
         }
         result = NovelPagination(pages, true)
@@ -109,7 +129,7 @@ internal fun rememberNovelPagination(
     return result
 }
 
-/** 改编 Kixyu 的真实文字测量分页；保留空行和全部字符，不删去原始行间空白。 */
+/** 改编 Kixyu 的真实文字测量分页。只在页首省略整行空白，不裁剪正文缩进。 */
 internal suspend fun paginateNovel(
     document: NovelReaderDocument,
     measurer: TextMeasurer,
@@ -117,20 +137,44 @@ internal suspend fun paginateNovel(
     widthPx: Int,
     heightPx: Int,
     spacingPx: Int,
+    frameBound: Boolean = false,
+    priority: (NovelReaderPage) -> Boolean = { false },
     publish: suspend (List<NovelReaderPage>) -> Unit = {}
 ): List<NovelReaderPage> {
+    // IDE 预览没有帧时钟，必须同步完成。单次 Skia 测量不可中断，在调用边界检查预算。
+    var slice = if (frameBound) TimeSource.Monotonic.markNow() else null
+    suspend fun checkpoint() {
+        currentCoroutineContext().ensureActive()
+        val start = slice ?: return
+        if (start.elapsedNow() >= 3.milliseconds) {
+            withFrameNanos { }
+            slice = TimeSource.Monotonic.markNow()
+        }
+    }
+    val constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1))
+    suspend fun measure(text: String, start: Int, end: Int): TextLayoutResult {
+        checkpoint()
+        val layout = measurer.measure(
+            text.substring(start, end), style, overflow = TextOverflow.Clip, constraints = constraints
+        )
+        checkpoint()
+        return layout
+    }
     val pages = mutableListOf<NovelReaderPage>()
     var blocks = mutableListOf<NovelPageBlock>()
+    var leadingBlankLines = IntRange.EMPTY
     var used = 0
     suspend fun flush() {
         if (blocks.isEmpty()) return
-        pages += NovelReaderPage(blocks.toList())
+        val page = NovelReaderPage(blocks.toList(), leadingBlankLines)
+        pages += page
+        leadingBlankLines = IntRange.EMPTY
         blocks = mutableListOf()
         used = 0
-        if (pages.size == 1 || pages.size % 16 == 0) publish(pages.toList())
+        if (pages.size == 1 || pages.size % 16 == 0 || priority(page)) publish(pages.toList())
     }
     for (entry in document.entries) {
-        currentCoroutineContext().ensureActive()
+        checkpoint()
         if (entry is NovelReaderEntry.Image) {
             val imageHeight = (widthPx * 1.15f).toInt().coerceIn(1, heightPx)
             if (used + imageHeight + spacingPx > heightPx && blocks.isNotEmpty()) flush()
@@ -144,21 +188,20 @@ internal suspend fun paginateNovel(
         val text = entry.text.ifEmpty { "\u00a0" }
         var offset = 0
         while (offset < text.length) {
-            currentCoroutineContext().ensureActive()
+            // 上一页不足一行时会 flush 后重试，必须在重试时也判断页首。
+            if (blocks.isEmpty() && entry.text.isBlank()) {
+                val first = if (leadingBlankLines.isEmpty()) entry.line else leadingBlankLines.first
+                leadingBlankLines = first..entry.line
+                break
+            }
             val available = (heightPx - used).coerceAtLeast(0)
             var end = (offset + 4096).coerceAtMost(text.length)
             if (end < text.length && text[end].isLowSurrogate() && text[end - 1].isHighSurrogate()) end--
-            var layout = measurer.measure(
-                text.substring(offset, end), style, overflow = TextOverflow.Clip,
-                constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1))
-            )
+            var layout = measure(text, offset, end)
             while (end < text.length && layout.size.height <= available) {
                 end = (offset + (end - offset) * 2).coerceAtMost(text.length)
                 if (end < text.length && text[end].isLowSurrogate() && text[end - 1].isHighSurrogate()) end--
-                layout = measurer.measure(
-                    text.substring(offset, end), style, overflow = TextOverflow.Clip,
-                    constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1))
-                )
+                layout = measure(text, offset, end)
             }
             var fitting = -1
             for (line in 0 until layout.lineCount) {
@@ -189,7 +232,7 @@ internal suspend fun paginateNovel(
         }
     }
     flush()
-    return pages.ifEmpty { listOf(NovelReaderPage(emptyList())) }
+    return pages.ifEmpty { listOf(NovelReaderPage(emptyList(), leadingBlankLines)) }
 }
 
 /** Preview pagination has no suspending publisher; execute it synchronously without JVM runBlocking. */

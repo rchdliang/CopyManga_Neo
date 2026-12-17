@@ -352,20 +352,16 @@ private fun NovelPagedViewport(
     val density = LocalDensity.current
     val gutter = if (columns == 2) 16f else 0f
     val leafWidth = (widthDp - gutter) / columns
+    val topPadding = 8.dp
+    val bottomPadding = 12.dp
     val contentWidthPx =
         with(density) { (leafWidth - preferences.margin * 2).coerceAtLeast(1f).dp.roundToPx() }
-    val contentHeightPx = with(density) { (heightDp - 24f).coerceAtLeast(1f).dp.roundToPx() }
-    val pagination = rememberNovelPagination(document, preferences, contentWidthPx, contentHeightPx)
-    val pages = pagination.pages
-    val ready = pagination.complete || pages.any { page ->
-        page.blocks.any { block ->
-            when (val entry = block.entry) {
-                is NovelReaderEntry.Image -> entry.section.key == location.section
-                is NovelReaderEntry.Text -> document.imageItem(location.section) == null &&
-                        block.containsSource(location.line, location.character)
-            }
-        }
+    val contentHeightPx = with(density) {
+        (heightDp.dp.roundToPx() - topPadding.roundToPx() - bottomPadding.roundToPx()).coerceAtLeast(1)
     }
+    val pagination = rememberNovelPagination(document, preferences, contentWidthPx, contentHeightPx, location)
+    val pages = pagination.pages
+    val ready = pagination.complete || pages.any { it.covers(document, location) }
     val pager =
         rememberPagerState(pageCount = { ((pages.size + columns - 1) / columns).coerceAtLeast(1) })
     var applied by remember(
@@ -478,7 +474,10 @@ private fun NovelPagedViewport(
                         Column(
                             Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = preferences.margin.dp, vertical = 12.dp)
+                                .padding(
+                                    start = preferences.margin.dp, end = preferences.margin.dp,
+                                    top = topPadding, bottom = bottomPadding
+                                )
                         ) {
                             page?.blocks?.forEach { block ->
                                 when (val entry = block.entry) {

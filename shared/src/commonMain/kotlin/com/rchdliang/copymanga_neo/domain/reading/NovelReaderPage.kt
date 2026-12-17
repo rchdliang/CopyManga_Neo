@@ -21,7 +21,14 @@ data class NovelPageBlock(
     }
 }
 
-data class NovelReaderPage(val blocks: List<NovelPageBlock>)
+data class NovelReaderPage(
+    val blocks: List<NovelPageBlock>,
+    // 页首省略的空行仍属于本页，保留原始书签和进度坐标。
+    val leadingBlankLines: IntRange = IntRange.EMPTY
+) {
+    fun containsText(line: Int, character: Int): Boolean =
+        line in leadingBlankLines || blocks.any { it.containsSource(line, character) }
+}
 
 fun novelPageFor(pages: List<NovelReaderPage>, line: Int, character: Int, section: String): Int {
     if (section.isNotEmpty()) {
@@ -30,9 +37,7 @@ fun novelPageFor(pages: List<NovelReaderPage>, line: Int, character: Int, sectio
         }
         if (imagePage >= 0) return imagePage
     }
-    val exact = pages.indexOfFirst { page ->
-        page.blocks.any { it.containsSource(line, character) }
-    }
+    val exact = pages.indexOfFirst { it.containsText(line, character) }
     if (exact >= 0) return exact
     val following = pages.indexOfFirst { page ->
         page.blocks.any {

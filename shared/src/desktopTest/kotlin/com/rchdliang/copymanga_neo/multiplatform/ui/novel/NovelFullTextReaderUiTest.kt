@@ -48,19 +48,25 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NovelFullTextReaderUiTest {
+    @Test fun iosVolumeStartScrollsAwayWhileEveryPagedColumnKeepsItsTopInset() =
+        verifyVolumeStartAndPagedTopInset(ios = true)
+
+    @Test fun displayCutoutScrollsAwayWhileEveryPagedColumnKeepsItsTopInset() =
+        verifyVolumeStartAndPagedTopInset(ios = false)
+
     @OptIn(InternalTestApi::class, InternalComposeUiApi::class)
-    @Test fun iosVolumeStartScrollsAwayWhileEveryPagedColumnKeepsItsTopInset() {
+    private fun verifyVolumeStartAndPagedTopInset(ios: Boolean) {
         val systemBarShown = mutableStateOf(false)
         val fullscreenTop = mutableStateOf(62)
         val insets = object : PlatformWindowInsets {
-            override val displayCutout = PlatformInsets(getTop = { if (systemBarShown.value) 80 else fullscreenTop.value })
-            override val statusBars = displayCutout
+            override val statusBars = PlatformInsets(getTop = { if (systemBarShown.value) 80 else fullscreenTop.value })
+            override val displayCutout = if (ios) statusBars else PlatformInsets(getTop = { fullscreenTop.value })
         }
         val host = DesktopPlatformHost()
-        val ios = object : NovelReaderPlatform by host {
+        val readerPlatform = if (ios) object : NovelReaderPlatform by host {
             @Composable override fun fullscreenTextTopInset(showSystemBars: Boolean): Dp =
                 rememberFullscreenTextTopInset { !showSystemBars && !systemBarShown.value }
-        }
+        } else host
         val lines = (0..199).map { "正文段落-" + it.toString().padStart(3, '0') }
         val volume = previewNovelVolume().copy(sections = emptyList(),
             document = NovelTextDocument.decode(lines.joinToString("\n").encodeToByteArray(), "UTF-8"))
@@ -69,7 +75,7 @@ class NovelFullTextReaderUiTest {
         val reports = mutableListOf<NovelReaderLocation>()
         runInternalSkikoComposeUiTest(width = 900, height = 640, windowInsets = insets) {
             setContent {
-                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides ios) {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides readerPlatform) {
                     MaterialTheme {
                         NovelReaderContent(state.value, preferences.value, actions = NovelReaderActions(position = { reports += it }))
                     }
@@ -112,7 +118,7 @@ class NovelFullTextReaderUiTest {
                         .fetchSemanticsNodes().any { it.config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f }
                     pager && columnTops().size == count && onAllNodes(hasText(lines[0], substring = true)).fetchSemanticsNodes().isNotEmpty()
                 }
-                columnTops().forEach { assertEquals(74f, it, 1f) }
+                columnTops().forEach { assertEquals(70f, it, 1f) }
                 onRoot().performTouchInput { swipeLeft() }
                 waitUntil(timeoutMillis = 10_000) {
                     (reports.lastOrNull()?.line ?: 0) > 0 && onAllNodes(hasText(lines[0], substring = true))
@@ -120,7 +126,7 @@ class NovelFullTextReaderUiTest {
                 }
                 val next = columnTops()
                 assertEquals(count, next.size)
-                next.forEach { assertEquals(74f, it, 1f) }
+                next.forEach { assertEquals(70f, it, 1f) }
             }
             runOnIdle {
                 preferences.value = preferences.value.copy(mode = "SCROLL")
