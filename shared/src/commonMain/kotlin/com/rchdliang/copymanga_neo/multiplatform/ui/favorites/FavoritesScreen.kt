@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -75,6 +76,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -300,7 +303,11 @@ fun FavoritesContent(
                     }
 
                     else -> {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val compactWindow = isCompactComicWindow(maxWidth)
+                            val columns = ((maxWidth - 16.dp + 8.dp) / 128.dp).toInt().coerceAtLeast(1)
+                            val cardWidth = (maxWidth - 16.dp - 8.dp * (columns - 1)) / columns
+                            val compactCard = isCompactComicCard(cardWidth, compactWindow)
                             MouseDragLazyVerticalGrid(
                                 state = activeGrid,
                                 columns = GridCells.Adaptive(120.dp),
@@ -341,6 +348,7 @@ fun FavoritesContent(
                                             statusColor = statusColor,
                                             isSelected = entry.collectId in uiState.selectedIds,
                                             selectionMode = uiState.isSelectionMode,
+                                            compactOverlay = compactCard,
                                             onClick = {
                                                 if (uiState.isSelectionMode) onToggleSelection(entry.collectId)
                                                 else onNovelClick(book.path)
@@ -387,6 +395,7 @@ fun FavoritesContent(
                                         isSelected = isSelected,
                                         sharedTransitionKey = if (uiState.isSelectionMode) null else "bookshelf:${comic.pathWord}",
                                         comicPathWord = comic.pathWord,
+                                        compactOverlay = compactCard,
                                         onClick = {
                                             if (uiState.isSelectionMode) {
                                                 onToggleSelection(favorite.uuid)

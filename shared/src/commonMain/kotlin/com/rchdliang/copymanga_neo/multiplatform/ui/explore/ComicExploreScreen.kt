@@ -58,6 +58,8 @@ import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShareAction
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 排行、更新、专题和筛选共用的漫画发现页面。 */
@@ -188,10 +190,17 @@ fun ComicExploreContent(
                     ExploreSection.RANKS
                 )
                 val topicsOnly = state.topic == null && state.section == ExploreSection.TOPICS
+                val compactWindow = isCompactComicWindow(maxWidth)
+                val isComicCardGrid = state.topic == null && !topicsOnly && !horizontalCards
+                val horizontalPadding = if (isComicCardGrid && compactWindow) 10.dp else 16.dp
+                val horizontalSpacing = if (state.topic != null) 16.dp else if (isComicCardGrid && compactWindow) 6.dp else 8.dp
+                val verticalSpacing = if (state.topic != null) 24.dp else if (isComicCardGrid && compactWindow) 10.dp else 12.dp
                 val columns = if (topicsOnly) ((maxWidth - 32.dp) / 360.dp).toInt().coerceAtLeast(1)
                 else if (state.topic != null) ((maxWidth - 16.dp) / 152.dp).toInt().coerceAtLeast(2)
                 else if (horizontalCards) ((maxWidth - 32.dp) / 340.dp).toInt().coerceAtLeast(1)
-                else comicGridColumns(maxWidth - 32.dp)
+                else comicGridColumns(maxWidth - horizontalPadding * 2, horizontalSpacing)
+                val cardWidth = (maxWidth - horizontalPadding * 2 - horizontalSpacing * (columns - 1)) / columns
+                val compactCard = isCompactComicCard(cardWidth, compactWindow)
                 ActiveRouteLaunchedEffect(
                     state.nextOffset,
                     state.isLoading,
@@ -213,9 +222,9 @@ fun ComicExploreContent(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (state.topic != null) 16.dp else 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (state.topic != null) 24.dp else 12.dp)
+                    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(verticalSpacing)
                 ) {
                     state.topic?.let { topic ->
                         item(key = "topic_header", span = { GridItemSpan(maxLineSpan) }) {
@@ -297,6 +306,7 @@ fun ComicExploreContent(
                                 subtitle = comic.author?.firstOrNull()?.name,
                                 sharedTransitionKey = "explore-${state.section.route}:${comic.pathWord}",
                                 comicPathWord = comic.pathWord,
+                                compactOverlay = compactCard,
                                 onClick = { onComicClick(comic.pathWord) },
                                 modifier = Modifier.fillMaxWidth()
                             )

@@ -79,8 +79,10 @@ fun ComicCard(
     novelPreview: com.rchdliang.copymanga_neo.domain.model.NovelBook? = null,
     rank: Int? = null,
     coverKind: DownloadKind? = null,
-    showExpandedCoverLabels: Boolean = true
+    showExpandedCoverLabels: Boolean = true,
+    compactOverlay: Boolean = false
 ) {
+    val cardShape = if (compactOverlay) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
     val instance = remember { Any().toString() }
@@ -134,7 +136,7 @@ fun ComicCard(
                 bounds = next
             }
             .graphicsLayer { if (!floating && presentation?.expandedId == instance) alpha = 0f }
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShape)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -146,7 +148,8 @@ fun ComicCard(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
                                 subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverKind,
-                                showCoverLabels = showExpandedCoverLabels
+                                showCoverLabels = showExpandedCoverLabels,
+                                compactOverlay = compactOverlay
                             )
                         )
                     }
@@ -157,11 +160,11 @@ fun ComicCard(
             ComicPending(comicPathWord, Modifier.fillMaxSize())
         } else {
             Surface(
-                shape = MaterialTheme.shapes.large,
+                shape = cardShape,
                 tonalElevation = 1.dp,
                 modifier = containerTransitionModifier
                     .matchParentSize()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(cardShape)
             ) {}
 
             ComicCoverImage(
@@ -175,35 +178,41 @@ fun ComicCard(
                 contentScale = ContentScale.Crop,
                 modifier = coverTransitionModifier
                     .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(cardShape),
+                shape = cardShape
             )
 
             Surface(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(8.dp)) {
+                Column(
+                    if (compactOverlay) Modifier.padding(horizontal = 5.dp, vertical = 4.dp)
+                    else Modifier.padding(8.dp)
+                ) {
                     Text(
                         text = metadataText(name),
                         minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (compactOverlay) MaterialTheme.typography.titleSmall
+                        else MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     subtitle?.takeUnless { blocked }?.let { sub ->
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(if (compactOverlay) 2.dp else 4.dp))
                         Text(
                             text = sub,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = if (compactOverlay) MaterialTheme.typography.labelSmall
+                            else MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     statusText?.takeUnless { blocked }?.let { status ->
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(if (compactOverlay) 1.dp else 2.dp))
                         Text(
                             text = metadataText(status),
                             maxLines = 1,
@@ -216,10 +225,12 @@ fun ComicCard(
             }
         }
 
+        val badgePadding = if (compactOverlay) 4.dp else 6.dp
+
         if (rank != null && visibility == ComicCoverVisibility.VISIBLE) {
             Text(
                 text = "# $rank",
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(badgePadding)
                     .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelSmall,
@@ -232,7 +243,7 @@ fun ComicCard(
             val colors = MaterialTheme.colorScheme
             val isNovel = coverKind == DownloadKind.NOVEL
             MetadataPill(
-                if (isNovel) "小说" else "漫画", Modifier.align(Alignment.TopEnd).padding(6.dp),
+                if (isNovel) "小说" else "漫画", Modifier.align(Alignment.TopEnd).padding(badgePadding),
                 compact = true, shape = MaterialTheme.shapes.extraSmall,
                 containerColor = if (isNovel) colors.tertiary else colors.primary,
                 contentColor = if (isNovel) colors.onTertiary else colors.onPrimary
@@ -256,6 +267,21 @@ fun ComicCard(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, name = "组件 - 漫画卡片（手机紧凑）", widthDp = 120)
+@Composable
+private fun CompactComicCardPreview() {
+    CopyManga_NeoTheme {
+        ComicCard(
+            name = "拔出圣剑的勇者变成了女孩子",
+            cover = null,
+            subtitle = "福岡太郎",
+            onClick = {},
+            compactOverlay = true,
+            modifier = Modifier.padding(4.dp)
+        )
     }
 }
 

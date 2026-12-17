@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
@@ -59,6 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -72,6 +76,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TopicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.floor
@@ -220,13 +226,17 @@ fun HomeContent(
     val isRefreshing = uiState.isLoading || novels.loading
     // 网络结果与过滤流分开发布；过滤未就绪时保留固定分区，避免晚到内容插到当前锚点上方。
     val awaitingComics = uiState.error == null && (uiState.isLoading || !uiState.filterReady)
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val compact = isCompactComicWindow(windowWidth)
+    val outerHorizontalPadding = if (compact) 8.dp else 16.dp
 
     Column(modifier = modifier.fillMaxSize().startupLayout(trace, "home")) {
         SearchEntryBar(
             onClick = onNavigateToSearch,
+            compact = compact,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = outerHorizontalPadding, vertical = if (compact) 6.dp else 8.dp)
         )
 
         ExpressivePullToRefreshBox(
@@ -307,9 +317,9 @@ fun HomeContent(
                         state = pageScroll,
                         modifier = Modifier
                             .fillMaxSize().startupLayout(trace, "home_list")
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = outerHorizontalPadding),
                         contentPadding = PaddingValues(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
                     ) {
                         uiState.filterWarning?.let { warning ->
                             item(key = "filter_warning") {
@@ -318,7 +328,10 @@ fun HomeContent(
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                                        .padding(
+                                            horizontal = if (compact) 0.dp else 8.dp,
+                                            vertical = if (compact) 4.dp else 8.dp
+                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(16.dp),
@@ -358,7 +371,8 @@ fun HomeContent(
                                 initialLoading = awaitingComics && HomeShelf.RECOMMENDED !in uiState.readyShelves,
                                 filterReady = HomeShelf.RECOMMENDED in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
-                                onLoadMore = onLoadMore
+                                onLoadMore = onLoadMore,
+                                compact = compact
                             )
                         }
                         item(key = "novels") {
@@ -367,7 +381,8 @@ fun HomeContent(
                                 onNovelClick,
                                 onMoreNovels,
                                 onNovelRetry,
-                                novelsScroll
+                                novelsScroll,
+                                compact = compact
                             )
                         }
                         if (showHomeSection(
@@ -381,7 +396,8 @@ fun HomeContent(
                                 "home-hot",
                                 onComicClick,
                                 listState = hotScroll,
-                                initialLoading = awaitingComics
+                                initialLoading = awaitingComics,
+                                compact = compact
                             )
                         }
                         if (showHomeSection(
@@ -404,7 +420,8 @@ fun HomeContent(
                                 initialLoading = awaitingComics && HomeShelf.NEWEST !in uiState.readyShelves,
                                 filterReady = HomeShelf.NEWEST in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
-                                onLoadMore = onLoadMore
+                                onLoadMore = onLoadMore,
+                                compact = compact
                             )
                         }
                         if (showHomeSection(
@@ -433,7 +450,8 @@ fun HomeContent(
                                 rankAudience = uiState.rankAudience,
                                 rankPeriod = uiState.rankPeriod,
                                 onRankAudienceSelected = onRankAudienceSelected,
-                                onRankPeriodSelected = onRankPeriodSelected
+                                onRankPeriodSelected = onRankPeriodSelected,
+                                compact = compact
                             )
                         }
                         if (showHomeSection(
@@ -450,7 +468,8 @@ fun HomeContent(
                                 refreshing = isRefreshing,
                                 onLoadMore = onLoadMoreTopics,
                                 onTopicClick = { onNavigateToTopic(it.pathWord, it.title) },
-                                onMore = { onNavigateToExplore("topics") })
+                                onMore = { onNavigateToExplore("topics") },
+                                compact = compact)
                         }
                         if (showHomeSection(
                                 uiState.finishComics.size,
@@ -472,7 +491,8 @@ fun HomeContent(
                                 initialLoading = awaitingComics && HomeShelf.FINISHED !in uiState.readyShelves,
                                 filterReady = HomeShelf.FINISHED in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
-                                onLoadMore = onLoadMore
+                                onLoadMore = onLoadMore,
+                                compact = compact
                             )
                         }
                     }
@@ -486,7 +506,8 @@ fun HomeContent(
 @Composable
 private fun SearchEntryBar(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val trace = LocalStartupTrace.current
     val finishSearch = trace.begin("search_entry_compose")
@@ -498,7 +519,7 @@ private fun SearchEntryBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = if (compact) 14.dp else 16.dp)
         ) {
             Icon(
                 Icons.Default.Search,
@@ -518,19 +539,44 @@ private fun SearchEntryBar(
 
 /** 漫画、小说和专题共用分区表面与内容留白。 */
 @Composable
-private fun HomeSectionContainer(content: @Composable ColumnScope.() -> Unit) {
+private fun HomeSectionContainer(
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = if (compact) RoundedCornerShape(20.dp) else MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(16.dp), content = content)
+        Column(
+            Modifier.padding(vertical = if (compact) 12.dp else 16.dp),
+            content = content
+        )
     }
 }
 
+private fun homeSectionHorizontalPadding(compact: Boolean): Dp =
+    if (compact) 8.dp else 12.dp
+
+private fun homeSectionCardSpacing(compact: Boolean): Dp =
+    if (compact) 8.dp else 12.dp
+
+@Composable
+private fun rememberHomeBookCardWidth(
+    containerMaxWidthPx: Int,
+    horizontalPadding: Dp,
+    cardSpacing: Dp,
+    visibleCards: Int
+): Dp = with(LocalDensity.current) {
+    val padPx = horizontalPadding.roundToPx()
+    val gapPx = cardSpacing.roundToPx()
+    val availablePx = (containerMaxWidthPx - padPx * 2 - gapPx * (visibleCards - 1)).coerceAtLeast(0)
+    ((availablePx + visibleCards - 1) / visibleCards).toDp()
+}
+
 /** 漫画和小说预览使用相同的封面尺寸与列数。 */
-private fun homeBookColumns(width: Dp): Int =
-    floor(((width + 8.dp) / 128.dp).toDouble()).toInt().coerceAtLeast(3)
+private fun homeBookColumns(width: Dp, spacing: Dp = 8.dp): Int =
+    floor(((width + spacing) / (120.dp + spacing)).toDouble()).toInt().coerceAtLeast(3)
 
 /** 完成且无内容、无后续页的分区不保留空骨架；分页对象存在本身不代表还有内容。 */
 private fun showHomeSection(
@@ -560,25 +606,37 @@ private fun HomeComicSection(
     rankPeriod: String = "day",
     onRankAudienceSelected: (String) -> Unit = {},
     onRankPeriodSelected: (String) -> Unit = {},
-    initialLoading: Boolean = false
+    initialLoading: Boolean = false,
+    compact: Boolean = false
 ) {
-    HomeSectionContainer {
+    val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
+    HomeSectionContainer(compact = compact) {
         HomeSectionHeader(
             title,
             onMore,
             if (ranked) rankAudience else null,
-            onRankAudienceSelected
+            onRankAudienceSelected,
+            modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
         )
         if (ranked) {
             HomeRankChoices(
                 rankPeriod,
-                onRankPeriodSelected
+                onRankPeriodSelected,
+                horizontalPadding = sectionHorizontalPadding
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val visibleCards = homeBookColumns(maxWidth)
-            val cardWidth = (maxWidth - 8.dp * (visibleCards - 1)) / visibleCards
+            val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
+            val cardSpacing = homeSectionCardSpacing(compact)
+            val visibleCards = homeBookColumns(contentWidth, cardSpacing)
+            val cardWidth = rememberHomeBookCardWidth(
+                constraints.maxWidth,
+                sectionHorizontalPadding,
+                cardSpacing,
+                visibleCards
+            )
+            val compactCard = isCompactComicCard(cardWidth, compact)
             ActiveRouteLaunchedEffect(shelf, visibleCards) {
                 if (shelf != null) onViewportChanged(shelf, visibleCards)
             }
@@ -618,6 +676,9 @@ private fun HomeComicSection(
                 ranked = ranked,
                 rankPositions = rankPositions,
                 cardWidth = cardWidth,
+                cardSpacing = cardSpacing,
+                compactOverlay = compactCard,
+                contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
                 placeholderCount = if (initialLoading || paging?.nextOffset != null || paging?.isLoading == true)
                     (visibleCards - comics.size).coerceAtLeast(0) else 0,
                 state = listState,
@@ -625,7 +686,10 @@ private fun HomeComicSection(
             )
         }
         if (paging?.error != null) {
-            TextButton(onClick = { if (shelf != null) onLoadMore(shelf, false) }) {
+            TextButton(
+                onClick = { if (shelf != null) onLoadMore(shelf, false) },
+                modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
+            ) {
                 Text("加载更多失败，点击重试", color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -637,12 +701,13 @@ private fun HomeSectionHeader(
     title: String,
     onMore: (() -> Unit)?,
     rankAudience: String? = null,
-    onRankAudienceSelected: (String) -> Unit = {}
+    onRankAudienceSelected: (String) -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     // 整行保留点击区域，但悬停/按下反馈只画在“查看更多”上，避免桌面端整行高亮。
     val moreInteraction = remember { MutableInteractionSource() }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = moreInteraction,
@@ -697,10 +762,13 @@ private fun HomeSectionHeader(
 @Composable
 private fun HomeRankChoices(
     period: String,
-    onPeriodSelected: (String) -> Unit
+    onPeriodSelected: (String) -> Unit,
+    horizontalPadding: Dp = 16.dp
 ) {
     Row(
-        modifier = Modifier.horizontalScrollWithMouse(rememberScrollState()),
+        modifier = Modifier
+            .horizontalScrollWithMouse(rememberScrollState())
+            .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val periods = listOf(
@@ -725,16 +793,28 @@ private fun HomeTopicsSection(
     onTopicClick: (ComicTopic) -> Unit,
     onMore: () -> Unit,
     initialLoading: Boolean = false,
-    refreshing: Boolean = false
+    refreshing: Boolean = false,
+    compact: Boolean = false
 ) {
-    HomeSectionContainer {
-        HomeSectionHeader("漫画专题", onMore)
-        Spacer(Modifier.height(12.dp))
+    val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
+    HomeSectionContainer(compact = compact) {
+        HomeSectionHeader(
+            "漫画专题",
+            onMore,
+            modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
+        )
+        Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val visibleCards = ((maxWidth + 12.dp) / 280.dp).toInt().coerceAtLeast(1)
+            val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
+            val visibleCards = ((contentWidth + 12.dp) / 280.dp).toInt().coerceAtLeast(1)
             val cardWidth = if (visibleCards == 1 && topics.size > 1)
-                (maxWidth * 0.9f).coerceAtMost(360.dp)
-            else (maxWidth - 12.dp * (visibleCards - 1)) / visibleCards
+                (contentWidth * 0.9f).coerceAtMost(360.dp)
+            else rememberHomeBookCardWidth(
+                constraints.maxWidth,
+                sectionHorizontalPadding,
+                12.dp,
+                visibleCards
+            )
             ActiveRouteLaunchedEffect(
                 topics.size,
                 visibleCards,
@@ -754,6 +834,7 @@ private fun HomeTopicsSection(
             }
             MouseDragLazyRow(
                 state = listState,
+                contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
             ) {
@@ -796,17 +877,27 @@ private fun ComicGrid(
     ranked: Boolean = false,
     rankPositions: Map<String, Int> = emptyMap(),
     cardWidth: Dp = 120.dp,
+    cardSpacing: Dp = 8.dp,
+    compactOverlay: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     placeholderCount: Int = 0,
     state: LazyListState = rememberLazyListState()
 ) {
     // 首次加载只有一屏静态占位，不建立嵌套懒列表；真实内容仍保留原 LazyRow 和滚动状态。
     if (comics.isEmpty() && placeholderCount > 0) {
-        HomePlaceholderRow(placeholderCount, cardWidth, modifier = modifier)
+        HomePlaceholderRow(
+            count = placeholderCount,
+            cardWidth = cardWidth,
+            cardSpacing = cardSpacing,
+            compactOverlay = compactOverlay,
+            modifier = modifier.padding(contentPadding)
+        )
         return
     }
+    val placeholderShape = if (compactOverlay) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
     MouseDragLazyRow(
-        contentPadding = PaddingValues(0.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(cardSpacing),
         state = state,
         modifier = modifier
     ) {
@@ -824,27 +915,39 @@ private fun ComicGrid(
                 comicPathWord = comic.pathWord,
                 enableExpansion = true,
                 showExpandedCoverLabels = false,
+                compactOverlay = compactOverlay,
                 onClick = { onComicClick(comic.pathWord) },
                 modifier = Modifier.width(cardWidth)
             )
         }
         items(placeholderCount, key = { "placeholder-$it" }) {
-            HomeBookPlaceholder(cardWidth)
+            HomeBookPlaceholder(cardWidth, shape = placeholderShape)
         }
     }
 }
 
 @Composable
-private fun HomePlaceholderRow(count: Int, cardWidth: Dp, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(count) { HomeBookPlaceholder(cardWidth) }
+private fun HomePlaceholderRow(
+    count: Int,
+    cardWidth: Dp,
+    cardSpacing: Dp = 8.dp,
+    compactOverlay: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val shape = if (compactOverlay) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(cardSpacing)) {
+        repeat(count) { HomeBookPlaceholder(cardWidth, shape = shape) }
     }
 }
 
 @Composable
-private fun HomeBookPlaceholder(cardWidth: Dp, aspectRatio: Float = 3f / 4f) {
+private fun HomeBookPlaceholder(
+    cardWidth: Dp,
+    aspectRatio: Float = 3f / 4f,
+    shape: Shape = MaterialTheme.shapes.large
+) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .width(cardWidth)
@@ -1113,24 +1216,47 @@ private fun HomeRiskDialogPreview() {
 @Composable
 private fun HomeNovelSection(
     state: HomeNovelUiState, onOpen: (String) -> Unit, onMore: () -> Unit, onRetry: () -> Unit,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    compact: Boolean = false
 ) {
-    HomeSectionContainer {
-        HomeSectionHeader("轻小说", onMore)
-        Spacer(Modifier.height(12.dp))
+    val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
+    val rowContentPadding = PaddingValues(horizontal = sectionHorizontalPadding)
+    HomeSectionContainer(compact = compact) {
+        HomeSectionHeader(
+            "轻小说",
+            onMore,
+            modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
+        )
+        Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         when {
             state.books.isNotEmpty() || state.loading -> BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val count = homeBookColumns(maxWidth)
-                val width = (maxWidth - 8.dp * (count - 1)) / count
-                if (state.books.isEmpty()) HomePlaceholderRow(count, width)
+                val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
+                val cardSpacing = homeSectionCardSpacing(compact)
+                val count = homeBookColumns(contentWidth, cardSpacing)
+                val width = rememberHomeBookCardWidth(
+                    constraints.maxWidth,
+                    sectionHorizontalPadding,
+                    cardSpacing,
+                    count
+                )
+                val compactCard = isCompactComicCard(width, compact)
+                if (state.books.isEmpty()) HomePlaceholderRow(
+                    count,
+                    width,
+                    cardSpacing,
+                    compactCard,
+                    modifier = Modifier.padding(rowContentPadding)
+                )
                 else MouseDragLazyRow(
                     state = listState,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = rowContentPadding,
+                    horizontalArrangement = Arrangement.spacedBy(cardSpacing),
                     modifier = Modifier
                 ) {
                     items(state.books, key = { it.path }) { book ->
                         NovelTransitionCard(
                             book = book, source = "home", showExpandedCoverLabels = false,
+                            compactOverlay = compactCard,
                             modifier = Modifier.width(width), onClick = { onOpen(book.path) })
                     }
                 }
@@ -1138,11 +1264,15 @@ private fun HomeNovelSection(
 
             state.error == null -> EmptyContent(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
-                title = "暂无轻小说"
+                title = "暂无轻小说",
+                modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
             )
         }
         if (state.error != null) {
-            TextButton(onClick = onRetry) {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
+            ) {
                 Text("${state.error}，点击重试", color = MaterialTheme.colorScheme.primary)
             }
         }

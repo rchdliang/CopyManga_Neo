@@ -23,7 +23,8 @@ fun NovelTransitionCard(
     selectionMode: Boolean = false,
     statusText: String? = null,
     statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    showExpandedCoverLabels: Boolean = true
+    showExpandedCoverLabels: Boolean = true,
+    compactOverlay: Boolean = false
 ) {
     if (compact) ComicCard(
         name = displayBookTitle(book.path, book.name),
@@ -39,7 +40,8 @@ fun NovelTransitionCard(
         onClick = onClick,
         isSelected = isSelected,
         onLongClick = onLongClick,
-        modifier = modifier
+        modifier = modifier,
+        compactOverlay = compactOverlay
     )
     else SearchBookRow(
         name = displayBookTitle(book.path, book.name), cover = book.cover,

@@ -98,6 +98,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicContainerSharedBounds
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCoverSharedElement
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberComicSharedTransitionClick
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
@@ -480,13 +482,19 @@ internal fun ComicResultsGrid(
         state.searchResults.size, onMore
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (state.compactLayout) GridCells.Fixed(comicGridColumns(maxWidth - 32.dp))
+        val compactWindow = isCompactComicWindow(maxWidth)
+        val horizontalPadding = if (state.compactLayout && compactWindow) 10.dp else 16.dp
+        val gridSpacing = if (state.compactLayout && compactWindow) 6.dp else 12.dp
+        val columnCount = if (state.compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing) else 1
+        val cardWidth = (maxWidth - horizontalPadding * 2 - gridSpacing * (columnCount - 1)) / columnCount
+        val compactCard = isCompactComicCard(cardWidth, compactWindow)
+        val columns = if (state.compactLayout) GridCells.Fixed(columnCount)
         else GridCells.Adaptive(360.dp)
         MouseDragLazyVerticalGrid(
             columns = columns, state = grid, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            verticalArrangement = Arrangement.spacedBy(gridSpacing)
         ) {
             item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { header() }
             items(state.searchResults, key = { it.pathWord }) { comic ->
@@ -496,6 +504,7 @@ internal fun ComicResultsGrid(
                     subtitle = comic.author?.firstOrNull()?.name,
                     comicPathWord = comic.pathWord,
                     enableExpansion = enableExpansion,
+                    compactOverlay = compactCard,
                     sharedTransitionKey = "$transitionGroup:${comic.pathWord}",
                     onClick = { onComic(comic.pathWord) }
                 ) else SearchComicCard(comic, onClick = { onComic(comic.pathWord) }, transitionKey = "$transitionGroup:${comic.pathWord}")

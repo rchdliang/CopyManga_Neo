@@ -1,0 +1,207 @@
+package com.rchdliang.copymanga_neo.multiplatform.ui.home
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
+import com.rchdliang.copymanga_neo.domain.model.Author
+import com.rchdliang.copymanga_neo.domain.model.ComicSummary
+import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
+class HomeCompactLayoutUiTest {
+    private val sampleComics = listOf(
+        ComicSummary(
+            name = "拔出圣剑的勇者变成了女孩子",
+            pathWord = "sword-hero",
+            cover = null,
+            author = listOf(Author("福岡太郎", "fukuoka")),
+            females = null,
+            males = null,
+            theme = null,
+            popular = null,
+            authorAlias = null
+        ),
+        ComicSummary(
+            name = "脑洞少女上原同学初恋中",
+            pathWord = "uehara-san",
+            cover = null,
+            author = listOf(Author("ほとむら", "hotomura")),
+            females = null,
+            males = null,
+            theme = null,
+            popular = null,
+            authorAlias = null
+        ),
+        ComicSummary(
+            name = "绝对城学长的妖怪学讲座",
+            pathWord = "zettaijou",
+            cover = null,
+            author = listOf(Author("峰守ひろかず", "minemori")),
+            females = null,
+            males = null,
+            theme = null,
+            popular = null,
+            authorAlias = null
+        ),
+        ComicSummary(
+            name = "人形机器人玛丽 Plus",
+            pathWord = "marie-plus",
+            cover = null,
+            author = listOf(Author("あきもと明希", "akimoto")),
+            females = null,
+            males = null,
+            theme = null,
+            popular = null,
+            authorAlias = null
+        ),
+        ComicSummary(
+            name = "无用圣女的异世界美食之旅",
+            pathWord = "saint-gourmet",
+            cover = null,
+            author = listOf(Author("米織", "yoneori")),
+            females = null,
+            males = null,
+            theme = null,
+            popular = null,
+            authorAlias = null
+        )
+    )
+
+    @Test
+    fun phoneHomeUsesCompactHorizontalPaddingAndShowsLongTitlesWithoutHeavyOverlay() =
+        runSkikoComposeUiTest(size = Size(384f, 854f)) {
+            var touchSlop = 0f
+            setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalInspectionMode provides true
+                ) {
+                    touchSlop = LocalViewConfiguration.current.touchSlop
+                    CopyManga_NeoTheme(dynamicColor = false) {
+                        Surface {
+                            HomeContent(
+                                uiState = HomeUiState(
+                                    recComicList = sampleComics,
+                                    filterReady = true,
+                                    readyShelves = setOf(HomeShelf.RECOMMENDED)
+                                ),
+                                onComicClick = {},
+                                onNavigateToSearch = {},
+                                onRefresh = {}
+                            )
+                        }
+                    }
+                }
+            }
+
+            val firstTitle = sampleComics.first().name
+            val firstCardNode = onNode(hasClickAction() and hasText(firstTitle))
+            val firstCardBounds = firstCardNode
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertEquals(16f, firstCardBounds.left.value, 0.5f)
+            assertEquals(112f, firstCardBounds.width.value, 0.5f)
+
+            val fourthTitle = sampleComics[3].name
+            val fourthIdleNodes = onAllNodes(hasClickAction() and hasText(fourthTitle)).fetchSemanticsNodes()
+            assertTrue(
+                fourthIdleNodes.all { it.boundsInRoot.width <= 0f },
+                "Expected 4th card to stay hidden at rest, got ${fourthIdleNodes.map { it.boundsInRoot }}"
+            )
+
+            val firstTitleNode = onNodeWithText(firstTitle, useUnmergedTree = true).assertIsDisplayed()
+            val firstTitleBounds = firstTitleNode.getBoundsInRoot()
+            val overlayHeight = firstCardBounds.bottom - (firstTitleBounds.top - 4.dp)
+            val overlayRatio = overlayHeight / firstCardBounds.height
+            assertTrue(overlayRatio <= 0.46f, "Expected overlayRatio <= 0.46f, got $overlayRatio")
+
+            sampleComics.take(3).forEach { comic ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                onNodeWithText(comic.name, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                assertEquals(14.sp, layout.layoutInput.style.fontSize, comic.name)
+                assertFalse(layout.hasVisualOverflow, "Title unexpectedly overflowed: ${comic.name}")
+            }
+
+            // 向左轻滑 4dp：首卡可滑入 8dp 留白区不被遮挡，同时第 4 张卡片开始露出。
+            onNode(hasClickAction() and hasText(sampleComics[1].name)).performTouchInput {
+                down(center)
+                moveBy(Offset(-(touchSlop + 4f), 0f))
+                advanceEventTime(500L)
+                up()
+            }
+            waitForIdle()
+            val scrolledBounds = firstCardNode.getBoundsInRoot()
+            assertTrue(
+                scrolledBounds.left >= 8.dp && scrolledBounds.left < 16.dp,
+                "Expected scrolled left in [8.dp, 16.dp), got ${scrolledBounds.left}"
+            )
+            onNode(hasClickAction() and hasText(fourthTitle)).assertIsDisplayed()
+        }
+
+    @Test
+    fun tabletHomeKeepsStandardHorizontalPaddingAndTypography() =
+        runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalInspectionMode provides true
+                ) {
+                    CopyManga_NeoTheme(dynamicColor = false) {
+                        Surface {
+                            HomeContent(
+                                uiState = HomeUiState(
+                                    recComicList = sampleComics,
+                                    filterReady = true,
+                                    readyShelves = setOf(HomeShelf.RECOMMENDED)
+                                ),
+                                onComicClick = {},
+                                onNavigateToSearch = {},
+                                onRefresh = {}
+                            )
+                        }
+                    }
+                }
+            }
+
+            val firstTitle = sampleComics.first().name
+            val firstCardBounds = onNode(hasClickAction() and hasText(firstTitle))
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertEquals(28f, firstCardBounds.left.value, 0.5f)
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            onNodeWithText(firstTitle, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(16.sp, layout.layoutInput.style.fontSize)
+        }
+}

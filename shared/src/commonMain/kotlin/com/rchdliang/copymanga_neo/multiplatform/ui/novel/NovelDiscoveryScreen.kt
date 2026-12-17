@@ -47,6 +47,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.GridLoadMoreEffec
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import com.rchdliang.copymanga_neo.multiplatform.ui.search.AllTagsScreen
 import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchCategorySelector
 import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchOptionRow
@@ -121,13 +123,19 @@ private fun NovelDiscovery(
         applySystemInsets = false
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compactWindow = isCompactComicWindow(maxWidth)
+            val horizontalPadding = if (compactLayout && compactWindow) 10.dp else 16.dp
+            val gridSpacing = if (compactLayout && compactWindow) 6.dp else 12.dp
+            val columnCount = if (compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing) else 1
+            val cardWidth = (maxWidth - horizontalPadding * 2 - gridSpacing * (columnCount - 1)) / columnCount
+            val compactCard = isCompactComicCard(cardWidth, compactWindow)
             MouseDragLazyVerticalGrid(
                 state = grid,
-                columns = if (compactLayout) GridCells.Fixed(comicGridColumns(maxWidth - 32.dp))
+                columns = if (compactLayout) GridCells.Fixed(columnCount)
                 else GridCells.Adaptive(360.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,6 +211,7 @@ private fun NovelDiscovery(
                 items(state.books, key = { it.path }) { book ->
                     NovelTransitionCard(
                         book = book, source = "browse", compact = compactLayout,
+                        compactOverlay = compactCard,
                         onClick = { onOpen(book.path) })
                 }
                 if (state.books.isNotEmpty()) item(

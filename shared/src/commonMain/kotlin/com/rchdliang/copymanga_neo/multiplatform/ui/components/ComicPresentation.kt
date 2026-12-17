@@ -46,7 +46,8 @@ internal data class ComicExpansion(
     val id: String, val path: String, val name: String, val cover: String?,
     val subtitle: String?, val status: String?, val bounds: Rect, val onClick: () -> Unit,
     val novel: NovelBook? = null, val rank: Int? = null, val coverKind: DownloadKind? = null,
-    val showCoverLabels: Boolean = true
+    val showCoverLabels: Boolean = true,
+    val compactOverlay: Boolean = false
 )
 
 internal data class ComicPresentationContext(
@@ -159,6 +160,7 @@ internal fun BookPresentationHost(
                 }
                 val startX = selected.bounds.left - origin.x
                 val startY = selected.bounds.top - origin.y
+                val cardShape = if (selected.compactOverlay) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
                 Row(
                     Modifier
                         .offset {
@@ -170,8 +172,8 @@ internal fun BookPresentationHost(
                         .width(coverWidth + (fullWidth - coverWidth) * progress.value)
                         .height(height)
                         .zIndex(10f)
-                        .shadow(8.dp, MaterialTheme.shapes.large)
-                        .clip(MaterialTheme.shapes.large)
+                        .shadow(8.dp, cardShape)
+                        .clip(cardShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { clearPreview(); selected.onClick() }) {
                     if (selected.showCoverLabels) ComicCard(
@@ -187,12 +189,14 @@ internal fun BookPresentationHost(
                         coverKind = selected.coverKind,
                         comicPathWord = selected.path,
                         modifier = Modifier.width(coverWidth),
-                        floating = true
+                        floating = true,
+                        compactOverlay = selected.compactOverlay
                     ) else ComicCoverImage(
                         path = selected.path,
                         model = selected.cover,
                         contentDescription = metadataText(selected.name),
-                        modifier = Modifier.width(coverWidth).fillMaxHeight()
+                        modifier = Modifier.width(coverWidth).fillMaxHeight(),
+                        shape = cardShape
                     )
                     val informationModifier = Modifier
                             .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -258,10 +262,11 @@ internal fun ComicCoverImage(
     path: String?, model: Any?, contentDescription: String?, modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     error: androidx.compose.ui.graphics.painter.Painter? = null,
-    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null
+    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.large
 ) {
     val visibility = comicVisibility(path)
-    Box(modifier.clip(MaterialTheme.shapes.large)) {
+    Box(modifier.clip(shape)) {
         if (visibility == ComicCoverVisibility.PENDING) ComicPending(
             path,
             Modifier.matchParentSize()
