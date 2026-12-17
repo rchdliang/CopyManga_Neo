@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,11 @@ interface UiPlatform {
     @Composable fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBars
     /** iOS reports its rounded corners and home indicator through the window safe area. */
     val readerInfoUsesSafeArea: Boolean get() = false
+    /**
+     * 仅收紧底部导航栏自身使用的底部安全区（iOS 全面屏 34dp 安全区与 NavigationBar 80dp 内部底边距叠加后会显得过空）；
+     * 内容区仍消费完整的底部安全区，避免子页面重复避让。
+     */
+    val bottomNavigationBarInsetReduction: Dp get() = 0.dp
     val supportsPredictiveBack: Boolean get() = false
     val supportsScreenOrientation: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)

@@ -407,6 +407,12 @@ internal fun MainNavigationShell(
         val finishSubcompose = trace.begin("navigation_shell_subcompose")
         val expanded = maxWidth >= 840.dp
         val landscapePhone = isPhone && maxWidth > maxHeight
+        val bottomInsetReduction = LocalUiPlatform.current?.bottomNavigationBarInsetReduction ?: 0.dp
+        val navigationBarInsets = if (bottomInsetReduction > 0.dp) {
+            bottomNavigationInsets.exclude(WindowInsets(bottom = bottomInsetReduction))
+        } else {
+            bottomNavigationInsets
+        }
         // A tab's saveable keys must keep the same composition position on both sides of the breakpoint.
         Row(Modifier.fillMaxSize()) {
             if (expanded) {
@@ -421,7 +427,7 @@ internal fun MainNavigationShell(
                         .background(MaterialTheme.colorScheme.surface)
                 ) { content() }
                 if (!expanded) {
-                    NavigationBar(windowInsets = bottomNavigationInsets, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    NavigationBar(windowInsets = navigationBarInsets, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         MainTab.entries.forEach { tab ->
                             NavigationBarItem(selected = current == tab, onClick = { onSelect(tab) },
                                 icon = { TabIcon(tab, current == tab, updates) }, label = { Text(tab.title) })

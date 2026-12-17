@@ -18,7 +18,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackDispatcher
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -190,6 +194,34 @@ class AdaptiveNavigationRailTest {
             "Icon and label must transition before collapse completes: $collapsingGap")
         assertTrue(kotlin.math.abs(onNodeWithTag("content").getBoundsInRoot().left.value - collapsed) < 1f)
     }
+
+    @Test fun bottomNavigationBarInsetReductionTrimsBarWithoutLeakingInsetsToContent() =
+        runSkikoComposeUiTest(size = Size(393f, 852f)) {
+            val platform = object : UiPlatform {
+                override val backDispatcher = UiBackDispatcher()
+                override val bottomNavigationBarInsetReduction: Dp = 18.dp
+                override suspend fun shareText(title: String, text: String) = Result.success(Unit)
+                override fun formatDate(epochMilliseconds: Long) = ""
+            }
+            val bottomSafeArea = WindowInsets(bottom = 34.dp)
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f), LocalUiPlatform provides platform) {
+                    MaterialTheme {
+                        MainNavigationShell(MainTab.HOME, {}, false, null, 0, bottomNavigationInsets = bottomSafeArea) {
+                            Box(Modifier.fillMaxSize().testTag("shell-content")) {
+                                Box(Modifier.fillMaxSize().windowInsetsPadding(bottomSafeArea).testTag("padded-child"))
+                            }
+                        }
+                    }
+                }
+            }
+            val shellBottom = onNodeWithTag("shell-content").getBoundsInRoot().bottom
+            val childBottom = onNodeWithTag("padded-child").getBoundsInRoot().bottom
+            // 852 - (80 + (34 - 18)) = 756
+            assertEquals(852.dp - (80.dp + 16.dp), shellBottom)
+            // 内容区仍消费完整的 34.dp 底部安全区，子容器不会再叠加未消费的 18.dp。
+            assertEquals(shellBottom, childBottom)
+        }
 
     private fun ComposeUiTest.saveRender(name: String) {
         val pixels = onRoot().captureToImage().toPixelMap()

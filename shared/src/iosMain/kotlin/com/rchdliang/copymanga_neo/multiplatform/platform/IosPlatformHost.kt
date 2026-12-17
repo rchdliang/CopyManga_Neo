@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.domain.repository.BackupInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.data.export.portable.IosExportDestinations
 import com.rchdliang.copymanga_neo.domain.model.ComicExportLocation
 import com.rchdliang.copymanga_neo.domain.model.nativeShareResult
@@ -53,6 +54,7 @@ class IosPlatformHost(
     override val notificationSettingsUnavailableReason: String? = null
     override val coverImageQuality = skiaCoverImageQuality
     override val readerInfoUsesSafeArea = true
+    override val bottomNavigationBarInsetReduction: Dp = 18.dp
     override val backDispatcher = UiBackDispatcher()
     @Composable override fun isPhone(): Boolean =
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
