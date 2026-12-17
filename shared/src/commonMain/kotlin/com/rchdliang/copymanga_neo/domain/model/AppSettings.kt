@@ -4,6 +4,21 @@ package com.rchdliang.copymanga_neo.domain.model
 enum class AppThemeMode { SYSTEM, LIGHT, DARK }
 
 @kotlinx.serialization.Serializable
+enum class AppColorStyle { TONAL_SPOT, VIBRANT, EXPRESSIVE, NEUTRAL, MONOCHROME }
+
+@kotlinx.serialization.Serializable
+enum class AppColorSpec { DEFAULT, SPEC_2021, SPEC_2025 }
+
+@kotlinx.serialization.Serializable
+data class AppThemePalette(
+    val followSystemColor: Boolean = true,
+    val seedRgb: Int? = null,
+    val style: AppColorStyle = AppColorStyle.TONAL_SPOT,
+    val pureBlack: Boolean = false,
+    val spec: AppColorSpec = AppColorSpec.DEFAULT
+)
+
+@kotlinx.serialization.Serializable
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val wifiOnlyDownloads: Boolean = false,
@@ -15,5 +30,7 @@ data class AppSettings(
     val simplifyChinese: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val predictiveBackEnabled: Boolean = true,
-    val simplifyNovelText: Boolean = true
+    val simplifyNovelText: Boolean = true,
+    val themePalette: AppThemePalette = AppThemePalette(),
+    val ignoredUpdateBuild: Int? = null
 )

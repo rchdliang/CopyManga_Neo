@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.AppSettings
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
+import com.rchdliang.copymanga_neo.domain.model.AppThemePalette
 import com.rchdliang.copymanga_neo.domain.model.ReaderPreferences
 import com.rchdliang.copymanga_neo.domain.model.StorageUsage
 import com.rchdliang.copymanga_neo.domain.repository.AppSettingsRepository
@@ -92,6 +93,8 @@ class SettingsViewModel(
     fun setAutoCheckUpdates(enabled: Boolean) = save { repository.setAutoCheckUpdates(enabled) }
 
     fun setThemeMode(mode: AppThemeMode) = save { repository.setThemeMode(mode) }
+    fun updateThemePalette(transform: (AppThemePalette) -> AppThemePalette) =
+        save { repository.updateThemePalette(transform) }
     fun setPredictiveBackEnabled(enabled: Boolean) = save { repository.setPredictiveBackEnabled(enabled) }
     fun setSimplifyNovelText(enabled: Boolean) = save { repository.setSimplifyNovelText(enabled) }
     fun setSimplifyChinese(enabled: Boolean) = save {

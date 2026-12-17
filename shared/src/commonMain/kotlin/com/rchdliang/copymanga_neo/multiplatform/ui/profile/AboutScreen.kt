@@ -62,7 +62,8 @@ internal fun AboutScreen(
         autoCheckEnabled = !settings.isLoading && !settings.isSaving,
         autoCheckError = settings.error,
         onAutoCheckUpdatesChange = settingsViewModel::setAutoCheckUpdates,
-        onOpenLibraries = onOpenLibraries
+        onOpenLibraries = onOpenLibraries,
+        onIgnoreUpdate = viewModel::ignoreUpdate
     )
 }
 
@@ -76,7 +77,8 @@ internal fun AboutPage(
     autoCheckEnabled: Boolean = true,
     autoCheckError: String? = null,
     onAutoCheckUpdatesChange: (Boolean) -> Unit = {},
-    onOpenLibraries: () -> Unit = {}
+    onOpenLibraries: () -> Unit = {},
+    onIgnoreUpdate: (() -> Unit)? = null
 ) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val toast = LocalToastHost.current
@@ -109,7 +111,9 @@ internal fun AboutPage(
         }
     }
     if (LocalRouteActive.current) state.update?.let { release ->
-        AppUpdateDialog(release, onDismissUpdate)
+        AppUpdateDialog(
+            release, onDismissUpdate, onIgnoreVersion = onIgnoreUpdate, ignoringVersion = state.ignoringUpdate
+        )
     }
 }
 

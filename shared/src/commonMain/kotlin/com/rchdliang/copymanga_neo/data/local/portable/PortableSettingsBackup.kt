@@ -97,6 +97,7 @@ class PortableSettingsBackup(
 
     private suspend fun applyPreferences(value: SettingsBackup) {
         settings.setThemeMode(value.settings.themeMode).fold({}, { throw it })
+        settings.updateThemePalette { value.settings.themePalette }.fold({}, { throw it })
         settings.setPredictiveBackEnabled(value.settings.predictiveBackEnabled).fold({}, { throw it })
         settings.setSimplifyChinese(value.settings.simplifyChinese).fold({}, { throw it })
         settings.setSimplifyNovelText(value.settings.simplifyNovelText).fold({}, { throw it })

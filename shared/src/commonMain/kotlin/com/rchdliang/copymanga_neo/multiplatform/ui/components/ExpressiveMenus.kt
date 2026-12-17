@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
@@ -26,23 +27,74 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+private val MenuShadowPadding = 12.dp
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private class ShadowPaddedMenuPosition(
+    private val delegate: DropdownMenuPopupPositionProvider,
+    private val padding: Int
+) : DropdownMenuPopupPositionProvider {
+    override var transformOrigin by mutableStateOf(TransformOrigin.Center)
+        private set
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val menuSize = IntSize(
+            (popupContentSize.width - 2 * padding).coerceAtLeast(0),
+            (popupContentSize.height - 2 * padding).coerceAtLeast(0)
+        )
+        val position = delegate.calculatePosition(anchorBounds, windowSize, layoutDirection, menuSize)
+        val origin = delegate.transformOrigin
+        transformOrigin = TransformOrigin(
+            (padding + origin.pivotFractionX * menuSize.width) / popupContentSize.width.coerceAtLeast(1),
+            (padding + origin.pivotFractionY * menuSize.height) / popupContentSize.height.coerceAtLeast(1)
+        )
+        return position - IntOffset(padding, padding)
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExpressiveMenuPopup(
     expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit
 ) {
-    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismissRequest,
-        modifier = Modifier.windowLayerBack(onDismissRequest)) {
+    val basePosition = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.Below)
+    val shadowPaddingPx = with(LocalDensity.current) { MenuShadowPadding.roundToPx() }
+    val position = remember(basePosition, shadowPaddingPx) {
+        ShadowPaddedMenuPosition(basePosition, shadowPaddingPx)
+    }
+    val dismiss by rememberUpdatedState(onDismissRequest)
+    DropdownMenuPopup(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        popupPositionProvider = position,
+        modifier = Modifier.windowLayerBack(onDismissRequest)
+    ) {
         val focus = LocalFocusManager.current
         val input = LocalInputModeManager.current
         WindowLayerClipboard {
             Column(
-                modifier = Modifier.onPreviewKeyEvent { event ->
+                modifier = Modifier.pointerInput(shadowPaddingPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (down.position.x < shadowPaddingPx || down.position.x >= size.width - shadowPaddingPx ||
+                            down.position.y < shadowPaddingPx || down.position.y >= size.height - shadowPaddingPx
+                        ) {
+                            down.consume()
+                            dismiss()
+                        }
+                    }
+                }.padding(horizontal = MenuShadowPadding).onPreviewKeyEvent { event ->
                     when {
                         event.key == Key.Escape && event.type == KeyEventType.KeyUp -> { onDismissRequest(); true }
                         event.type == KeyEventType.KeyDown && (event.key == Key.DirectionDown || event.key == Key.DirectionUp) -> {
@@ -52,7 +104,7 @@ private fun ExpressiveMenuPopup(
                         }
                         else -> false
                     }
-                }.verticalScrollWithMouse(rememberScrollState()),
+                }.verticalScrollWithMouse(rememberScrollState()).padding(vertical = MenuShadowPadding),
                 verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
                 content = content
             )
@@ -106,23 +158,34 @@ internal fun <T> AnchoredSelectionMenu(
     row: @Composable (openMenu: () -> Unit) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
-    var press by remember { mutableStateOf<IntOffset?>(null) }
+    var pendingPress by remember { mutableStateOf<IntOffset?>(null) }
+    var anchor by remember { mutableStateOf(IntOffset.Zero) }
     var area by remember { mutableStateOf(IntSize.Zero) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val inset = with(LocalDensity.current) { 20.dp.roundToPx() }
     Box(Modifier.fillMaxWidth().onSizeChanged { area = it }.pointerInput(enabled) {
         if (enabled) awaitEachGesture {
             val point = awaitFirstDown(requireUnconsumed = false).position
-            press = IntOffset(point.x.roundToInt(), point.y.roundToInt())
+            pendingPress = IntOffset(point.x.roundToInt(), point.y.roundToInt())
+            try {
+                do {
+                    val event = awaitPointerEvent()
+                } while (event.changes.any { it.pressed })
+            } finally {
+                pendingPress = null
+            }
         }
     }) {
-        row { open = true }
-        val anchor = press ?: IntOffset(if (rtl) inset else (area.width - inset).coerceAtLeast(0), area.height)
+        row {
+            anchor = pendingPress
+                ?: IntOffset(if (rtl) inset else (area.width - inset).coerceAtLeast(0), area.height)
+            open = true
+        }
         Box(Modifier.align(Alignment.TopStart)
             .absoluteOffset { IntOffset(if (rtl) anchor.x - area.width else anchor.x, anchor.y) }.size(0.dp)) {
             AppSelectionMenu(
                 expanded = open && enabled && LocalRouteActive.current,
-                onDismissRequest = { open = false; press = null },
+                onDismissRequest = { open = false },
                 choices = choices, selected = selected, label = label, tagPrefix = tagPrefix, onSelect = onSelect
             )
         }

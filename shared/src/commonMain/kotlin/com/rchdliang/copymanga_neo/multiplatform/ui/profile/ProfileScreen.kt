@@ -181,6 +181,7 @@ private fun ProfileScreenContent(
                 onNavigateBack = back,
                 onNavigateToData = { open(ProfilePage.DATA) },
                 onNavigateToAbout = { open(ProfilePage.ABOUT) },
+                onOpenTheme = { open(ProfilePage.THEME) },
                 embedded = true, onOpenDestination = openSettings,
                 overviewLayout = { readingAndDownloads, appPreferences ->
                     ProfileMainPage(
@@ -250,6 +251,8 @@ private fun ProfileScreenContent(
                 onNavigateToData = { open(ProfilePage.DATA) },
                 onNavigateToAbout = { open(ProfilePage.ABOUT) }
             )
+
+            ProfilePage.THEME -> AppearanceThemeScreen(services.settings, back)
 
             ProfilePage.ABOUT -> AboutScreen(
                 viewModel = services.about,

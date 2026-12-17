@@ -22,7 +22,7 @@ import com.rchdliang.copymanga_neo.multiplatform.app.PredictiveNavigationHost
 import com.rchdliang.copymanga_neo.multiplatform.app.RouteLifecycleScope
 
 internal enum class ProfilePage {
-    MAIN, HISTORY, READING, DOWNLOADS, BLACKLIST, NETWORK, NETWORK_ADVANCED,
+    MAIN, HISTORY, READING, DOWNLOADS, THEME, BLACKLIST, NETWORK, NETWORK_ADVANCED,
     ABOUT, THIRD_PARTY_LIBRARIES, DATA, DIAGNOSTIC_LOGS, LOCAL_LIBRARY
 }
 

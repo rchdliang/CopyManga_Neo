@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.domain.repository
 
 import com.rchdliang.copymanga_neo.domain.model.AppSettings
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
+import com.rchdliang.copymanga_neo.domain.model.AppThemePalette
 import com.rchdliang.copymanga_neo.domain.model.HomeRankPreferences
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import kotlinx.coroutines.flow.Flow
@@ -9,7 +10,9 @@ import kotlinx.coroutines.flow.Flow
 interface AppSettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun setAutoCheckUpdates(enabled: Boolean): Result<Unit>
+    suspend fun setIgnoredUpdateBuild(build: Int): Result<Unit>
     suspend fun setThemeMode(mode: AppThemeMode): Result<Unit>
+    suspend fun updateThemePalette(transform: (AppThemePalette) -> AppThemePalette): Result<Unit>
     suspend fun setPredictiveBackEnabled(enabled: Boolean): Result<Unit>
     suspend fun setWifiOnlyDownloads(enabled: Boolean): Result<Unit>
     suspend fun setBlurNovelIllustrationPreviews(enabled: Boolean): Result<Unit>

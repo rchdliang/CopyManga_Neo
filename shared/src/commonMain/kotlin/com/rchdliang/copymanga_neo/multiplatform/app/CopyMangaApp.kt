@@ -248,7 +248,9 @@ fun CopyMangaApp(
     val share = models.get("application") { startupTrace.measureSync("share_model") { ShareViewModel(repositories.shares) } }
     val session = models.get("application") { startupTrace.measureSync("session_model") { MainSessionModel(repositories.users, startupTrace) } }
     LaunchedEffect(session, shellDrawn) { if (shellDrawn) session.start() }
-    val updateModel = models.get("application", "automatic-update") { AboutViewModel(repositories.appInfo) }
+    val updateModel = models.get("application", "automatic-update") {
+        AboutViewModel(repositories.appInfo, repositories.appSettings)
+    }
     val updateState by updateModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(updateModel, shellDrawn) {
         if (shellDrawn) updateModel.checkAutomatically(platforms.buildInfo.versionCode, preferences.autoCheckUpdates)
@@ -279,14 +281,20 @@ fun CopyMangaApp(
         LocalReaderCtrlWheelPinchSteps provides platforms.reader.ctrlWheelPinchStepsPerDoubling,
         LocalNovelReaderPlatform provides platforms.novel, LocalComicExportPlatform provides platforms.export) {
         MetadataTextHost(preferences.simplifyChinese, repositories.chineseDictionary, simplifyNovelText = preferences.simplifyNovelText) {
-            CopyManga_NeoTheme(darkTheme = dark) {
+            CopyManga_NeoTheme(darkTheme = dark, palette = preferences.themePalette) {
                 val colors = MaterialTheme.colorScheme
                 SideEffect { repositories.startupTrace.palette("shell", colors.primary.value, colors.surface.value) }
                 AppToastHost {
                     updateState.update?.let { release ->
-                        AppUpdateDialog(release, updateModel::dismissUpdate)
+                        AppUpdateDialog(
+                            release, updateModel::dismissUpdate,
+                            onIgnoreVersion = updateModel::ignoreUpdate, ignoringVersion = updateState.ignoringUpdate
+                        )
                     }
                     val toast = LocalToastHost.current
+                    LaunchedEffect(updateState.message) {
+                        updateState.message?.let { toast.showToast(it); updateModel.clearMessage() }
+                    }
                     LaunchedEffect(platforms.ui) {
                         platforms.ui.toastMessages.collect { toast.showToast(it) }
                     }
@@ -673,7 +681,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 models.get(route.id) { ProfileViewModel(r.users, r.blacklist, r.network, r.appSettings, autoStart = false) },
                 ProfileUiServices(p.profile, p.buildInfo,
                     models.get(route.id) { SettingsViewModel(r.appSettings, r.readerPreferences, r.storage, r.chineseDictionary) },
-                    models.get(route.id) { AboutViewModel(r.appInfo) },
+                    models.get(route.id) { AboutViewModel(r.appInfo, r.appSettings) },
                     models.get(route.id) { SettingsBackupViewModel(r.backup, p.profile, it) },
                     models.get(route.id) { NetworkSettingsViewModel(r.network) },
                     models.get(route.id) { NetworkLogViewModel(r.networkLog, p.profile, it) },

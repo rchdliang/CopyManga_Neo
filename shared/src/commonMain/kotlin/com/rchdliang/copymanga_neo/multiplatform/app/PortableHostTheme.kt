@@ -32,7 +32,7 @@ fun PortableHostTheme(
         AppThemeMode.LIGHT -> false
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    CopyManga_NeoTheme(darkTheme = dark, dynamicColor = false) {
+    CopyManga_NeoTheme(darkTheme = dark, palette = preferences.themePalette) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, content = content)
     }
 }

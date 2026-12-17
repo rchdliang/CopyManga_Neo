@@ -140,6 +140,7 @@ kotlin {
             implementation(libs.compose.multiplatform.resources)
             implementation(libs.compose.multiplatform.ui.tooling.preview)
             implementation(libs.compose.multiplatform.material3)
+            implementation(libs.material.kolor)
             implementation(libs.compose.multiplatform.material.icons.extended)
             implementation(libs.multiplatform.lifecycle.viewmodel.compose)
             implementation(libs.multiplatform.lifecycle.runtime.compose)

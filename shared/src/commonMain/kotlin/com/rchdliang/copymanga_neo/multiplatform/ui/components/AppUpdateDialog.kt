@@ -2,7 +2,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -28,7 +28,9 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 fun AppUpdateDialog(
     release: AppRelease,
     onDismiss: () -> Unit,
-    downloadTarget: AppReleaseTarget? = LocalUiPlatform.current?.appReleaseTarget
+    downloadTarget: AppReleaseTarget? = LocalUiPlatform.current?.appReleaseTarget,
+    onIgnoreVersion: (() -> Unit)? = null,
+    ignoringVersion: Boolean = false
 ) {
     val uri = LocalUriHandler.current
     val toast = LocalToastHost.current
@@ -59,7 +61,11 @@ fun AppUpdateDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, androidx.compose.ui.Alignment.End)) {
+                onIgnoreVersion?.let {
+                    TextButton(onClick = it, enabled = !ignoringVersion) { Text("忽略此版本") }
+                }
+                TextButton(onClick = onDismiss) { Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 downloads.forEach { (label, url) ->
                     TextButton(onClick = {
                         runCatching { uri.openUri(url) }.recoverCatching { error ->
@@ -70,9 +76,6 @@ fun AppUpdateDialog(
                     }) { Text(label, color = MaterialTheme.colorScheme.primary) }
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     )
 }
@@ -97,7 +100,7 @@ internal val appUpdatePreviewRelease = AppRelease(
 internal fun AppUpdateDialogPreviewContent(darkTheme: Boolean, onDismiss: () -> Unit = {}) {
     CopyManga_NeoTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface(Modifier.fillMaxSize()) {
-            AppUpdateDialog(appUpdatePreviewRelease, onDismiss)
+            AppUpdateDialog(appUpdatePreviewRelease, onDismiss, onIgnoreVersion = onDismiss)
         }
     }
 }

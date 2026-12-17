@@ -35,6 +35,7 @@ composeBom = "2026.12.00"
 material3 = "1.5.0"
 kotlinxCollectionsImmutable = "0.5.2"
 composeMaterial3 = "1.13.0"
+materialKolor = "6.1.0"
 composeMaterialIconsExtended = "1.7.3"
 multiplatformNavigation = "2.10.0"
 multiplatformNavigationEvent = "1.1.0"
@@ -46,6 +47,7 @@ filekit = "0.17.1"
 
 [libraries]
 compose-multiplatform-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMaterial3" }
+material-kolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 compose-multiplatform-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "composeMaterialIconsExtended" }
 multiplatform-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "multiplatformNavigation" }
 multiplatform-navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "multiplatformNavigationEvent" }

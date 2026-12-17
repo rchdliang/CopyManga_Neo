@@ -24,6 +24,24 @@ class AppUpdateDialogPreviewTest {
     @Test fun lightPreviewOpensTheReleasePage() = renderPreview(false)
     @Test fun darkPreviewCanBeDismissed() = renderPreview(true)
 
+    @Test fun ignoreVersionIsReachableWithBothWindowsDownloadsOnNarrowScreens() =
+        runSkikoComposeUiTest(size = Size(320f, 640f)) {
+            var ignored = 0
+            val release = appUpdatePreviewRelease.copy(assets = listOf(
+                AppReleaseAsset("CopyMangaNeo_windows_1.2.3+234_x64_portable.zip", "https://example.invalid/app.zip"),
+                AppReleaseAsset("CopyMangaNeo_windows_1.2.3+234_x64_setup.exe", "https://example.invalid/app.exe")
+            ))
+            setContent {
+                CopyManga_NeoTheme {
+                    AppUpdateDialog(release, {}, AppReleaseTarget.Windows("x64"), onIgnoreVersion = { ignored++ })
+                }
+            }
+            onNodeWithText("ZIP").assertIsDisplayed()
+            onNodeWithText("EXE").assertIsDisplayed()
+            onNodeWithText("忽略此版本").assertIsDisplayed().performClick()
+            assertEquals(1, ignored)
+        }
+
     @Test fun androidGithubButtonOpensTheMatchingApkDirectly() = runSkikoComposeUiTest {
         val name = "CopyMangaNeo_android_1.2.3-1a2b3c4+234_arm64-v8a.apk"
         val download = "https://github.com/rchdliang/CopyManga_Neo/releases/download/v1.2.3/$name"

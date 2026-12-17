@@ -37,7 +37,11 @@ class PortableAppSettings(private val storage: DocumentStorage) : AppSettingsRep
     override val settings: Flow<AppSettings> = document.state.map { it.app.copy(comicImageConcurrency = it.app.comicImageConcurrency.coerceIn(1, 10), comicDownloadLimitKiB = it.app.comicDownloadLimitKiB.coerceAtLeast(0)) }
     suspend fun initialize() = document.ensureLoaded()
     override suspend fun setAutoCheckUpdates(enabled: Boolean) = document.update { it.copy(app = it.app.copy(autoCheckUpdates = enabled)) }
+    override suspend fun setIgnoredUpdateBuild(build: Int) =
+        document.update { it.copy(app = it.app.copy(ignoredUpdateBuild = build)) }
     override suspend fun setThemeMode(mode: AppThemeMode) = document.update { it.copy(app = it.app.copy(themeMode = mode)) }
+    override suspend fun updateThemePalette(transform: (AppThemePalette) -> AppThemePalette) =
+        document.update { it.copy(app = it.app.copy(themePalette = transform(it.app.themePalette))) }
     override suspend fun setPredictiveBackEnabled(enabled: Boolean) = document.update {
         it.copy(app = it.app.copy(predictiveBackEnabled = enabled))
     }

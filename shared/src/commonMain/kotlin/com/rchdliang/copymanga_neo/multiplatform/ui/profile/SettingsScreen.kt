@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +80,7 @@ internal fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToAbout: () -> Unit = {},
     onNavigateToData: () -> Unit = {},
+    onOpenTheme: () -> Unit = {},
     viewModel: SettingsViewModel,
     destination: SettingsDestination = SettingsDestination.OVERVIEW,
     embedded: Boolean = false,
@@ -101,10 +101,8 @@ internal fun SettingsScreen(
         embedded = embedded,
         destination = destination,
         onOpenDestination = onOpenDestination,
+        onOpenTheme = onOpenTheme,
         state = state,
-        onThemeChange = viewModel::setThemeMode,
-        onPredictiveBackChange = viewModel::setPredictiveBackEnabled,
-        supportsPredictiveBack = LocalUiPlatform.current?.supportsPredictiveBack == true,
         onSimplifyChineseChange = viewModel::setSimplifyChinese,
         onSimplifyNovelTextChange = viewModel::setSimplifyNovelText,
         onDictionaryUpdate = viewModel::updateChineseDictionary,
@@ -138,9 +136,7 @@ internal enum class SettingsDestination { OVERVIEW, READING, DOWNLOADS }
 @Composable
 internal fun SettingsPage(
     state: SettingsUiState = SettingsUiState(isLoading = false),
-    onThemeChange: (AppThemeMode) -> Unit = {},
-    onPredictiveBackChange: (Boolean) -> Unit = {},
-    supportsPredictiveBack: Boolean = false,
+    onOpenTheme: () -> Unit = {},
     onSimplifyChineseChange: (Boolean) -> Unit = {},
     onSimplifyNovelTextChange: (Boolean) -> Unit = {},
     onDictionaryUpdate: () -> Unit = {},
@@ -189,17 +185,11 @@ internal fun SettingsPage(
                 val appPreferences: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
                         ProfileNavigationGroup("外观") {
-                            val appearanceCount = if (supportsPredictiveBack) 4 else 3
-                            AnchoredSelectionMenu(
-                                choices = AppThemeMode.entries, selected = state.settings.themeMode,
-                                label = { it.label }, onSelect = onThemeChange, enabled = enabled
-                            ) { openMenu ->
-                                ProfileListItem(
-                                    Icons.Outlined.Palette, "主题", supportingText = null,
-                                    index = 0, count = appearanceCount, enabled = enabled, onClick = openMenu,
-                                    trailingContent = { SelectionMenuValue(state.settings.themeMode.label, enabled) }
-                                )
-                            }
+                            val appearanceCount = 3
+                            ProfileListItem(
+                                Icons.Outlined.Palette, "主题", state.settings.themeMode.label,
+                                index = 0, count = appearanceCount, enabled = enabled, onClick = onOpenTheme
+                            )
                             ProfileListItem(
                                 Icons.Outlined.SwapHoriz, "繁体简化",
                                 "由OpenCC提供简化能力",
@@ -240,19 +230,6 @@ internal fun SettingsPage(
                                 },
                                 trailingContent = { Switch(novelTextChecked, onCheckedChange = null, enabled = novelTextEnabled) }
                             )
-                            if (supportsPredictiveBack) {
-                                val checked = state.settings.predictiveBackEnabled
-                                ProfileListItem(
-                                    Icons.Outlined.Swipe, "预测性返回手势", "从屏幕边缘滑动时预览上一页",
-                                    index = 3, count = appearanceCount, enabled = enabled,
-                                    onClick = { onPredictiveBackChange(!checked) },
-                                    modifier = Modifier.semantics {
-                                        role = Role.Switch
-                                        toggleableState = ToggleableState(checked)
-                                    },
-                                    trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) }
-                                )
-                            }
                         }
                         ProfileNavigationGroup("应用管理") {
                             ProfileListItem(
@@ -513,10 +490,3 @@ internal fun parseDownloadLimitKiB(input: String, initialValue: Int? = null): In
     val rounded = whole + if (fraction.firstOrNull()?.let { it >= '5' } == true) 1 else 0
     return rounded.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
 }
-
-private val AppThemeMode.label: String
-    get() = when (this) {
-        AppThemeMode.SYSTEM -> "跟随系统"
-        AppThemeMode.LIGHT -> "浅色"
-        AppThemeMode.DARK -> "深色"
-    }
