@@ -8,6 +8,7 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import java.util.Properties
 import org.gradle.work.DisableCachingByDefault
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -113,6 +114,7 @@ kotlin {
         binaries.framework { baseName = "CopyMangaShared"; isStatic = true }
     }
     // 桌面与 iOS 共用的非 Android 弹窗属性等平台实现。
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
         common {
             group("nonAndroid") {
