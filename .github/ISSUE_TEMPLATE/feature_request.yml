@@ -1,0 +1,23 @@
+name: "功能建议"
+description: "提出新功能或现有行为的改进建议。"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: "使用场景"
+      description: "请描述在哪个平台、哪个页面遇到了什么需求。"
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: "希望实现的行为"
+      description: "请描述你期望怎么操作，以及希望看到的结果。"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "补充资料"
+      description: "可以附上相关截图、讨论链接或适用的平台。"

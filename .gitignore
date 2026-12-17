@@ -31,12 +31,17 @@ reasonix.toml
 .kotlin/
 __pycache__/
 
-# Keep only durable build and architecture documentation in the repository.
+# Track published documentation while keeping local handoff notes out of Git.
 /docs/*
 !/docs/BUILDING.md
 !/docs/ARCHITECTURE.md
 !/docs/READER-RESTORATION.md
 !/docs/dual-page-reader.md
+!/docs/USER-GUIDE.md
+!/docs/FAQ.md
+!/docs/TROUBLESHOOTING.md
+!/docs/images/
+/docs/images/README.md
 **/build/
 
 # Local protocol configuration. Never add real values to tracked source or examples.

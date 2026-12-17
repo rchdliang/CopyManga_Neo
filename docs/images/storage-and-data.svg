@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="410" viewBox="0 0 640 410" role="img" aria-labelledby="title desc">
+  <title id="title">存储与数据</title>
+  <desc id="desc">存储与数据里的四个位置，依次是管理已下载作品、WebDAV 同步、备份与恢复和诊断日志。</desc>
+  <rect x="1" y="1" width="638" height="408" rx="22" fill="#f3f6fc" stroke="#77839a" stroke-width="2"/>
+  <g font-family="system-ui, 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="46" y="53" fill="#192743" font-size="27" font-weight="700">存储与数据</text>
+    <g fill="#fff" stroke="#77839a" stroke-width="2">
+      <rect x="45" y="77" width="550" height="63" rx="12"/>
+      <rect x="45" y="152" width="550" height="63" rx="12"/>
+      <rect x="45" y="227" width="550" height="63" rx="12"/>
+      <rect x="45" y="302" width="550" height="63" rx="12"/>
+    </g>
+    <g fill="#264a83" stroke="#173460" stroke-width="1.5">
+      <circle cx="79" cy="109" r="15"/>
+      <circle cx="79" cy="184" r="15"/>
+      <circle cx="79" cy="259" r="15"/>
+      <circle cx="79" cy="334" r="15"/>
+    </g>
+    <g fill="#fff" text-anchor="middle" font-size="16" font-weight="700">
+      <text x="79" y="115">1</text>
+      <text x="79" y="190">2</text>
+      <text x="79" y="265">3</text>
+      <text x="79" y="340">4</text>
+    </g>
+    <g fill="#192743" font-size="22">
+      <text x="111" y="116">管理已下载作品</text>
+      <text x="111" y="191">WebDAV 同步</text>
+      <text x="111" y="266">备份与恢复</text>
+      <text x="111" y="341">诊断日志</text>
+    </g>
+    <path d="m555 101 8 8-8 8m0 134 8 8-8 8m0 59 8 8-8 8" fill="none" stroke="#506586" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

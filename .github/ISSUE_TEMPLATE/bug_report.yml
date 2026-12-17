@@ -1,0 +1,41 @@
+name: "缺陷报告"
+description: "报告可以复现的应用缺陷。"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        如果问题仍在定位，可以先查阅 [FAQ](https://github.com/rchdliang/CopyManga_Neo/blob/CMP/docs/FAQ.md) 或前往 [Discussions Q&A](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。
+  - type: input
+    id: app-version
+    attributes:
+      label: "应用版本与安装包来源"
+      description: "在「我的 → 关于 CopyManga Neo」查看完整版本，并注明来自 GitHub Releases、Actions 或自行构建。"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "设备型号与系统版本"
+      placeholder: "例如 Pixel 8，Android 16"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "复现步骤"
+      description: "请写出从哪个页面开始、做了哪些操作，以及出现问题的频率。"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "预期与实际结果"
+      description: "请保留提示或报错的原文。"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "截图或诊断日志"
+      description: "日志可在「我的 → 存储与数据 → 诊断日志」导出。提交前请遮盖密码、令牌和个人资料。"

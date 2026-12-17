@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="308" viewBox="0 0 640 308" role="img" aria-labelledby="title desc">
+  <title id="title">下载设置</title>
+  <desc id="desc">三个相关设置依次为仅 Wi-Fi 下载、图片并发数和漫画下载总限速。控件状态为示意。</desc>
+  <rect x="1" y="1" width="638" height="306" rx="22" fill="#f3f6fc" stroke="#77839a" stroke-width="2"/>
+  <g font-family="system-ui, 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="46" y="53" fill="#192743" font-size="27" font-weight="700">下载设置</text>
+    <rect x="45" y="78" width="550" height="192" rx="12" fill="#fff" stroke="#77839a" stroke-width="2"/>
+    <path d="M58 142h524m-524 64h524" fill="none" stroke="#a0abc0" stroke-width="1.5"/>
+    <g fill="#264a83" stroke="#173460" stroke-width="1.5">
+      <circle cx="79" cy="110" r="15"/>
+      <circle cx="79" cy="174" r="15"/>
+      <circle cx="79" cy="238" r="15"/>
+    </g>
+    <g fill="#fff" text-anchor="middle" font-size="16" font-weight="700">
+      <text x="79" y="116">1</text>
+      <text x="79" y="180">2</text>
+      <text x="79" y="244">3</text>
+    </g>
+    <g fill="#192743" font-size="22">
+      <text x="111" y="117">仅 Wi-Fi 下载</text>
+      <text x="111" y="181">图片并发数</text>
+      <text x="111" y="245">漫画下载总限速</text>
+    </g>
+    <g fill="none" stroke="#506586" stroke-width="2">
+      <rect x="524" y="97" width="47" height="26" rx="13" fill="#e4ebf8"/>
+      <circle cx="538" cy="110" r="8" fill="#506586"/>
+      <path d="M481 174h90" stroke-linecap="round"/>
+      <circle cx="514" cy="174" r="8" fill="#3e6196"/>
+      <path d="m553 234 8 8 8-8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

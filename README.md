@@ -12,7 +12,13 @@
 <p align="center">
   <a href="https://github.com/rchdliang/CopyManga_Neo/releases/latest">下载最新</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/rchdliang/CopyManga_Neo/issues">反馈问题</a>
+  <a href="./docs/USER-GUIDE.md"><strong>使用说明</strong></a>
+  &nbsp;·&nbsp;
+  <a href="./docs/FAQ.md">FAQ</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a">Discussions Q&amp;A</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/rchdliang/CopyManga_Neo/issues">Issues</a>
 </p>
 
 ## 下载安装
@@ -73,7 +79,7 @@ macOS 和 Linux 版极少/未经实机测试，安装包和构建方式见[其�
 
 ## 反馈与开发
 
-遇到问题时，请附上应用版本、设备型号、系统版本和复现步骤。如需附日志，可在「我的 → 存储与数据 → 诊断日志」导出，分享前请检查其中的内容。[提交问题](https://github.com/rchdliang/CopyManga_Neo/issues)
+遇到安装、阅读、下载或同步问题，可先查看 [FAQ](./docs/FAQ.md) 和[排查指南](./docs/TROUBLESHOOTING.md)。使用疑问和待排查的问题请发到 [Discussions Q&A](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。提交可复现的缺陷或功能建议时，请使用 [Issue 表单](https://github.com/rchdliang/CopyManga_Neo/issues/new/choose)。
 
 开发环境、各平台构建和打包步骤见[构建说明](docs/BUILDING.md)。另有[架构说明](docs/ARCHITECTURE.md)、[画质修复说明](docs/READER-RESTORATION.md)和[备份范围](PERSISTENCE.md)。
 

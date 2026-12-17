@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "常见问题与排查"
+    url: https://github.com/rchdliang/CopyManga_Neo/blob/CMP/docs/FAQ.md
+    about: "查看安装、下载、登录、备份和同步的常见问题与排查步骤。"
+  - name: "使用疑问与排查讨论"
+    url: https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a
+    about: "在 Discussions Q&A 提问，或继续讨论原因尚待确认的问题。"
