@@ -23,6 +23,9 @@ data class NovelSystemFont(val id: String, val name: String)
  * reading state, pagination, selection, annotations and search remain in common code.
  */
 interface NovelReaderPlatform {
+    /** 包括发送标准翻页键的手写笔和遥控器。 */
+    val supportsNovelKeyboardNavigation: Boolean get() = false
+
     /** Skiko 的全局文字样式缓存与界面共享，只有支持并发测量的宿主才在后台分页。 */
     val supportsBackgroundTextMeasurement: Boolean get() = false
 

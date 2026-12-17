@@ -25,6 +25,7 @@ internal actual fun imageGalleryDialogProperties(platform: UiPlatform?): DialogP
 
 /** Preserves the original Android novel-reader window and text-conversion behavior. */
 class AndroidNovelReaderPlatform(private val context: Context) : NovelReaderPlatform {
+    override val supportsNovelKeyboardNavigation = true
     override val supportsBackgroundTextMeasurement = true
 
     init {

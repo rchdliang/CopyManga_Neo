@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.PlatformInsets
 import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.unit.Dp
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeLeft
@@ -48,6 +51,35 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NovelFullTextReaderUiTest {
+    @Test fun pageKeysScrollForwardAndBack() = verifyPageKeys("SCROLL")
+
+    @Test fun pageKeysTurnForwardAndBack() = verifyPageKeys("PAGED")
+
+    private fun verifyPageKeys(mode: String) = runSkikoComposeUiTest(size = Size(412f, 580f)) {
+        val raw = (0..100).joinToString("\n") { "第${it}行正文" }
+        val volume = previewNovelVolume().copy(document = NovelTextDocument.decode(raw.encodeToByteArray(), "UTF-8"), sections = emptyList())
+        val host = DesktopPlatformHost()
+        // 模拟支持标准按键、但不实现 DesktopReaderKeyboard 的移动端宿主。
+        val platform = object : NovelReaderPlatform by host {}
+        val reports = mutableListOf<NovelReaderLocation>()
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalUiPlatform provides host, LocalNovelReaderPlatform provides platform) {
+                    NovelReaderContent(
+                        NovelReaderState(reader = volume), NovelReaderPreferences(mode = mode, keepScreenOn = false),
+                        initiallyShowControls = false, actions = NovelReaderActions(position = { reports += it })
+                    )
+                }
+            }
+        }
+        waitUntil { reports.lastOrNull()?.line == 0 }
+        onRoot().performKeyInput { pressKey(Key.PageDown) }
+        waitUntil { (reports.lastOrNull()?.line ?: 0) > 0 }
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.PageUp) }
+        waitUntil { reports.lastOrNull()?.line == 0 }
+    }
+
     @Test fun iosVolumeStartScrollsAwayWhileEveryPagedColumnKeepsItsTopInset() =
         verifyVolumeStartAndPagedTopInset(ios = true)
 

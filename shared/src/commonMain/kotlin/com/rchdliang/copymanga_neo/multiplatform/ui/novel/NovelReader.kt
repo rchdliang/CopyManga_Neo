@@ -504,7 +504,7 @@ private fun NovelReaderBody(
                         onToggleControls = { textMenu.dismiss(); controlsVisible = !controlsVisible },
                         onDismissControls = { controlsVisible = false },
                         controlsVisible = controlsVisible,
-                        keyboardEnabled = LocalNovelReaderPlatform.current is com.rchdliang.copymanga_neo.multiplatform.ui.reader.DesktopReaderKeyboard,
+                        keyboardEnabled = LocalNovelReaderPlatform.current?.supportsNovelKeyboardNavigation == true,
                         keyboardBlocked = sheet != null || galleryKey != null || seek || annotationDraft != null || search.visible || textMenu.active,
                         annotations = volumeAnnotations,
                         searchRange = searchRange,
