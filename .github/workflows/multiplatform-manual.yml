@@ -129,6 +129,7 @@ jobs:
         run: python -m unittest discover -s tests/ci -p 'test_windows_portable.py'
       - name: Test desktop and build Windows installer and portable ZIP
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
           ORG_GRADLE_PROJECT_requireOfficialAppConfig: 'true'
         run: ./gradlew :shared:desktopTest :desktopApp:test :desktopApp:packageInnoSetup :desktopApp:packageWindowsPortableZip -PenableAndroid=false -PdesktopRuntime=native --no-daemon --no-configuration-cache --stacktrace --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8"
@@ -182,6 +183,7 @@ jobs:
           sudo apt-get install --yes rpm fakeroot xvfb libgl1 libfontconfig1
       - name: Test desktop and build Linux installers
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
           ORG_GRADLE_PROJECT_requireOfficialAppConfig: 'true'
         run: xvfb-run --auto-servernum ./gradlew :shared:desktopTest :desktopApp:test :desktopApp:createDistributable :desktopApp:packageDeb :desktopApp:packageRpm -PenableAndroid=false --no-daemon --stacktrace --max-workers=1 -Pkotlin.incremental=false

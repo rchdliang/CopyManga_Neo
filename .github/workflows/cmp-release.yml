@@ -155,6 +155,7 @@ jobs:
         run: python -m unittest discover -s tests/ci -p 'test_windows_portable.py'
       - name: Build Windows x64 installer and portable ZIP
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
         run: |
           ./gradlew :desktopApp:packageInnoSetup :desktopApp:packageWindowsPortableZip -PenableAndroid=false -PdesktopRuntime=native \
