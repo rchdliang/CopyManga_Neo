@@ -624,8 +624,9 @@ private fun HomeComicSection(
                 onRankPeriodSelected,
                 horizontalPadding = sectionHorizontalPadding
             )
+        } else {
+            Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         }
-        Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
             val cardSpacing = homeSectionCardSpacing(compact)
@@ -706,6 +707,7 @@ private fun HomeSectionHeader(
 ) {
     // 整行保留点击区域，但悬停/按下反馈只画在“查看更多”上，避免桌面端整行高亮。
     val moreInteraction = remember { MutableInteractionSource() }
+    val labelPadding = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -733,16 +735,17 @@ private fun HomeSectionHeader(
                 val nextAudience = if (rankAudience == "male") "female" else "male"
                 Text(
                     if (rankAudience == "male") "男榜" else "女榜",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = if (nextAudience == "female") "切换至女榜" else "切换至男榜"
                         ) {
                             onRankAudienceSelected(nextAudience)
                         }
-                        .padding(vertical = 14.dp, horizontal = 2.dp)
+                        .then(labelPadding)
                 )
             }
         }
@@ -753,7 +756,7 @@ private fun HomeSectionHeader(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
                     .indication(moreInteraction, ripple())
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .then(labelPadding)
             )
         }
     }
@@ -768,7 +771,7 @@ private fun HomeRankChoices(
     Row(
         modifier = Modifier
             .horizontalScrollWithMouse(rememberScrollState())
-            .padding(horizontal = horizontalPadding),
+            .padding(horizontal = horizontalPadding, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val periods = listOf(
