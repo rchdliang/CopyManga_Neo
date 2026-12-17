@@ -14,6 +14,7 @@ internal fun Modifier.readerKeyboardNavigation(
     enabled: Boolean,
     direction: ReadingDirection,
     blocked: Boolean,
+    volumeKeys: Boolean = false,
     onNavigate: (ReaderKeyboardCommand) -> Unit
 ): Modifier = composed {
     var ownsFocus by remember { mutableStateOf(false) }
@@ -31,6 +32,8 @@ internal fun Modifier.readerKeyboardNavigation(
                 Key.DirectionRight -> ReaderNavigationKey.RIGHT
                 Key.DirectionUp -> ReaderNavigationKey.UP
                 Key.DirectionDown -> ReaderNavigationKey.DOWN
+                Key.VolumeUp -> if (volumeKeys) ReaderNavigationKey.PAGE_UP else ReaderNavigationKey.OTHER
+                Key.VolumeDown -> if (volumeKeys) ReaderNavigationKey.PAGE_DOWN else ReaderNavigationKey.OTHER
                 Key.PageUp -> ReaderNavigationKey.PAGE_UP
                 Key.PageDown -> ReaderNavigationKey.PAGE_DOWN
                 Key.Spacebar -> ReaderNavigationKey.SPACE

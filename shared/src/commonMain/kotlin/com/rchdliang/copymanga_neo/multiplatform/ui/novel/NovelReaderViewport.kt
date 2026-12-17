@@ -103,9 +103,10 @@ internal fun NovelReaderViewport(
     keyboardBlocked: Boolean = false,
     scrollTopPadding: Dp = 12.dp
 ) {
-    // 配色、常亮和模式不改变文字测量，避免这些变化清空布局并丢失当前位置。
+    // 配色、常亮、翻阅模式和音量键不影响文字测量或位置恢复。
     val layoutPreferences =
-        preferences.copy(mode = "SCROLL", columns = "SINGLE", theme = "SYSTEM", keepScreenOn = true)
+        preferences.copy(mode = "SCROLL", columns = "SINGLE", theme = "SYSTEM", keepScreenOn = true, volumeKeys = false)
+    val volumeKeys = preferences.volumeKeys && LocalNovelReaderPlatform.current?.supportsNovelVolumeKeys == true
     val dismiss by rememberUpdatedState(onDismissControls)
     val scrollConnection = remember {
         object : NestedScrollConnection {
@@ -127,7 +128,7 @@ internal fun NovelReaderViewport(
         if (preferences.mode == "SCROLL") {
             NovelScrollViewport(
                 volume, document, layoutPreferences, location, navigation, maxWidth.value, scrollTopPadding,
-                onLocation, onImage, onToggleControls, onDismissControls, annotations, searchRange, keyboardEnabled, keyboardBlocked
+                onLocation, onImage, onToggleControls, onDismissControls, annotations, searchRange, keyboardEnabled, keyboardBlocked, volumeKeys
             )
             SideEffect { onPageLabel(null) }
         } else {
@@ -150,7 +151,8 @@ internal fun NovelReaderViewport(
                 annotations,
                 searchRange,
                 keyboardEnabled,
-                keyboardBlocked
+                keyboardBlocked,
+                volumeKeys
             )
         }
     }
@@ -172,7 +174,8 @@ private fun NovelScrollViewport(
     annotations: List<NovelAnnotation>,
     searchRange: NovelTextRange?,
     keyboardEnabled: Boolean,
-    keyboardBlocked: Boolean
+    keyboardBlocked: Boolean,
+    volumeKeys: Boolean
 ) {
     val list = rememberLazyListState()
     val density = LocalDensity.current
@@ -275,7 +278,7 @@ private fun NovelScrollViewport(
         MouseDragLazyColumn(
             Modifier.fillMaxSize()
                 .focusRequester(keyboardFocus)
-                .readerKeyboardNavigation(keyboardEnabled, ReadingDirection.TOP_TO_BOTTOM, keyboardUnavailable) { command ->
+                .readerKeyboardNavigation(keyboardEnabled, ReadingDirection.TOP_TO_BOTTOM, keyboardUnavailable, volumeKeys = volumeKeys) { command ->
                     onDismissControls()
                     if (keyboardJob?.isActive != true) keyboardJob = keyboardScope.launch {
                         val viewport = (list.layoutInfo.viewportEndOffset - list.layoutInfo.viewportStartOffset).coerceAtLeast(0)
@@ -347,7 +350,8 @@ private fun NovelPagedViewport(
     annotations: List<NovelAnnotation>,
     searchRange: NovelTextRange?,
     keyboardEnabled: Boolean,
-    keyboardBlocked: Boolean
+    keyboardBlocked: Boolean,
+    volumeKeys: Boolean
 ) {
     val density = LocalDensity.current
     val gutter = if (columns == 2) 16f else 0f
@@ -442,7 +446,7 @@ private fun NovelPagedViewport(
                     enabled = LocalRouteActive.current && !selectedColumns.values.any { it } && applied == navigation,
                     flingBehavior = PagerDefaults.flingBehavior(pager))
                 .focusRequester(keyboardFocus)
-                .readerKeyboardNavigation(keyboardEnabled, ReadingDirection.LEFT_TO_RIGHT, keyboardUnavailable) { command ->
+                .readerKeyboardNavigation(keyboardEnabled, ReadingDirection.LEFT_TO_RIGHT, keyboardUnavailable, volumeKeys = volumeKeys) { command ->
                     onDismissControls()
                     if (keyboardJob?.isActive != true) keyboardJob = keyboardScope.launch {
                         val target = (pager.settledPage + if (command.forward) 1 else -1).coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))

@@ -8,6 +8,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -147,30 +148,38 @@ private fun NovelDropdownSetting(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun KeepScreenOnSetting(preferences: NovelReaderPreferences, onPreferences: (NovelReaderPreferences) -> Unit) {
+private fun NovelSwitchSetting(
+    title: String,
+    tag: String,
+    icon: ImageVector,
+    checked: Boolean,
+    index: Int,
+    count: Int,
+    onToggle: () -> Unit
+) {
     val interaction = remember { MutableInteractionSource() }
     SegmentedListItem(
-        onClick = { onPreferences(preferences.copy(keepScreenOn = !preferences.keepScreenOn)) },
-        modifier = Modifier.fillMaxWidth().testTag("screen-on")
-            .semantics { role = Role.Switch; toggleableState = ToggleableState(preferences.keepScreenOn) },
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+            .semantics { role = Role.Switch; toggleableState = ToggleableState(checked) },
         interactionSource = interaction,
-        shapes = novelSettingShapes(1, 2),
+        shapes = novelSettingShapes(index, count),
         colors = novelSettingColors(),
         verticalAlignment = Alignment.CenterVertically,
-        leadingContent = { Icon(Icons.Outlined.LightMode, null) },
+        leadingContent = { Icon(icon, null) },
         trailingContent = {
             Switch(
-                checked = preferences.keepScreenOn,
+                checked = checked,
                 onCheckedChange = null,
                 interactionSource = interaction,
                 thumbContent = {
                     Icon(
-                        if (preferences.keepScreenOn) Icons.Outlined.Check else Icons.Outlined.Close,
+                        if (checked) Icons.Outlined.Check else Icons.Outlined.Close,
                         null,
                         Modifier.size(SwitchDefaults.IconSize)
                     )
                 })
-        }) { Text("保持屏幕常亮", style = MaterialTheme.typography.bodyLarge) }
+        }) { Text(title, style = MaterialTheme.typography.bodyLarge) }
 }
 
 @Composable
@@ -249,9 +258,11 @@ private fun NovelPageModeSettings(
     onPreferences: (NovelReaderPreferences) -> Unit
 ) {
     Column {
+        val supportsVolumeKeys = LocalNovelReaderPlatform.current?.supportsNovelVolumeKeys == true
+        val count = if (supportsVolumeKeys) 3 else 2
         NovelSettingHeading("阅读方式")
         Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-            NovelDropdownSetting(Icons.Outlined.Swipe, "翻阅", "mode", modes, preferences.mode, 0, 2) {
+            NovelDropdownSetting(Icons.Outlined.Swipe, "翻阅", "mode", modes, preferences.mode, 0, count) {
                 onPreferences(
                     preferences.copy(mode = it)
                 )
@@ -263,10 +274,13 @@ private fun NovelPageModeSettings(
                 pages,
                 preferences.columns,
                 1,
-                2,
+                count,
                 enabled = preferences.mode == "PAGED",
                 reason = if (preferences.mode == "SCROLL") "仅左右翻页时可用" else null
             ) { onPreferences(preferences.copy(columns = it)) }
+            if (supportsVolumeKeys) NovelSwitchSetting(
+                "音量键翻页", "volume-keys", Icons.AutoMirrored.Outlined.VolumeUp, preferences.volumeKeys, 2, count
+            ) { onPreferences(preferences.copy(volumeKeys = !preferences.volumeKeys)) }
         }
     }
 }
@@ -288,7 +302,9 @@ private fun NovelAppearanceSettings(
                 0,
                 2
             ) { onPreferences(preferences.copy(theme = it)) }
-            KeepScreenOnSetting(preferences, onPreferences)
+            NovelSwitchSetting(
+                "保持屏幕常亮", "screen-on", Icons.Outlined.LightMode, preferences.keepScreenOn, 1, 2
+            ) { onPreferences(preferences.copy(keepScreenOn = !preferences.keepScreenOn)) }
         }
     }
 }
