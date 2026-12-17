@@ -15,7 +15,7 @@ import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIViewController
 
 /** The environment override is for debug launches only; archived builds use an explicit plist value. */
-private fun iosTapString(debugBuild: Boolean): String {
+internal fun iosTapString(debugBuild: Boolean): String {
     fun configured(value: Any?): String? = (value as? String)?.takeIf {
         it.isNotBlank() && it != "\$(COPYMANGA_TAP_STRING)"
     }
@@ -26,7 +26,6 @@ private fun iosTapString(debugBuild: Boolean): String {
 /** Entry point used by the native UIKit launcher. Configuration is supplied by the host build/run. */
 fun MainViewController(windowState: IosReaderWindowState, backBridge: NativeBackBridge, presenter: () -> UIViewController): UIViewController {
     com.rchdliang.copymanga_neo.data.logging.IosErrorLog.install(IosGraph.applicationDirectory() + "/diagnostics")
-    val debugBuild = NSBundle.mainBundle.objectForInfoDictionaryKey("CopyMangaDebugBuild") == "YES"
     val host = IosPlatformHost(presenter = presenter, windowPolicy = windowState.windowPolicy)
     backBridge.connect(host.backDispatcher)
     val warningScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -35,10 +34,10 @@ fun MainViewController(windowState: IosReaderWindowState, backBridge: NativeBack
     }.stateIn(warningScope, SharingStarted.Eagerly, emptyList())
     return ComposeUIViewController {
         PortableAppEntry(
-            create = { scope -> IosGraph.create(IosGraph.applicationDirectory(), scope, host, tapString = iosTapString(debugBuild), debugBuild = debugBuild).core },
-            platforms = { AppPlatforms(host, host, host, host, host, it.imageLoader, host) },
+            create = { IosDownloads.graph() },
+            platforms = { AppPlatforms(host, host, host, host, host, it.imageLoader) },
             capabilityWarnings = warnings,
-            onHostClose = { backBridge.disconnect(); host.close(); warningScope.cancel() },
+            onHostClose = { IosDownloads.detach(); backBridge.disconnect(); host.close(); warningScope.cancel() },
             lifecycle = { graph, scope, report ->
                 DisposableEffect(graph) {
                     val center = NSNotificationCenter.defaultCenter

@@ -71,7 +71,9 @@ Android 使用应用级 `AndroidAppContainer` 与 [AndroidGraph](../shared/src/a
 | --- | --- |
 | Android | 前台服务与通知维持后台下载；仅 Wi-Fi 模式绑定系统验证的 Network、socket、DNS 和独立连接池 |
 | Desktop | 随应用进程运行；当前标准 JVM 传输不支持严格 Wi-Fi 绑定，仅 Wi-Fi 模式拒绝下载并说明原因 |
-| iOS | 当前实现依赖前台应用，进入后台停止传输；未启用系统后台 URLSession 下载；不支持严格 Wi-Fi 绑定 |
+| iOS | UIKit 短时后台执行与 BGProcessingTask 共用下载队列，iOS 26 可使用 BGContinuedProcessingTask。保留应用内逐跳重定向检查，不使用自动跟随重定向的后台 URLSession，不支持严格 Wi-Fi 绑定。 |
+
+iOS 只在系统允许执行时开放下载网络。系统唤醒和界面启动共用同一个应用实例，冷启动时按任务 UUID 恢复曾在执行的队列，小说还要核对账号和请求模式。通知使用本地 UserNotifications。主应用不包含 WidgetKit 扩展，侧载重签后如果包名与持续任务标识不匹配，会跳过该能力，继续使用基础后台调度。
 
 Android 的 `ForegroundServiceGate` 只有在服务进入前台并取得唤醒锁后才确认就绪。等待 Wi-Fi 时服务保留、唤醒锁释放；任务完成后退出服务。服务失败或非正常停止会暂停任务。旧服务不能撤销新服务的就绪确认。
 

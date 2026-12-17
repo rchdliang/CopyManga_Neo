@@ -17,7 +17,6 @@ import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackDispatcher
 import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
-import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadNotificationPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.NovelReaderPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.novel.rememberFullscreenTextTopInset
@@ -35,7 +34,6 @@ import platform.ImageIO.*
 import platform.Foundation.*
 import platform.UIKit.*
 import platform.UniformTypeIdentifiers.*
-import platform.UserNotifications.*
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
 import kotlin.math.max
@@ -50,7 +48,7 @@ class IosPlatformHost(
     private val presenter: () -> UIViewController,
     private val windowPolicy: IosReaderWindowPolicy? = null
 ) : UiPlatform, ReaderPlatform, NovelReaderPlatform, ComicExportPlatform,
-    ProfilePlatform, DownloadNotificationPlatform, AutoCloseable {
+    ProfilePlatform, AutoCloseable {
     override val notificationSettingsUnavailableReason: String? = null
     override val coverImageQuality = skiaCoverImageQuality
     override val readerInfoUsesSafeArea = true
@@ -285,14 +283,6 @@ class IosPlatformHost(
             UIApplication.sharedApplication.openURL(NSURL.URLWithString(UIApplicationOpenSettingsURLString)!!, emptyMap<Any?, Any>()) { opened ->
                 if (continuation.isActive) continuation.resume(if (opened) Result.success(Unit) else Result.failure(IllegalStateException("无法打开通知设置")))
             }
-        }
-    }
-    override suspend fun requestDownloadNotificationPermissionOnce() {
-        val defaults = NSUserDefaults.standardUserDefaults; val key = "copymanga-download-notification-requested"
-        if (defaults.boolForKey(key)) return
-        defaults.setBool(true, key)
-        UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionBadge or UNAuthorizationOptionSound) { granted, error ->
-            if (!granted) warn(error?.localizedDescription ?: "未获通知权限，下载状态仍显示在应用内")
         }
     }
 }
