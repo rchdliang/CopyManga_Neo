@@ -8,8 +8,22 @@ import kotlinx.serialization.json.JsonObject
 import okio.utf8Size
 
 private val idPattern = Regex("[0-9a-f]{32}")
-internal fun validateWebDavReceipts(receipts: Map<String, String>) {
-    require(receipts.all { (writer, token) -> writer.matches(idPattern) && token.matches(idPattern) })
+
+// JSON 异常消息可能含有原文，只保留可安全导出的失败类别。
+private inline fun <T> decodeWebDavFile(text: String, name: String, decode: () -> T): T {
+    if (text.isEmpty()) throw WebDavFailure("WebDAV ${name}为空（0 字节），请检查文件或恢复历史版本", "empty_file")
+    return try {
+        decode()
+    } catch (error: WebDavFailure) {
+        throw error
+    } catch (_: Exception) {
+        val reason = when (text.firstOrNull { !it.isWhitespace() }) {
+            null -> "blank_file"
+            '<' -> "markup_response"
+            else -> "invalid_json_or_fields"
+        }
+        throw WebDavFailure("WebDAV ${name}内容无效，请检查同步目录", reason)
+    }
 }
 
 @Serializable
@@ -30,15 +44,20 @@ internal data class WebDavHead(
             return WebDavHead("copymanga-neo-webdav", WEB_DAV_VERSION, revision, base, changes, receipts, compact)
         }
 
-        fun decode(text: String): WebDavHead = try {
-            webDavJson.decodeFromString<WebDavHead>(text).also {
-                require(it.format == "copymanga-neo-webdav" && it.version == WEB_DAV_VERSION && it.revision.matches(idPattern))
-                require(it.base == null || it.base.matches(idPattern))
-                require(it.snapshot == null || it.compacting && it.changes.isEmpty())
-                validateWebDavReceipts(it.receipts)
+        fun decode(text: String): WebDavHead = decodeWebDavFile(text, "增量文件") {
+            val head = webDavJson.decodeFromString<WebDavHead>(text)
+            fun invalid(reason: String): Nothing = throw WebDavFailure("WebDAV 增量文件损坏或版本不受支持", reason)
+            with(head) {
+                if (format != "copymanga-neo-webdav") invalid("invalid_format")
+                if (version != WEB_DAV_VERSION) invalid("unsupported_version_$version")
+                if (!revision.matches(idPattern)) invalid("invalid_revision")
+                if (base != null && !base.matches(idPattern)) invalid("invalid_base_revision")
+                if (snapshot != null && (!compacting || changes.isNotEmpty())) invalid("invalid_snapshot")
+                if (receipts.any { (writer, token) -> !writer.matches(idPattern) || !token.matches(idPattern) }) {
+                    invalid("invalid_receipts")
+                }
             }
-        } catch (_: Exception) {
-            throw WebDavFailure("WebDAV 增量文件损坏或版本不受支持")
+            head
         }
     }
 }
@@ -53,17 +72,20 @@ internal data class WebDavBase(val format: String, val version: Int, val revisio
 
     companion object {
         fun create(id: String, data: JsonObject) = WebDavBase("copymanga-neo-webdav-base", WEB_DAV_VERSION, id, data)
-        fun decode(text: String, documents: WebDavDocuments): WebDavBase = try {
-            webDavJson.decodeFromString<WebDavBase>(text).let { wire ->
-                require(wire.format == "copymanga-neo-webdav-base" && wire.version == WEB_DAV_VERSION && wire.revision.matches(idPattern))
+        fun decode(text: String, documents: WebDavDocuments, local: Boolean = false): WebDavBase {
+            val name = if (local) "本地同步基线" else "基础快照"
+            return decodeWebDavFile(text, name) {
+                val wire = webDavJson.decodeFromString<WebDavBase>(text)
+                fun invalid(reason: String): Nothing = throw WebDavFailure("WebDAV ${name}无效，请检查同步目录", reason)
+                if (wire.format != "copymanga-neo-webdav-base") invalid("invalid_format")
+                if (wire.version != WEB_DAV_VERSION) invalid("unsupported_version_${wire.version}")
+                if (!wire.revision.matches(idPattern)) invalid("invalid_revision")
                 when (wire.encoding) {
                     "rows" -> wire.also { documents.validate(it.data) }
                     "documents" -> create(wire.revision, documents.unpack(wire.data))
-                    else -> error("未知快照编码")
+                    else -> invalid("unsupported_encoding")
                 }
             }
-        } catch (_: Exception) {
-            throw WebDavFailure("WebDAV 基础快照无效，请检查同步目录")
         }
     }
 }

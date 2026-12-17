@@ -86,8 +86,10 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
         val json = buildJsonObject {
             put("schemaVersion", 2)
             put("at", Clock.System.now().toString()); put("phase", event.phase); put("method", event.method)
-            put("host", event.host); put("endpoint", event.endpoint); put("mode", event.mode.name)
-            put("generation", event.generation); event.status?.let { put("status", it) }; event.businessCode?.let { put("businessCode", it) }
+            put("host", event.host); put("endpoint", event.endpoint)
+            event.mode?.let { put("mode", it.name) }
+            event.generation?.let { put("generation", it) }
+            event.status?.let { put("status", it) }; event.businessCode?.let { put("businessCode", it) }
             event.elapsedMillis?.let { put("elapsedMillis", it) }; event.bytes?.let { put("bytes", it) }
             event.failureKind?.let { put("failureKind", it) }; put("outcomeUnknown", event.outcomeUnknown)
             event.requestId?.let { put("requestId", it) }

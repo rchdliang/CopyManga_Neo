@@ -211,7 +211,7 @@ class PortableAppGraph private constructor(
                 val backupMutex = Mutex()
                 val webDav = PortableWebDavSync(documents, services.secureCredentials.webDav,
                     WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav)),
-                    WebDavTransport { engine() }, scopedRestore::blocksSync, backupMutex, syncEvents)
+                    WebDavTransport(logs::record) { engine() }, scopedRestore::blocksSync, backupMutex, syncEvents)
                 val records = DownloadRecords(documents, cache)
                 val comments = PortableCommentRepository(client, DownloadedCommentStore(records))
                 val manager = DownloadManager(manga, records, cache, KtorDownloadImageTransport(downloadServices.clientProvider, networkState = state),

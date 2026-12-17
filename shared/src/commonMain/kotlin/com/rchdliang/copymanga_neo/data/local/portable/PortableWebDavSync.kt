@@ -1,6 +1,8 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
 import com.rchdliang.copymanga_neo.data.backup.UserDataRestore
+import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
+import com.rchdliang.copymanga_neo.data.remote.portable.NetworkTrace
 import com.rchdliang.copymanga_neo.data.repository.portable.ProtectedStringStorage
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSettings
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSyncRepository
@@ -83,10 +85,10 @@ internal class PortableWebDavSync(
         configurationVersion.update { it + 1 }
     }
 
-    override suspend fun load() = action("无法读取 WebDAV 配置，请检查系统凭据存储后重试") { loadLocked() }
+    override suspend fun load() = action("load", "无法读取 WebDAV 配置，请检查系统凭据存储后重试") { loadLocked() }
 
     override suspend fun configure(directory: String, username: String, password: String?, automatic: Boolean) =
-        action("WebDAV 配置保存失败，请检查系统凭据存储") {
+        action("configure", "WebDAV 配置保存失败，请检查系统凭据存储") {
             loadLocked()
             val url = webDavDirectory(directory)
             val user = username.trim()
@@ -100,14 +102,14 @@ internal class PortableWebDavSync(
             save(WebDavSettings(url, user, automatic, !secret.isNullOrEmpty()), secret)
         }
 
-    override suspend fun setAutomatic(enabled: Boolean) = action("无法保存自动同步设置") {
+    override suspend fun setAutomatic(enabled: Boolean) = action("set_automatic", "无法保存自动同步设置") {
         loadLocked()
         val settings = state.value.settings
         if (settings.directory.isEmpty()) throw WebDavFailure("请先配置 WebDAV 目录")
         save(settings.copy(automatic = enabled), password)
     }
 
-    override suspend fun disconnect() = action("无法清除 WebDAV 配置，请重试") {
+    override suspend fun disconnect() = action("disconnect", "无法清除 WebDAV 配置，请重试") {
         loadLocked()
         save(WebDavSettings(), null)
         storage.remove(WEB_DAV_CHECKPOINT)
@@ -134,7 +136,9 @@ internal class PortableWebDavSync(
 
     override suspend fun sync() = sync(expected = null)
 
-    private suspend fun sync(expected: Long?) = action("同步未完成，请检查本地数据和可用空间后重试") {
+    private suspend fun sync(expected: Long?) = action(
+        if (expected == null) "manual" else "automatic", "同步未完成，请检查本地数据和可用空间后重试"
+    ) {
         loadLocked()
         val settings = state.value.settings
         if (expected != null && expected != configurationVersion.value) return@action
@@ -191,7 +195,7 @@ internal class PortableWebDavSync(
         cached?.takeIf { it.head == head && it.tag == tag }?.let { return it }
         val base = head.base?.let { id ->
             val raw = storage.read(webDavBaseSlots[saved.baseSlot]) ?: throw WebDavFailure("本地同步基线缺失")
-            WebDavBase.decode(raw, documents).also { require(it.revision == id) }
+            WebDavBase.decode(raw, documents, local = true).also { require(it.revision == id) }
         }
         val data = head.snapshot?.let(documents::unpack) ?: WebDavRows.apply(base?.data ?: WebDavRows.empty, head.changes)
         documents.validate(data)
@@ -307,7 +311,7 @@ internal class PortableWebDavSync(
             val settings = state.value.settings
             if (settings.directory.isEmpty()) return@collectLatest
             if (!settings.automatic) {
-                action("上次同步尚未写入完成，请检查本地存储后重试") {
+                action("resume_pending", "上次同步尚未写入完成，请检查本地存储后重试") {
                     if (version == configurationVersion.value && !restorePending()) finishPending(settings.syncTarget())
                 }
                 return@collectLatest
@@ -326,17 +330,23 @@ internal class PortableWebDavSync(
         }
     }
 
-    private suspend fun action(message: String, block: suspend () -> Unit): Result<Unit> = withContext(Dispatchers.Default) {
-        mutex.withLock {
-            try {
-                block()
-                Result.success(Unit)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (cause: Exception) {
-                val failure = cause as? WebDavFailure ?: WebDavFailure(message)
-                mutable.update { it.copy(error = failure.message) }
-                Result.failure(failure)
+    private suspend fun action(trigger: String, message: String, block: suspend () -> Unit): Result<Unit> {
+        val trace = NetworkTrace("webdav", trigger)
+        return withContext(Dispatchers.Default + trace) {
+            mutex.withLock {
+                try {
+                    block()
+                    Result.success(Unit)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (cause: Exception) {
+                    val failure = cause as? WebDavFailure ?: WebDavFailure(message)
+                    // 原异常、堆栈和序列化错误可能带有完整 URL、凭据或阅读内容。
+                    AppErrorLog.record("E", "WebDAV", "operationId=${trace.operationId} trigger=$trigger " +
+                        "reason=${failure.reason ?: cause::class.simpleName} ${failure.message}")
+                    mutable.update { it.copy(error = failure.message) }
+                    Result.failure(failure)
+                }
             }
         }
     }

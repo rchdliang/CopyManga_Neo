@@ -15,8 +15,9 @@ data class NetworkDiagnostic(
     val method:String,
     val host:String,
     val endpoint:String,
-    val mode:RequestMode,
-    val generation:Long,
+    // WebDAV 不使用站点的请求模式或登录会话。
+    val mode:RequestMode?,
+    val generation:Long?,
     val status:Int? = null,
     val businessCode:Int? = null,
     val elapsedMillis:Long? = null,

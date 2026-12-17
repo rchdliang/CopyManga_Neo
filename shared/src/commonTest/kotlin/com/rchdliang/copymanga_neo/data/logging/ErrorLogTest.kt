@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ErrorLogTest {
-    private class MemoryFiles : ErrorLogFiles {
+    internal class MemoryFiles : ErrorLogFiles {
         val content = mutableMapOf<String, String>()
         var failWrites = false
         override fun <T> locked(block: () -> T): T = block()

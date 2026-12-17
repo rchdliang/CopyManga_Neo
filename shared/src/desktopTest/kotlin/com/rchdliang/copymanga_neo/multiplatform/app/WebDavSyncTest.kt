@@ -9,6 +9,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
+import com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkLog
+import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
+import com.rchdliang.copymanga_neo.data.logging.ErrorLogStore
+import com.rchdliang.copymanga_neo.data.logging.ErrorLogTest
 import com.rchdliang.copymanga_neo.data.local.portable.PortableLocalReading
 import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHECKPOINT
 import com.rchdliang.copymanga_neo.data.local.portable.backupDocument
@@ -442,6 +446,68 @@ class WebDavSyncTest {
         restarted.webDav.sync().getOrThrow()
         assertEquals(listOf(note), restarted.annotations.annotations.first())
         assertEquals(acceptedWrites, dav.puts.get())
+    }
+
+    @Test fun exportedLogsLinkEmptyIndexToItsRequestWithoutLeakingPrivateData() = exercise {
+        AppErrorLog.install(ErrorLogStore(ErrorLogTest.MemoryFiles()), "test")
+        val a = open("a")
+        connect(a)
+        val logs = a.networkLog as PortableNetworkLog
+        logs.setEnabled(true)
+        a.localReading.record(sample.copy(title = "private-title"))
+        a.webDav.sync().getOrThrow()
+        val putsBefore = dav.puts.get()
+        val original = requireNotNull(dav.content)
+        dav.replace("")
+        assertContains(a.webDav.sync().exceptionOrNull()?.message.orEmpty(), "0 字节")
+        assertEquals(putsBefore, dav.puts.get())
+        dav.replace(original.replace("\"version\":1", "\"version\":99"))
+        assertTrue(a.webDav.sync().isFailure)
+        dav.replace("<html>private-content</html>")
+        assertTrue(a.webDav.sync().isFailure)
+        a.webDav.configure(dav.directory, "private-user", password, false).getOrThrow()
+        assertTrue(a.webDav.sync().isFailure)
+
+        val errors = AppErrorLog.export().getOrThrow().decodeToString()
+        assertContains(errors, "WebDAV")
+        assertContains(errors, "unsupported_version_99")
+        assertContains(errors, "markup_response")
+        assertContains(errors, "http_401")
+        val empty = errors.lineSequence().single { "empty_file" in it }
+        val network = withTimeout(5_000) {
+            var text: String
+            do {
+                val output = StringBuilder()
+                logs.exportChunks { output.append(it.decodeToString()) }.getOrThrow()
+                text = output.toString()
+                if ("http_401" !in text) delay(20)
+            } while ("http_401" !in text)
+            text
+        }
+        val events = network.lineSequence().filter(String::isNotBlank).map { Json.parseToJsonElement(it).jsonObject }
+            .filter { it["source"]?.jsonPrimitive?.content == "webdav" }.toList()
+        val uploads = events.filter { it["method"]?.jsonPrimitive?.content == "PUT" && it["phase"]?.jsonPrimitive?.content == "response" }
+        assertEquals(dav.writes(), uploads.map {
+            it.getValue("endpoint").jsonPrimitive.content.removePrefix("/") to it.getValue("bytes").jsonPrimitive.int
+        })
+        assertTrue(events.any { it["method"]?.jsonPrimitive?.content == "MKCOL" })
+        val response = events.single { it["bytes"]?.jsonPrimitive?.int == 0 }
+        assertEquals("response", response.getValue("phase").jsonPrimitive.content)
+        assertEquals("manual", response.getValue("trigger").jsonPrimitive.content)
+        assertEquals("GET", response.getValue("method").jsonPrimitive.content)
+        assertEquals("/$index", response.getValue("endpoint").jsonPrimitive.content)
+        assertEquals(200, response.getValue("status").jsonPrimitive.int)
+        assertContains(empty, "operationId=" + response.getValue("operationId").jsonPrimitive.content)
+        assertEquals(2, events.count { it.getValue("requestId") == response.getValue("requestId") })
+        for (secret in listOf("private-content", "private-title", "private-user", password, "127.0.0.1", "/dav/", "Authorization")) {
+            assertFalse(secret in errors || secret in network)
+        }
+        logs.setEnabled(false)
+        logs.clear().getOrThrow()
+        AppErrorLog.clear().getOrThrow()
+        assertTrue(a.webDav.sync().isFailure)
+        assertContains(AppErrorLog.export().getOrThrow().decodeToString(), "http_401")
+        assertEquals(0L, logs.state.value.bytes)
     }
 
     @Test fun invalidRemoteAndUnsafeOverwritePreserveBothCopies() = exercise {
