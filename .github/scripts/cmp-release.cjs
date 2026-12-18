@@ -112,15 +112,26 @@ async function inspectBuild(github, context, meta, workflowId, run, kind = 'desk
   if (!spec.jobs.every(name =>
     jobs.some(job => job.name === name && job.status === 'completed' && job.conclusion === 'success'))) return null;
   const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, params);
+  const usable = artifact => Number.isSafeInteger(artifact.id) && artifact.id > 0 && artifact.expired === false &&
+    Date.parse(artifact.expires_at) > Date.now() && artifact.size_in_bytes > 0 &&
+    artifact.workflow_run?.id === run.id && artifact.workflow_run?.head_sha === meta.commit;
   const selected = spec.jobs.map(platform => {
-    const name = platform === 'ios' ? 'ios-device-ipa-' + meta.commit + '-' + run.run_attempt :
-      'cmp-release-' + platform + '-' + run.id;
+    if (platform === 'ios') {
+      // A draft-only rerun increments the workflow attempt without uploading a new IPA.
+      const prefix = 'ios-device-ipa-' + meta.commit + '-';
+      const candidates = artifacts.flatMap(artifact => {
+        if (!usable(artifact) || !artifact.name?.startsWith(prefix)) return [];
+        const suffix = artifact.name.slice(prefix.length);
+        const attempt = Number(suffix);
+        return /^[1-9][0-9]*$/.test(suffix) && Number.isSafeInteger(attempt) && attempt <= run.run_attempt
+          ? [{artifact, attempt}] : [];
+      }).sort((a, b) => b.attempt - a.attempt);
+      if (!candidates.length || candidates[0].attempt === candidates[1]?.attempt) return null;
+      return candidates[0].artifact;
+    }
+    const name = 'cmp-release-' + platform + '-' + run.id;
     const matches = artifacts.filter(artifact => artifact.name === name);
-    if (matches.length !== 1) return null;
-    const artifact = matches[0];
-    return Number.isSafeInteger(artifact.id) && artifact.id > 0 && artifact.expired === false &&
-      Date.parse(artifact.expires_at) > Date.now() && artifact.size_in_bytes > 0 &&
-      artifact.workflow_run?.id === run.id && artifact.workflow_run?.head_sha === meta.commit ? artifact : null;
+    return matches.length === 1 && usable(matches[0]) ? matches[0] : null;
   });
   if (selected.some(artifact => !artifact)) return null;
   return {
