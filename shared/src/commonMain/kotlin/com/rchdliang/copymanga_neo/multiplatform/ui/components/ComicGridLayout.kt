@@ -5,6 +5,19 @@ import androidx.compose.ui.unit.dp
 
 val CompactComicWindowMaxWidth = 600.dp
 
+internal object ShelfGrid {
+    val minWidth = 120.dp
+    val sidePadding = 8.dp
+    val spacing = 8.dp
+
+    fun usesCompactOverlay(width: Dp): Boolean {
+        val available = width - sidePadding * 2
+        val columns = ((available + spacing) / (minWidth + spacing)).toInt().coerceAtLeast(1)
+        val cardWidth = (available - spacing * (columns - 1)) / columns
+        return isCompactComicCard(cardWidth, isCompactComicWindow(width))
+    }
+}
+
 fun isCompactComicWindow(width: Dp): Boolean =
     width in 1.dp..<CompactComicWindowMaxWidth
 

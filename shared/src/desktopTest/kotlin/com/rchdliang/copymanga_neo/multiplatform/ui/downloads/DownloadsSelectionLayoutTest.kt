@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.downloads
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -19,9 +20,40 @@ import com.rchdliang.copymanga_neo.multiplatform.app.MainNavigationShell
 import com.rchdliang.copymanga_neo.multiplatform.app.MainTab
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class DownloadsSelectionLayoutTest {
+    @Test fun downloadedBooksFitTwoOrThreeColumnsOnPhones() = runSkikoComposeUiTest(size = Size(402f, 874f)) {
+        val books = List(4) { index ->
+            DownloadedBookItem.Comic(DownloadedComicInfo("book-$index", "漫画 $index", null, "", "", null, null, null, 1, 1, 0))
+        }
+        var width by mutableStateOf(375.dp)
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                MaterialTheme {
+                    Box(Modifier.width(width)) {
+                        DownloadsContent(
+                            uiState = DownloadsUiState(isLoading = false, downloadedBooks = books),
+                            onComicClick = {}, onExitSelectionMode = {}, onSelectAll = {},
+                            onInvertSelection = {}, onPause = {}, onResume = {}, onCancel = {},
+                            onToggleSelection = {}, onEnterSelectionMode = {}, onDeleteSelected = {}
+                        )
+                    }
+                }
+            }
+        }
+        fun assertColumns(count: Int) {
+            val bounds = (0..count).map { onNodeWithText("漫画 $it").getBoundsInRoot() }
+            assertTrue(bounds.take(count).all { it.top in (bounds.first().top - 2.dp)..(bounds.first().top + 2.dp) })
+            assertTrue(bounds.last().top > bounds.first().top)
+            assertEquals(bounds.first().left, bounds.last().left)
+        }
+        assertColumns(2)
+        runOnIdle { width = 402.dp }
+        assertColumns(3)
+    }
+
     @Test fun loadingAndReadErrorsHaveDistinctPageStates() = runSkikoComposeUiTest(size = Size(402f, 874f)) {
         var state by mutableStateOf(DownloadsUiState())
         var retries = 0

@@ -76,8 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -304,20 +303,17 @@ fun FavoritesContent(
 
                     else -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val compactWindow = isCompactComicWindow(maxWidth)
-                            val columns = ((maxWidth - 16.dp + 8.dp) / 128.dp).toInt().coerceAtLeast(1)
-                            val cardWidth = (maxWidth - 16.dp - 8.dp * (columns - 1)) / columns
-                            val compactCard = isCompactComicCard(cardWidth, compactWindow)
+                            val compactCard = ShelfGrid.usesCompactOverlay(maxWidth)
                             MouseDragLazyVerticalGrid(
                                 state = activeGrid,
-                                columns = GridCells.Adaptive(120.dp),
+                                columns = GridCells.Adaptive(ShelfGrid.minWidth),
                                 contentPadding = PaddingValues(
-                                    start = 8.dp,
-                                    end = 8.dp,
+                                    start = ShelfGrid.sidePadding,
+                                    end = ShelfGrid.sidePadding,
                                     top = 4.dp
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
+                                verticalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (error != null) item(

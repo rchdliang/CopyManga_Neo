@@ -12,6 +12,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +69,7 @@ import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportDialogs
 import com.rchdliang.copymanga_neo.multiplatform.ui.export.ComicExportProgress
@@ -188,8 +190,10 @@ internal fun DownloadsContent(
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val isWide = windowWidth >= 840.dp
     val screenPadding = if (isWide) 24.dp else 16.dp
-    val gridSpacing = if (isWide) 16.dp else 12.dp
-    val cardMinWidth = if (isWide) 184.dp else 168.dp
+    // 下载任务与书架网格共用滚动容器，补足整行项目原有的边距和行距。
+    val sectionInset = screenPadding - ShelfGrid.sidePadding
+    val extraGap = (if (isWide) 16.dp else 12.dp) - ShelfGrid.spacing
+    val sectionModifier = Modifier.padding(horizontal = sectionInset).padding(bottom = extraGap)
     val bottomPadding = if (uiState.isSelectionMode) 104.dp else 24.dp
 
     if (!hasActive && !hasDownloaded) {
@@ -216,35 +220,36 @@ internal fun DownloadsContent(
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         uiState.downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>().map { it.info.pathWord } +
             activeDownloads.values.filter { it.kind == DownloadKind.COMIC }.map { it.comicPathWord })
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val compactCard = ShelfGrid.usesCompactOverlay(maxWidth.coerceAtMost(1120.dp))
         BackHandler(enabled = uiState.isSelectionMode, isTransient = true) {
             onExitSelectionMode()
         }
 
         MouseDragLazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(cardMinWidth),
+            columns = GridCells.Adaptive(ShelfGrid.minWidth),
             modifier = Modifier
                 .widthIn(max = 1120.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(
-                start = screenPadding,
-                end = screenPadding,
+                start = ShelfGrid.sidePadding,
+                end = ShelfGrid.sidePadding,
                 top = screenPadding,
                 bottom = bottomPadding
             ),
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            verticalArrangement = Arrangement.spacedBy(gridSpacing)
+            horizontalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
+            verticalArrangement = Arrangement.spacedBy(ShelfGrid.spacing)
         ) {
             if (uiState.isSelectionMode) {
                 stickyHeader(key = "selection_bar") {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = sectionModifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -282,6 +287,7 @@ internal fun DownloadsContent(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "active_header") {
                     DownloadsSectionHeader(
                         title = "下载任务",
+                        modifier = sectionModifier,
                         countText = "${activeDownloads.size} 个任务"
                     )
                 }
@@ -291,7 +297,7 @@ internal fun DownloadsContent(
                     val isError = progressInfo.status == DownloadTaskStatus.ERROR
                     item(span = { GridItemSpan(maxLineSpan) }, key = "active_$pathWord") {
                         Box(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = sectionModifier.fillMaxWidth(),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             DownloadingCard(
@@ -316,13 +322,14 @@ internal fun DownloadsContent(
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "spacer") {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp + extraGap))
                 }
             }
 
             item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_header") {
                 DownloadsSectionHeader(
                     title = "已下载",
+                    modifier = sectionModifier,
                     countText = if (uiState.isLoading && !hasDownloaded) null else "$downloadedCount 部",
                     loading = uiState.isLoading
                 )
@@ -336,6 +343,7 @@ internal fun DownloadsContent(
                             val book = downloaded.book
                             ComicCard(
                                 name = displayBookTitle(book.path, book.name),
+                                compactOverlay = compactCard,
                                 cover = book.cover,
                                 subtitle = "${downloaded.volumes.size} 卷", coverKind = DownloadKind.NOVEL,
                                 isSelected = item.key in uiState.selectedKeys,
@@ -353,6 +361,7 @@ internal fun DownloadsContent(
                             val comic = item.info
                             ComicCard(
                                 name = comic.name, cover = comic.cover,
+                                compactOverlay = compactCard,
                                 subtitle = "${comic.downloadedChapters} 章", coverKind = DownloadKind.COMIC,
                                 isSelected = item.key in uiState.selectedKeys,
                                 sharedTransitionKey = if (uiState.isSelectionMode) null else "downloads:${comic.pathWord}",
@@ -369,7 +378,7 @@ internal fun DownloadsContent(
                 }
             } else if (!uiState.isLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_empty") {
-                    EmptyDownloadSection(onDiscover = onDiscover)
+                    EmptyDownloadSection(onDiscover = onDiscover, modifier = Modifier.padding(horizontal = sectionInset))
                 }
             }
         }
@@ -425,10 +434,11 @@ internal fun DownloadsContent(
 private fun DownloadsSectionHeader(
     title: String,
     countText: String?,
+    modifier: Modifier = Modifier,
     loading: Boolean = false
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
