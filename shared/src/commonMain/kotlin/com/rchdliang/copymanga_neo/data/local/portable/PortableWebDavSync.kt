@@ -65,6 +65,7 @@ internal class PortableWebDavSync(
     private val device = DocumentStore(storage, "webdav-settings.json", WebDavDeviceState.serializer(), WebDavDeviceState())
     private val checkpoint = DocumentStore(storage, WEB_DAV_CHECKPOINT, WebDavCheckpoint.serializer(), WebDavCheckpoint(),
         maximumBytes = 3 * UserDataRestore.MAX_ARCHIVE_BYTES + 16 * 1024)
+    private val activeSync = MutableStateFlow<NetworkTrace?>(null)
     private val configurationVersion = MutableStateFlow(0L)
     private val mutable = MutableStateFlow(WebDavSyncState())
     override val state = mutable.asStateFlow()
@@ -144,6 +145,7 @@ internal class PortableWebDavSync(
         if (expected != null && expected != configurationVersion.value) return@action
         if (settings.directory.isEmpty()) throw WebDavFailure("请先配置 WebDAV 目录")
         if (restorePending()) throw WebDavFailure("有待恢复的本地备份，请先重启完成恢复或取消恢复")
+        activeSync.value = currentCoroutineContext()[NetworkTrace]
         mutable.update { it.copy(syncing = true, error = null) }
         try {
             val target = settings.syncTarget()
@@ -157,6 +159,7 @@ internal class PortableWebDavSync(
             device.update { it.copy(lastDirectory = settings.directory, lastUsername = settings.username, lastSuccessAt = now) }.getOrThrow()
             mutable.update { it.copy(lastSuccessAt = now, error = null) }
         } finally {
+            activeSync.value = null
             mutable.update { it.copy(syncing = false) }
         }
     }
@@ -304,9 +307,20 @@ internal class PortableWebDavSync(
         throw WebDavFailure("同步索引和基础快照版本发生变化，请稍后重试")
     }
 
-    @OptIn(FlowPreview::class)
-    override suspend fun runWhileForeground() {
+    override suspend fun runWhileForeground(): Unit = coroutineScope {
         load()
+        // Observe pause independently: a protected publication may still be finishing in the child.
+        if (state.value.settings.directory.isNotEmpty()) transport.lifecycle("foreground_enter", activeSync.value)
+        launch { observeConfiguration() }
+        try {
+            awaitCancellation()
+        } finally {
+            if (state.value.settings.directory.isNotEmpty()) transport.lifecycle("foreground_exit", activeSync.value)
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    private suspend fun observeConfiguration() {
         configurationVersion.collectLatest { version ->
             val settings = state.value.settings
             if (settings.directory.isEmpty()) return@collectLatest
@@ -338,6 +352,7 @@ internal class PortableWebDavSync(
                     block()
                     Result.success(Unit)
                 } catch (cancel: CancellationException) {
+                    transport.lifecycle("action_cancelled", trace)
                     throw cancel
                 } catch (cause: Exception) {
                     val failure = cause as? WebDavFailure ?: WebDavFailure(message)

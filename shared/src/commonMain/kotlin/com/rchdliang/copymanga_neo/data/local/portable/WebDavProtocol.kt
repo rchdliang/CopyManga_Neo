@@ -112,7 +112,13 @@ internal class WebDavRemote(
     suspend fun ensureCollection() = transport.ensureCollection(settings.directory, settings.username, password)
 
     suspend fun putHead(body: String, previous: String?): WebDavTransport.Write =
-        transport.write(settings.directory, settings.username, password, body, previous)
+        transport.write(settings.directory, settings.username, password, body, previous) { latest ->
+            // A peer may have advanced the index between MOVE and readback. Its receipt proves
+            // this revision committed, but its ETag must never be attached to our older view.
+            val sent = WebDavHead.decode(body)
+            val observed = WebDavHead.decode(latest)
+            sent.receipts.any { (writer, token) -> token == sent.revision && observed.receipts[writer] == token }
+        }
 
     suspend fun read(known: WebDavView?, prepared: PreparedWebDavBase? = null): WebDavView? {
         val read = get(WebDavFile.INDEX, known?.tag)

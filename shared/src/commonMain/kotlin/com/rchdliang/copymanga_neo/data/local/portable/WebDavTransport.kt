@@ -10,6 +10,10 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okio.utf8Size
@@ -57,9 +61,10 @@ internal fun strongWebDavTag(value: String?): String? = value?.takeIf {
 /** Platform clients disable redirects and have no site authentication or cookies installed. */
 internal class WebDavTransport(
     private val diagnostics: (NetworkDiagnostic) -> Unit,
+    private val publicationTimeoutMillis: Long = 90_000,
     private val client: () -> HttpClient
 ) {
-    suspend fun ensureCollection(directory: String, user: String, password: String) = network("MKCOL", null) {
+    suspend fun ensureCollection(directory: String, user: String, password: String) = network("MKCOL", "") {
         client().prepareRequest(directory) {
             method = HttpMethod("MKCOL")
             if (user.isNotEmpty()) basicAuth(user, password)
@@ -73,8 +78,12 @@ internal class WebDavTransport(
     }
 
     suspend fun read(directory: String, user: String, password: String, knownTag: String?,
-        file: WebDavFile = WebDavFile.INDEX): WebDavRead = network("GET", file) {
-        client().prepareGet(webDavDirectory(directory) + file.filename) {
+        file: WebDavFile = WebDavFile.INDEX): WebDavRead =
+        readResource(webDavDirectory(directory) + file.filename, user, password, knownTag, file.filename)
+
+    private suspend fun readResource(url: String, user: String, password: String, knownTag: String?,
+        label: String): WebDavRead = network("GET", label) {
+        client().prepareGet(url) {
             if (user.isNotEmpty()) basicAuth(user, password)
             knownTag?.let { header(HttpHeaders.IfNoneMatch, it) }
             header(HttpHeaders.CacheControl, "no-cache")
@@ -94,21 +103,146 @@ internal class WebDavTransport(
 
     data class Write(val conflict: Boolean, val etag: String? = null)
 
+    // All operations on this transport are serialized by the sync/restore mutex.
+    private var verifiedTarget: Pair<String, String>? = null
+
     suspend fun write(directory: String, user: String, password: String, text: String, previousTag: String?,
-        file: WebDavFile = WebDavFile.INDEX): Write = network("PUT", file, text.utf8Size().toInt()) {
-        client().preparePut(webDavDirectory(directory) + file.filename) {
+        file: WebDavFile = WebDavFile.INDEX, acceptedByPeer: (String) -> Boolean = { false }): Write {
+        currentCoroutineContext().ensureActive()
+        val publisher = Publisher(webDavDirectory(directory), user, password)
+        val target = directory to user
+        if (verifiedTarget != target) {
+            publisher.checkConditions()
+            verifiedTarget = target
+        }
+        currentCoroutineContext().ensureActive()
+        // Keep the mutex and trace until this one publication finishes. Never shield the polling loop.
+        return withContext(NonCancellable) {
+            withTimeoutOrNull(publicationTimeoutMillis) {
+                publisher.publish(file, text, previousTag, acceptedByPeer)
+            } ?: throw WebDavFailure("WebDAV 发布超时，下次同步将重新核对云端状态", "publish_timeout")
+        }
+    }
+
+    private inner class Publisher(val directory: String, val user: String, val password: String) {
+        private fun HttpRequestBuilder.authenticate() {
             if (user.isNotEmpty()) basicAuth(user, password)
-            if (previousTag == null) header(HttpHeaders.IfNoneMatch, "*")
-            else header(HttpHeaders.IfMatch, previousTag)
-            contentType(ContentType.Application.Json)
-            setBody(text)
-        }.execute { response ->
-            when (received(response)) {
-                200, 201, 204 -> Write(false, strongWebDavTag(response.headers[HttpHeaders.ETag]))
-                412 -> Write(true)
-                else -> fail(response.status.value)
+        }
+
+        // Never put the random name, destination URL or entity tags in a diagnostic.
+        private inner class Temporary(val label: String) {
+            val name = "copymanga-neo-${Uuid.random().toHexString()}.tmp"
+            var cleanup = false
+
+            suspend fun upload(text: String): String {
+                network("PUT", label, text.utf8Size().toInt()) {
+                    cleanup = true
+                    client().preparePut(directory + name) {
+                        authenticate()
+                        header(HttpHeaders.IfNoneMatch, "*")
+                        contentType(ContentType.Application.Json)
+                        setBody(text)
+                    }.execute { response ->
+                        when (received(response)) {
+                            200, 201, 204 -> Unit
+                            412 -> {
+                                cleanup = false
+                                throw WebDavFailure("WebDAV 临时文件冲突，请重试", "stage_exists")
+                            }
+                            else -> fail(response.status.value)
+                        }
+                    }
+                }
+                // A successful PUT alone does not prove that the server stored all the bytes.
+                val staged = fetch(name, label)
+                if (staged.text != text) throw WebDavFailure("WebDAV 临时文件校验失败，未替换原文件", "stage_mismatch")
+                return staged.etag ?: unsupported()
+            }
+
+            suspend fun move(sourceTag: String, destination: String, expected: String?): Boolean =
+                network("MOVE", label) {
+                    val url = directory + destination
+                    client().prepareRequest(directory + name) {
+                        method = HttpMethod("MOVE")
+                        authenticate()
+                        header("Destination", url)
+                        header("Overwrite", if (expected == null) "F" else "T")
+                        header(HttpHeaders.IfMatch, sourceTag)
+                        // If-Match guards the source only. RFC 4918 §10.4 tags the destination separately.
+                        if (expected != null) header("If", "<$url> ([$expected])")
+                    }.execute { response ->
+                        when (received(response)) {
+                            201, 204 -> { cleanup = false; true }
+                            412 -> false
+                            400, 405, 501 -> unsupported()
+                            else -> fail(response.status.value)
+                        }
+                    }
+                }
+
+            suspend fun discard() {
+                if (!cleanup) return
+                // Only this attempt's random resource, never either public file or another writer's upload.
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(3_000) {
+                        try {
+                            network("DELETE", label) {
+                                client().prepareDelete(directory + name) { authenticate() }.execute { response ->
+                                    if (received(response) !in listOf(200, 204, 404)) fail(response.status.value)
+                                }
+                            }
+                        } catch (_: WebDavFailure) { /* already logged; preserve the publication outcome */ }
+                    }
+                }
             }
         }
+
+        private fun unsupported(): Nothing = throw WebDavFailure(
+            "WebDAV 服务器不支持安全的条件 MOVE，已停止写入以免覆盖其他设备的数据", "unsafe_move"
+        )
+
+        // Test both refusal paths on disposable resources before trusting this server with real data.
+        suspend fun checkConditions() {
+            val source = Temporary("probe.tmp")
+            val target = Temporary("probe.tmp")
+            try {
+                val sourceTag = source.upload("1")
+                val targetTag = target.upload("22")
+                if (source.move(sourceTag, target.name, null)) unsupported()
+                // A server evaluating the destination condition against the source would accept this.
+                if (sourceTag == targetTag || source.move(sourceTag, target.name, sourceTag)) unsupported()
+                if (!source.move(sourceTag, target.name, targetTag)) unsupported()
+                if (fetch(target.name, target.label).text != "1") unsupported()
+            } finally {
+                source.discard()
+                target.discard()
+            }
+        }
+
+        suspend fun publish(file: WebDavFile, text: String, previousTag: String?, acceptedByPeer: (String) -> Boolean): Write {
+            val stage = Temporary(file.filename + ".tmp")
+            try {
+                val sourceTag = stage.upload(text)
+                if (!stage.move(sourceTag, file.filename, previousTag)) return Write(true)
+                // A MOVE need not return the destination ETag. Only cache a tag for bytes we recognize.
+                return when (val result = read(directory, user, password, sourceTag, file)) {
+                    WebDavRead.Unchanged -> Write(false, sourceTag)
+                    WebDavRead.Missing -> throw WebDavFailure("WebDAV 发布后文件缺失", "published_missing")
+                    is WebDavRead.File -> when {
+                        result.text == text -> Write(false, result.etag)
+                        acceptedByPeer(result.text) -> Write(false, null)
+                        else -> throw WebDavFailure(
+                            "WebDAV 发布后文件已变化，下次同步将重新核对云端状态", "published_changed")
+                    }
+                }
+            } finally {
+                stage.discard()
+            }
+        }
+
+        private suspend fun fetch(name: String, label: String) =
+            readResource(directory + name, user, password, null, label) as? WebDavRead.File
+                ?: throw WebDavFailure("WebDAV 临时文件缺失，未替换原文件", "stage_missing")
     }
 
     private fun fail(code: Int): Nothing = throw WebDavFailure(when (code) {
@@ -120,13 +254,23 @@ internal class WebDavTransport(
         else -> "WebDAV 请求失败（HTTP $code）"
     }, "http_$code")
 
+    fun lifecycle(event: String, trace: NetworkTrace?) {
+        try {
+            diagnostics(NetworkDiagnostic(
+                phase = "lifecycle", method = "SYNC", host = "webdav", endpoint = "/",
+                mode = null, generation = null, source = "webdav", trigger = event,
+                operationId = trace?.operationId
+            ))
+        } catch (_: Exception) { /* diagnostics are best effort */ }
+    }
+
     private class Transfer(var bytes: Int?) {
         var status: Int? = null
         fun received(response: HttpResponse) = response.status.value.also { status = it }
     }
 
     private suspend fun <T> network(
-        method: String, file: WebDavFile?, uploadBytes: Int? = null, request: suspend Transfer.() -> T
+        method: String, label: String, uploadBytes: Int? = null, request: suspend Transfer.() -> T
     ): T {
         val trace = currentCoroutineContext()[NetworkTrace]
         val id = nextDiagnosticId()
@@ -136,10 +280,11 @@ internal class WebDavTransport(
         fun record(phase: String, failure: String? = null) {
             try {
                 diagnostics(NetworkDiagnostic(
-                    phase, method, host = "webdav", endpoint = "/" + file?.filename.orEmpty(),
+                    phase, method, host = "webdav", endpoint = "/$label",
                     mode = null, generation = null, status = transfer.status,
                     elapsedMillis = start.elapsedNow().inWholeMilliseconds, bytes = transfer.bytes,
-                    failureKind = failure, outcomeUnknown = failure != null && method != "GET" && transfer.status == null,
+                    failureKind = failure,
+                    outcomeUnknown = failure != null && method != "GET" && (transfer.status ?: 500) >= 500,
                     requestId = id, operationId = trace?.operationId ?: id, source = "webdav", trigger = trace?.trigger
                 ))
             } catch (_: Exception) {
@@ -150,8 +295,8 @@ internal class WebDavTransport(
         return try {
             transfer.request().also { record("response") }
         } catch (cancel: CancellationException) {
+            record("failure", if (cancel is kotlinx.coroutines.TimeoutCancellationException) "timeout" else "cancelled")
             currentCoroutineContext().ensureActive()
-            record("failure", "interrupted")
             throw WebDavFailure("WebDAV 连接已中断，请稍后重试", "interrupted")
         } catch (error: Exception) {
             val reason = (error as? WebDavFailure)?.reason ?: error::class.simpleName ?: "transport"
