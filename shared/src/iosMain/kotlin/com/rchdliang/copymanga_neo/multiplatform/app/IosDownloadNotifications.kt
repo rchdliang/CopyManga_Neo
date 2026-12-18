@@ -2,6 +2,8 @@ package com.rchdliang.copymanga_neo.multiplatform.app
 
 import com.rchdliang.copymanga_neo.domain.model.DownloadProgressInfo
 import com.rchdliang.copymanga_neo.domain.model.DownloadTaskStatus.*
+import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import kotlinx.coroutines.*
 import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIApplication
@@ -17,11 +19,14 @@ internal class IosDownloadNotifications(private val scope: CoroutineScope) {
     private var previous = emptyMap<String, DownloadProgressInfo>()
     private val deferred = mutableMapOf<String, DownloadProgressInfo>()
     private var latest: IosDownloadState? = null
+    private var converter: TraditionalChineseConverter? = null
     private var lastUpdate = Double.NEGATIVE_INFINITY
     private var lastTask: String? = null
     private var suspended = false
 
-    fun update(state: IosDownloadState) {
+    fun update(state: IosDownloadState, converter: TraditionalChineseConverter?) {
+        if (this.converter !== converter) lastTask = null
+        this.converter = converter
         latest = state
         state.pending.forEach { deferred.remove(it.taskId) }
         state.results.forEach { (id, item) ->
@@ -86,8 +91,8 @@ internal class IosDownloadNotifications(private val scope: CoroutineScope) {
 
     private fun post(id: String, title: String, body: String, passive: Boolean = false) {
         val content = UNMutableNotificationContent().apply {
-            setTitle(title)
-            setBody(body)
+            setTitle(converter.displayText(title))
+            setBody(converter.displayText(body))
             setThreadIdentifier("downloads")
             if (passive) setInterruptionLevel(UNNotificationInterruptionLevel.UNNotificationInterruptionLevelPassive)
             else setSound(UNNotificationSound.defaultSound)

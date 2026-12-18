@@ -4,6 +4,7 @@ package com.rchdliang.copymanga_neo.multiplatform.app
 
 import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
 import com.rchdliang.copymanga_neo.domain.model.DownloadTaskStatus
+import com.rchdliang.copymanga_neo.domain.text.displayText
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -105,7 +106,7 @@ object IosDownloads {
         var userStarted = false
         combine(manager.downloadProgress, manager.activeTask, settings) { progress, active, wifiOnly ->
             IosDownloadState(progress.values, active?.taskId, wifiOnly, manager.tasks.value)
-        }.collect { state ->
+        }.combine(graph.metadataConverters, ::Pair).collect { (state, converter) ->
             val old = current
             current = state
             val ids = state.pending.mapTo(mutableSetOf()) { it.taskId }
@@ -115,7 +116,7 @@ object IosDownloads {
                 saved = ids
                 NSUserDefaults.standardUserDefaults.setObject(ids.toList(), IDS)
             }
-            notifications.update(state)
+            notifications.update(state, converter)
             val item = state.current
             if (item == null) {
                 userStarted = false
@@ -129,7 +130,7 @@ object IosDownloads {
                 updateWindow()
             } else {
                 if (continued || (userStarted && !inBackground && item.status != DownloadTaskStatus.WAITING_FOR_WIFI)) {
-                    activity?.updateDownload(state.percent, "${item.name} · ${state.detail}")
+                    activity?.updateDownload(state.percent, converter.displayText("${item.name} · ${state.detail}"))
                 }
                 if (inBackground && processing == null && old?.current == null) schedule()
             }
