@@ -1,10 +1,12 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import com.rchdliang.copymanga_neo.data.remote.portable.networkErrorMessage
 import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
 
 /** Do not surface arbitrary transport/server exceptions, URLs or class names. */
 internal fun userFacingError(error: Throwable?, fallback: String): String {
     if (error is RiskControlException) return "请求暂时受限，请稍后重试"
+    networkErrorMessage(error)?.let { return it }
     return when (error?.message) {
         "下载存储无法读取，原数据已保留，下载操作已停用；修复存储后请重新启动",
         "下载队列无法恢复，原记录已保留，下载操作已停用；修复存储后请重新启动",

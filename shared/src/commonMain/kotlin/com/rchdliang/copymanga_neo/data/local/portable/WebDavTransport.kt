@@ -299,10 +299,11 @@ internal class WebDavTransport(
             currentCoroutineContext().ensureActive()
             throw WebDavFailure("WebDAV 连接已中断，请稍后重试", "interrupted")
         } catch (error: Exception) {
-            val reason = (error as? WebDavFailure)?.reason ?: error::class.simpleName ?: "transport"
+            val failure = com.rchdliang.copymanga_neo.data.remote.portable.networkFailure(error)
+            val reason = (error as? WebDavFailure)?.reason ?: failure?.kind ?: "transport"
             record("failure", reason)
             if (error is WebDavFailure) throw error
-            throw WebDavFailure("WebDAV 传输失败，请检查地址、网络或服务器响应", reason)
+            throw WebDavFailure(failure?.let { "WebDAV ${it.description}" } ?: "WebDAV 传输失败，请检查地址、网络或服务器响应", reason)
         }
     }
 }

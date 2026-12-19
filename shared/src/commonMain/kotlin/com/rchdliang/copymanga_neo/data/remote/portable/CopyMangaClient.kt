@@ -21,10 +21,11 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.*
 import kotlin.time.Clock
 
-class PortableTransportException(message: String) : com.rchdliang.copymanga_neo.domain.platform.PlatformIOException(message)
+class PortableTransportException internal constructor(internal val failure: NetworkFailure) :
+    com.rchdliang.copymanga_neo.domain.platform.PlatformIOException(failure.description)
 data class NetworkResponse(val first:Int,val second:String,val headers:Map<String,List<String>>)
 data class ResourceResponse(val status:Int,val headers:Map<String,List<String>>,val bytes:ByteArray,val requestMillis:Long,val responseMillis:Long,val generation:Long)
-open class ApiException(val status: Int, message: String) : Exception(message)
+open class ApiException(val status: Int, message: String, val httpStatus: Int = 200) : Exception(message)
 internal class ComicUnavailableException(status: Int, message: String) : ApiException(status, message)
 class RawResponseBody(private val text: String) {
     fun string(): String = text
@@ -107,16 +108,27 @@ class CopyMangaClient(
     }
     suspend fun results(request: ApiRequest): JsonObject {
         val (status, text) = execute(request)
-        check(status in 200..299) { "HTTP $status" }
+        if (status !in 200..299) throw HttpFailure(status)
         val root = json.parseToJsonElement(text).jsonObject
         return root["results"] as? JsonObject ?: error("官方接口未返回有效内容")
     }
-    suspend fun execute(request: ApiRequest): NetworkResponse = coroutineScope {
+    internal val appModeAvailable get() = !identity?.tapString.isNullOrBlank()
+
+    suspend fun execute(request: ApiRequest): NetworkResponse {
+        val generation = state.snapshot.generation
+        return retryShortThrottle {
+            state.requireCurrent(generation)
+            executeOnce(request, generation, it)
+        }
+    }
+
+    private suspend fun executeOnce(request: ApiRequest, generation: Long, canRetry: Boolean): NetworkResponse = coroutineScope {
         val requestId = nextDiagnosticId()
         val trace = currentCoroutineContext()[NetworkTrace]
         var terminalRecorded = false
         var recordFailure: ((String) -> Unit)? = null
         val snapshot = state.snapshot
+        state.requireCurrent(generation)
         val settings = snapshot.settings
         val mode = request.mode ?: settings.requestMode
         val app = mode == RequestMode.OFFICIAL_APP && "X-Copy-Comment" !in request.headers && !request.www
@@ -222,16 +234,20 @@ class CopyMangaClient(
                         } else setBody(FormDataContent(parameters))
                     }
                     request.avatarJpeg?.let { bytes -> setBody(MultiPartFormDataContent(formData { append("file",bytes,Headers.build { append(HttpHeaders.ContentType,"image/jpeg");append(HttpHeaders.ContentDisposition,"filename=\"avatar.jpg\"") }) })) }
-                }.execute { streaming -> bounded(streaming,8*1024*1024) } } catch(e:CancellationException) { throw e } catch(_:Exception) {
-                    diagnostic("failure",failure="transport")
-                    throw PortableTransportException("网络请求失败")
+                }.execute { streaming -> bounded(streaming,8*1024*1024) } } catch(e:CancellationException) { throw e } catch(error: Exception) {
+                    val failure = networkFailure(error) ?: NetworkFailure.OTHER
+                    diagnostic("failure", failure = failure.kind)
+                    throw PortableTransportException(failure)
                 }
                 state.requireCurrent(snapshot.generation)
                 require(response.url.host == host && response.url.protocol == URLProtocol.HTTPS) { "站点重定向到其他域名，请更新网络设置" }
-                if(response.status.value in 300..399) throw ApiException(response.status.value,"站点请求重定向已停止；未重放业务请求")
+                if (response.status.value in 300..399) {
+                    diagnostic("response", response.status.value)
+                    throw ApiException(response.status.value, "站点请求重定向已停止；未重放业务请求", response.status.value)
+                }
                 val text=try { response.bytes.decodeToString(throwOnInvalidSequence=true) } catch(e:CancellationException) { throw e } catch(e:Exception) {
-                    diagnostic("failure",failure="response_read")
-                    throw PortableTransportException("响应读取失败")
+                    diagnostic("failure", response.status.value, failure = NetworkFailure.READ.kind)
+                    throw PortableTransportException(NetworkFailure.READ)
                 }
                 state.requireCurrent(snapshot.generation)
                 if(request.www) {
@@ -264,12 +280,15 @@ class CopyMangaClient(
                     ApiBusinessErrors.unavailableComic(path, response.status.value, code, message)?.let { throw it }
                 }
                 val business=ApiBusinessErrors.isValidation(path,message)||CommentPolicy.isClosedResponse(path,response.status.value,code,message)
-                if(!business&&(response.status.value==210||code==210)) {
+                if (!business && request.method == "GET" && canRetry) {
+                    checkShortThrottle(response.status.value, code, message, response.headers["Retry-After"])
+                }
+                if(!business&&(response.status.value==210||code==210 || response.status.value==429 || code==429)) {
                     val reason=message?.takeIf { it.isNotBlank() } ?: "官方暂时限制了当前网络的访问"
                     state.requireCurrent(snapshot.generation);risk.block(reason,job);throw RiskControlException(reason)
                 }
                 if(CommentPolicy.isClosedResponse(path,response.status.value,code,message)) throw com.rchdliang.copymanga_neo.domain.repository.CommentClosedException(message?:"该漫画不允许评论")
-                if(code!=null&&code!=200) throw ApiException(code,message?:"官方接口错误 $code")
+                if(code!=null&&code!=200) throw ApiException(code, message ?: "官方接口错误 $code", response.status.value)
                 if(app&&response.status.value in 200..299&&!permitsEmptyResult(request.method,path)&&root?.get("results")==JsonNull) error("App 接口返回空结果，请检查登录会话和设备配置；未自动回退网页路径")
                 NetworkResponse(response.status.value,text,response.headers.entries().associate { it.key to it.value })
             } finally { risk.unregister(job) }
@@ -277,7 +296,7 @@ class CopyMangaClient(
             recordFailure?.invoke("cancelled")
             throw error
         } catch (error: Exception) {
-            recordFailure?.invoke("transport_or_policy")
+            recordFailure?.invoke(networkFailure(error)?.kind ?: "transport_or_policy")
             throw error
         } finally { state.unregister(job) }
     }
@@ -289,7 +308,17 @@ class CopyMangaClient(
         return response.bytes
     }
     /** GET resource transport retaining actual status and cache headers for image loaders. */
-    suspend fun resourceResponse(address:String,maximumBytes:Int,allowHttp:Boolean=false,requestHeaders:Map<String,List<String>> = emptyMap(),timeoutMillis:Long? = null):ResourceResponse = coroutineScope {
+    suspend fun resourceResponse(address:String,maximumBytes:Int,allowHttp:Boolean=false,requestHeaders:Map<String,List<String>> = emptyMap(),timeoutMillis:Long? = null):ResourceResponse {
+        val generation = state.snapshot.generation
+        return retryShortThrottle {
+            state.requireCurrent(generation)
+            resourceOnce(address, maximumBytes, allowHttp, requestHeaders, timeoutMillis, it)
+        }
+    }
+
+    private suspend fun resourceOnce(address: String, maximumBytes: Int, allowHttp: Boolean,
+        requestHeaders: Map<String, List<String>>, timeoutMillis: Long?, canRetry: Boolean
+    ): ResourceResponse = coroutineScope {
         require(maximumBytes>0){"资源大小限制必须为正数"}
         val target=Url(address)
         require((target.protocol==URLProtocol.HTTPS||(allowHttp&&target.protocol==URLProtocol.HTTP)) && target.user.isNullOrEmpty() && target.password.isNullOrEmpty()) { "资源地址协议或凭据无效" }
@@ -323,7 +352,10 @@ class CopyMangaClient(
                 diagnostic("response",response.status.value,bytes.size)
                 if(site) {
                     val envelope=runCatching{json.parseToJsonElement(bytes.decodeToString()) as? JsonObject}.getOrNull()
-                    if(response.status.value==210||(envelope?.get("code") as? JsonPrimitive)?.intOrNull==210) {
+                    val code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull
+                    if (canRetry) checkShortThrottle(response.status.value, code,
+                        (envelope?.get("message") as? JsonPrimitive)?.contentOrNull, response.headers["Retry-After"])
+                    if (response.status.value in setOf(210, 429) || code == 210 || code == 429) {
                         val reason=(envelope?.get("message") as? JsonPrimitive)?.contentOrNull?:"官方暂时限制了当前网络的访问"
                         risk.block(reason,job);throw RiskControlException(reason)
                     }
@@ -331,7 +363,7 @@ class CopyMangaClient(
                 ResourceResponse(response.status.value,response.headers.entries().associate{it.key to it.value},bytes,requestedAt,nowMillis(),snapshot.generation)
             }finally{if(site)risk.unregister(job)}
         } catch(e:CancellationException) { diagnostic("failure",failure="cancelled");throw e
-        } catch(e:Exception) { diagnostic("failure",failure="resource_transport_or_policy");throw e
+        } catch(e:Exception) { diagnostic("failure", failure = networkFailure(e)?.kind ?: "resource_transport_or_policy"); throw e
         } finally { state.unregister(job) }
     }
     suspend fun invalidateSession(mode:RequestMode,generation:Long,token:String) {

@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
-import com.rchdliang.copymanga_neo.data.remote.portable.PortableRiskControlGate
+import com.rchdliang.copymanga_neo.data.remote.portable.*
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
 import io.ktor.client.HttpClient
@@ -17,6 +17,7 @@ import kotlin.time.TimeSource
 class KtorNetworkDiagnostics(
     private val clientFactory: (NetworkSettings) -> HttpClient,
     private val risk: PortableRiskControlGate,
+    private val diagnostics: (NetworkDiagnostic) -> Unit = {},
     private val hasTapString: () -> Boolean
 ) : NetworkDiagnostics {
     override suspend fun discovery(settings: NetworkSettings): String {
@@ -40,7 +41,7 @@ class KtorNetworkDiagnostics(
                         risk.block("网络配置接口触发访问限制，请稍后再试", job)
                         throw RiskControlException("网络配置接口触发访问限制，请稍后再试")
                     }
-                    check(status in 200..299) { "网络配置请求失败：HTTP $status" }
+                    if (status !in 200..299) throw HttpFailure(status)
                     return body
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (limited: RiskControlException) { throw limited }
@@ -60,10 +61,35 @@ class KtorNetworkDiagnostics(
                 val started = TimeSource.Monotonic.markNow()
                 val job = currentCoroutineContext().job
                 risk.register(job)
-                try { withTimeout(10_000) { client.head("https://$host/") }; NetworkProbe(host, started.elapsedNow().inWholeMilliseconds) }
-                catch (cancel: CancellationException) { if (cancel is TimeoutCancellationException) NetworkProbe(host, null, "连接超时") else throw cancel }
-                catch (error: Exception) { NetworkProbe(host, null, "连接失败或超时") }
-                finally { risk.unregister(job) }
+                val id = nextDiagnosticId()
+                fun log(phase: String, status: Int? = null, failure: String? = null) {
+                    runCatching {
+                        diagnostics(NetworkDiagnostic(phase, "HEAD", host, "/", settings.requestMode, null,
+                            status = status, elapsedMillis = started.elapsedNow().inWholeMilliseconds,
+                            failureKind = failure, requestId = id, operationId = id, source = "probe",
+                            trigger = "network_test", auth = "guest"))
+                    }
+                }
+                try {
+                    log("request")
+                    val response = withTimeoutOrNull(10_000) { client.head("https://$host/") }
+                    if (response == null) {
+                        log("failure", failure = NetworkFailure.TIMEOUT.kind)
+                        NetworkProbe(host, null, NetworkFailure.TIMEOUT.description)
+                    } else {
+                        // A non-2xx response still proves that DNS, TCP and TLS succeeded.
+                        val status = response.status.value
+                        log("response", status)
+                        NetworkProbe(host, started.elapsedNow().inWholeMilliseconds, status = status)
+                    }
+                } catch (cancel: CancellationException) {
+                    log("failure", failure = "cancelled")
+                    throw cancel
+                } catch (error: Exception) {
+                    val failure = networkFailure(error) ?: NetworkFailure.OTHER
+                    log("failure", failure = failure.kind)
+                    NetworkProbe(host, null, failure.description)
+                } finally { risk.unregister(job) }
             }
         } }.awaitAll() } finally { client.close() }
     }

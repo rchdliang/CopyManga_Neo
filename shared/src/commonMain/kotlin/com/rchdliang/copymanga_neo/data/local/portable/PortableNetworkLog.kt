@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkDiagnostic
+import com.rchdliang.copymanga_neo.data.remote.portable.NetworkFailure
 import com.rchdliang.copymanga_neo.domain.platform.NetworkLogOutputStream
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogState
@@ -91,7 +92,11 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
             event.generation?.let { put("generation", it) }
             event.status?.let { put("status", it) }; event.businessCode?.let { put("businessCode", it) }
             event.elapsedMillis?.let { put("elapsedMillis", it) }; event.bytes?.let { put("bytes", it) }
-            event.failureKind?.let { put("failureKind", it) }; put("outcomeUnknown", event.outcomeUnknown)
+            event.failureKind?.let { kind ->
+                put("failureKind", kind)
+                NetworkFailure.entries.firstOrNull { it.kind == kind }?.let { put("failureReason", it.description) }
+            }
+            put("outcomeUnknown", event.outcomeUnknown)
             event.requestId?.let { put("requestId", it) }
             event.operationId?.let { put("operationId", it) }
             event.source?.let { put("source", it) }

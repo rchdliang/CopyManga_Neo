@@ -121,6 +121,65 @@ class CopyMangaClientTest {
         } finally { client.close() }
     }
 
+    @Test fun shortThrottleWaitsForServerWithoutClosingGate() = runTest {
+        var calls = 0
+        val client = CopyMangaClient(HttpClient(MockEngine {
+            calls++
+            if (calls == 1) respond("""{"code":210,"message":"Request was throttled. Expected available in 2 seconds."}""")
+            else respond("""{"code":200}""")
+        }), state())
+        try {
+            client.execute(ApiRequest("/api/v3/comic2/book"))
+            assertEquals(2000L, testScheduler.currentTime)
+            assertEquals(2, calls)
+            assertNull(client.risk.notice.value)
+        } finally { client.close() }
+    }
+
+    @Test fun capturedHttp210ThrottleSamplesWaitExactPluralAndSingularSeconds() = runTest {
+        var calls = 0
+        val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = CopyMangaClient(HttpClient(MockEngine {
+            calls++
+            when (calls) {
+                1 -> respond(
+                    """{"code":210,"message":"Request was throttled. Expected available in 22 seconds.","results":null}""",
+                    HttpStatusCode(210, ""),
+                    jsonHeaders
+                )
+                2 -> respond(
+                    """{"code":210,"message":"Request was throttled. Expected available in 1 second.","results":null}""",
+                    HttpStatusCode(210, ""),
+                    jsonHeaders
+                )
+                else -> respond("""{"code":200,"results":{}}""", HttpStatusCode.OK, jsonHeaders)
+            }
+        }), state(app = true, token = "synthetic-token"), identity = identity)
+        try {
+            val ticks = mutableListOf<Long>()
+            withContext(ShortThrottleObserver { ticks += it }) {
+                client.execute(ApiRequest("/api/v3/comic/yaowushaonvdeninan/chapter2/de3e82e6-b0ac-11f1-a2d1-fa163e02432f"))
+            }
+            assertEquals(23000L, testScheduler.currentTime)
+            assertEquals(3, calls)
+            assertEquals((22L downTo 0L).toList() + listOf(1L, 0L), ticks)
+            assertNull(client.risk.notice.value)
+        } finally { client.close() }
+    }
+
+    @Test fun repeatedThrottleStopsAfterTwoRetries() = runTest {
+        var calls = 0
+        val client = CopyMangaClient(HttpClient(MockEngine {
+            calls++
+            respond("busy", HttpStatusCode.TooManyRequests, headersOf("Retry-After", "3"))
+        }), state())
+        try {
+            assertFailsWith<RiskControlException> { client.execute(ApiRequest("/api/v3/comic2/book")) }
+            assertEquals(6000L, testScheduler.currentTime)
+            assertEquals(3, calls)
+        } finally { client.close() }
+    }
+
     @Test fun throttledApiResponseIsNotRecordedAgainAsTransportFailure() = runTest {
         val events = mutableListOf<NetworkDiagnostic>()
         val client = CopyMangaClient(HttpClient(MockEngine {
