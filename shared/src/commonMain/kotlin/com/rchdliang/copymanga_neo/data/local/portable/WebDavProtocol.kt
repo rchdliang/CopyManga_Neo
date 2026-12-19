@@ -84,7 +84,7 @@ internal data class WebDavDeviceFile(
                 if (!wire.revision.matches(idPattern)) invalid("invalid_revision")
                 when (wire.encoding) {
                     "documents" -> wire.copy(data = documents.unpack(wire.data))
-                    "rows" -> wire.also { documents.validate(it.data) }
+                    "rows" -> wire.copy(data = documents.normalize(wire.data))
                     else -> invalid("unsupported_encoding")
                 }
             }
@@ -122,11 +122,11 @@ internal data class WebDavLocalState(
                         peers = wire.peers.mapValues { (_, value) -> documents.unpack(value) },
                         uploading = wire.uploading?.let(documents::unpack)
                     )
-                    "rows" -> wire.also {
-                        documents.validate(it.local)
-                        it.peers.values.forEach(documents::validate)
-                        it.uploading?.let(documents::validate)
-                    }
+                    "rows" -> wire.copy(
+                        local = documents.normalize(wire.local),
+                        peers = wire.peers.mapValues { (_, value) -> documents.normalize(value) },
+                        uploading = wire.uploading?.let(documents::normalize)
+                    )
                     else -> invalid("unsupported_encoding")
                 }
             }
@@ -172,7 +172,7 @@ internal data class WebDavBase(val format: String, val version: Int, val revisio
                 if (wire.version != WEB_DAV_LEGACY_VERSION) invalid("unsupported_version_${wire.version}")
                 if (!wire.revision.matches(idPattern)) invalid("invalid_revision")
                 when (wire.encoding) {
-                    "rows" -> wire.also { documents.validate(it.data) }
+                    "rows" -> create(wire.revision, documents.normalize(wire.data))
                     "documents" -> create(wire.revision, documents.unpack(wire.data))
                     else -> invalid("unsupported_encoding")
                 }
@@ -226,7 +226,7 @@ internal class WebDavRemote(
                 WebDavBase.decode(baseRead.text(), documents).takeIf { it.revision == expected } ?: return null
             }
             val data = head.snapshot?.let(documents::unpack)
-                ?: WebDavRows.apply(base?.data ?: WebDavRows.empty, head.changes).also(documents::validate)
+                ?: documents.normalize(WebDavRows.apply(base?.data ?: WebDavRows.empty, head.changes))
             WebDavLegacySnapshot(head.revision, index.etag, data)
         } catch (_: WebDavFailure) {
             null

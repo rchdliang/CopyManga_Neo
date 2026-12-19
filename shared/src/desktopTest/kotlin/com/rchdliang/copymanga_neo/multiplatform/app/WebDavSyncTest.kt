@@ -1132,6 +1132,53 @@ class WebDavSyncTest {
         assertFalse(refreshed.cloudCatchUpNeedsCatalog)
     }
 
+    @Test fun migratesLegacyV1ChangesWithoutLeakingDisplayMetadataOrShelfCatalog() = exercise {
+        val legacyRecord = LocalReadingRecord(
+            owner = "guest",
+            kind = "comic",
+            path = "legacy-comic",
+            chapter = "legacy-ch-1",
+            name = "第1话",
+            title = "旧版标题不应上传",
+            cover = "https://example.invalid/legacy-cover.jpg",
+            authors = "旧版作者",
+            page = 5,
+            completed = true,
+            updatedAt = 123L
+        )
+        val shelfKey = ShelfReadingKey("guest", RequestMode.WEB, "comic", "legacy-comic")
+        val legacyShelf = ShelfReadingRecord(
+            key = shelfKey,
+            chapter = "legacy-ch-2",
+            chapterName = "第2话",
+            completed = true,
+            readAt = 456L
+        ).observeCatalog(listOf(ShelfChapter("legacy-ch-1", "第1话"), ShelfChapter("legacy-ch-2", "第2话")))
+        val fullJson = Json { encodeDefaults = true }
+        val legacyChanges = buildJsonObject {
+            put("reading-library.json", buildJsonObject {
+                put("records", buildJsonObject { put(legacyRecord.key, fullJson.encodeToJsonElement(legacyRecord)) })
+            })
+            put("shelf-reading.json", buildJsonObject {
+                put("records", buildJsonObject { put(shelfKey.id, fullJson.encodeToJsonElement(legacyShelf)) })
+            })
+        }
+        val rev = "11111111111111111111111111111111"
+        dav.replace("""{"format":"copymanga-neo-webdav","version":1,"revision":"$rev","base":null,"changes":$legacyChanges,"receipts":{},"compacting":false}""", index)
+
+        val a = open("a")
+        connect(a)
+        a.webDav.sync().getOrThrow()
+        val wireJson = assertNotNull(dav.body(dav.deviceNames().single()))
+        assertTrue("legacy-ch-1" in wireJson)
+        assertFalse("旧版标题不应上传" in wireJson)
+        assertFalse("legacy-cover.jpg" in wireJson)
+        assertFalse("旧版作者" in wireJson)
+        assertFalse("\"catalog\"" in wireJson)
+        assertFalse("\"knownWhenCaughtUp\"" in wireJson)
+        assertEquals("legacy-ch-2", a.shelfReading.snapshot.value.records[shelfKey.id]?.caughtUpChapter)
+    }
+
     @Test fun chapterSwitchDebounceDefaultsToFiveMinutes() {
         assertEquals(1_000L, WEB_DAV_IMMEDIATE_DEBOUNCE_MILLIS)
         assertEquals(5 * 60_000L, WEB_DAV_CHAPTER_SWITCH_DEBOUNCE_MILLIS)

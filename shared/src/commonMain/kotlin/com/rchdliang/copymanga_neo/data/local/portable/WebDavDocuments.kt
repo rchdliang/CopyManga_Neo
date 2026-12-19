@@ -109,4 +109,6 @@ internal class WebDavDocuments(private val sections: List<WebDavSection<*>>) {
         require(data.keys == WebDavRows.empty.keys)
         return JsonObject(sections.associate { it.key to it.unpack(data.getValue(it.key)) }).also(::validate)
     }
+
+    fun normalize(data: JsonObject): JsonObject = unpack(pack(data))
 }
