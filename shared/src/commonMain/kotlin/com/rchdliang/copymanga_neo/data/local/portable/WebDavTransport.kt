@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 internal class WebDavFailure(message: String, val reason: String? = null) : Exception(message)
@@ -160,7 +161,7 @@ internal class WebDavTransport(
         currentCoroutineContext().ensureActive()
         // Keep the mutex and trace until this one publication finishes. Never shield the polling loop.
         return withContext(NonCancellable) {
-            val result = withTimeoutOrNull(publicationTimeoutMillis) {
+            val result = withTimeoutOrNull(publicationTimeoutMillis.milliseconds) {
                 PublishResult(publisher.publish(filename, label, payload, contentType))
             } ?: throw WebDavFailure("WebDAV 发布超时，下次同步将重新核对云端状态", "publish_timeout")
             result.etag
