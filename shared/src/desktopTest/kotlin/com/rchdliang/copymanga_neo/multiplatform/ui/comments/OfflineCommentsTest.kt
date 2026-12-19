@@ -92,7 +92,7 @@ class OfflineCommentsTest {
         val f = Fixture(this)
         f.start()
         try {
-            val snapshots = listOf(f.snapshot, f.snapshot!!.copy(complete = true), null,
+            val snapshots = listOf(f.snapshot, f.snapshot!!.copy(complete = true),
                 DownloadedChapterComments(emptyList(), 0, true, closed = true, savedAt = 1))
             snapshots.forEachIndexed { index, snapshot ->
                 f.snapshot = snapshot
@@ -107,6 +107,10 @@ class OfflineCommentsTest {
                 assertFalse(f.model.canDelete(f.local))
             }
             assertEquals(0, f.reads + f.writes + f.permissions + f.identities + f.transportCalls)
+            f.snapshot = null
+            f.model.open(CommentTarget(CommentKind.CHAPTER, "images-only"), true, "book"); runCurrent()
+            assertFalse(f.model.uiState.value.feed.localOnly)
+            assertTrue(f.reads > 0)
         } finally { f.close(); Dispatchers.resetMain() }
     }
 

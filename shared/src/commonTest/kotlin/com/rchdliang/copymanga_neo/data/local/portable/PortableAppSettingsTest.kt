@@ -9,6 +9,17 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 
 class PortableAppSettingsTest {
+    @Test fun commentsDefaultOnAndCanBeDisabledAcrossRestarts() = runTest {
+        val documents = Documents()
+        val settings = PortableAppSettings(documents)
+        settings.initialize().getOrThrow()
+        assertTrue(settings.settings.first().commentsEnabled)
+        settings.setCommentsEnabled(false).getOrThrow()
+        val restored = PortableAppSettings(documents)
+        restored.initialize().getOrThrow()
+        assertFalse(restored.settings.first().commentsEnabled)
+    }
+
     @Test fun predictiveBackDefaultsOnForLegacySettingsAndOffChoiceSurvivesRestart() = runTest {
         val documents = Documents()
         documents.values["app-settings.json"] = """{"app":{"themeMode":"DARK"}}"""

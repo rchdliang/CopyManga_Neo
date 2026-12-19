@@ -68,7 +68,7 @@ class ReaderChapterCommentsViewModel(private val repository: CommentRepository) 
         job = viewModelScope.launch(handler) {
             if (!more && old == null) {
                 val cached = repository.getDownloadedChapterComments(uuid).getOrNull()
-                val downloaded = cached != null || repository.hasDownloadedChapter(uuid).getOrNull() == true
+                val downloaded = cached != null
                 ensureActive()
                 if (downloaded) {
                     state.value = ReaderChapterCommentsUiState(

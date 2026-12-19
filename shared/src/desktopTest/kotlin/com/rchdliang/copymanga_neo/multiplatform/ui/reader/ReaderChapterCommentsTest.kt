@@ -94,7 +94,7 @@ class ReaderChapterCommentsTest {
         val store = ViewModelStore().apply { put("comments", model) }
         try {
             val comment = MangaComment("local", "reader", null, "离线评论", "2026-11-03")
-            listOf(null, DownloadedChapterComments(listOf(comment), 10, false, savedAt = 1),
+            listOf(DownloadedChapterComments(emptyList(), 0, true, savedAt = 1), DownloadedChapterComments(listOf(comment), 10, false, savedAt = 1),
                 DownloadedChapterComments(emptyList(), 0, true, closed = true, savedAt = 1)).forEachIndexed { index, snapshot ->
                 repo.cached = snapshot
                 model.load("chapter-$index"); runCurrent()
@@ -111,6 +111,10 @@ class ReaderChapterCommentsTest {
             model.load("chapter-2", refresh = true); runCurrent()
             assertEquals(listOf("chapter-2"), repo.calls)
             assertEquals(7, model.uiState.value.page!!.total)
+            repo.cached = null
+            model.load("images-only"); runCurrent()
+            assertEquals(listOf("chapter-2", "images-only"), repo.calls)
+            assertFalse(model.uiState.value.localOnly)
         } finally { store.clear(); Dispatchers.resetMain() }
     }
 

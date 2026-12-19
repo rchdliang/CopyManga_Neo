@@ -423,7 +423,11 @@ class ReaderCommentBoundaryUiTest {
                 Result.success<DownloadedChapterComments?>(null)
         }
         val reader = ReaderViewModel(manga, r.readerPreferences, r.downloads, r.readingProgress,
-            r.readerTools, r.localReading, r.sessions, r.shelfReading)
+            r.readerTools, r.localReading, r.sessions,
+            // Keep shelf catalog refreshes out of this offline reader fixture, including in Web mode.
+            object : com.rchdliang.copymanga_neo.domain.repository.ShelfReadingRepository by r.shelfReading {
+                override fun record(session: LocalReadingSession, reading: LocalReadingRecord) = Unit
+            })
         val comments = ReaderCommentModels(repository, r.users, manga, r.sessions)
         private val actions = ReaderImageActionsViewModel(r.images, SavedStateHandle())
         private val modal = CommentsViewModel(repository, r.users, manga)

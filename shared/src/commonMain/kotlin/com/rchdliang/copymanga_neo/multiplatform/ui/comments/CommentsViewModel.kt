@@ -548,8 +548,7 @@ class CommentsViewModel(
             if (preferDownloaded && target.kind == CommentKind.CHAPTER && parentId == null) {
                 val cachedResult = repository.getDownloadedChapterComments(target.id)
                 val cached = cachedResult.getOrNull()
-                val downloaded = cached != null || cachedResult.isFailure ||
-                    repository.hasDownloadedChapter(target.id).getOrElse { true }
+                val downloaded = cached != null || cachedResult.isFailure
                 ensureActive()
                 if (requestRevision != revision) return@launch
                 if (downloaded) {

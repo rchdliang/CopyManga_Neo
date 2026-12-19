@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -134,7 +137,9 @@ internal fun DownloadManageBottomBar(
     cancelCount: Int,
     onApply: () -> Unit,
     modifier: Modifier = Modifier,
-    unitLabel: String = "章"
+    unitLabel: String = "章",
+    includeComments: Boolean? = null,
+    onIncludeCommentsChange: (Boolean) -> Unit = {}
 ) {
     var confirmDelete by remember(downloadCount, deleteCount, cancelCount) { mutableStateOf(false) }
     if (confirmDelete) ConfirmRemovalDialog("应用下载更改？",
@@ -163,6 +168,18 @@ internal fun DownloadManageBottomBar(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (includeComments != null) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(
+                        value = includeComments, role = androidx.compose.ui.semantics.Role.Checkbox,
+                        onValueChange = onIncludeCommentsChange
+                    ).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = includeComments, onCheckedChange = null)
+                    Text("同时下载章节评论", Modifier.padding(start = 12.dp))
+                }
+            }
             if (parts.size > 1) {
                 Text(
                     parts.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,

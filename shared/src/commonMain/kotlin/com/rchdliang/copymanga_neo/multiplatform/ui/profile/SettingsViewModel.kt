@@ -97,6 +97,7 @@ class SettingsViewModel(
         save { repository.updateThemePalette(transform) }
     fun setPredictiveBackEnabled(enabled: Boolean) = save { repository.setPredictiveBackEnabled(enabled) }
     fun setSimplifyNovelText(enabled: Boolean) = save { repository.setSimplifyNovelText(enabled) }
+    fun setCommentsEnabled(enabled: Boolean) = save { repository.setCommentsEnabled(enabled) }
     fun setSimplifyChinese(enabled: Boolean) = save {
         if (enabled) {
             mutableState.update { it.copy(isDictionaryDownloading = true) }

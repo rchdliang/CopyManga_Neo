@@ -25,15 +25,20 @@ import kotlin.time.Duration.Companion.milliseconds
 class PortableCommentRepository(
     private val client: com.rchdliang.copymanga_neo.data.remote.portable.CopyMangaClient,
     private val downloads: PortableDownloadedCommentStore? = null,
+    private val commentsEnabled: () -> Boolean = { true },
 ) : CommentRepository {
     private val api = CommentApiService(client)
     private val auth = AuthStateAdapter(client)
     private val networkSettings = NetworkSettingsAdapter(client.state)
     private val downloadMutex = Mutex()
+    private fun requireCommentsEnabled() {
+        if (!commentsEnabled()) throw IllegalStateException("评论功能已在设置中关闭")
+    }
     override fun supportsDeletion(target: CommentTarget): Boolean =
         target.kind in setOf(CommentKind.COMIC, CommentKind.CHAPTER)
 
     override suspend fun deleteComment(target: CommentTarget, comment: MangaComment): Result<Unit> = result {
+        requireCommentsEnabled()
         require(supportsDeletion(target)) { "当前模式不支持删除此类评论" }
         require(target.id.isNotBlank() && comment.id.isNotBlank()) { "评论标识无效" }
         val authorId = comment.userId?.takeIf { it.isNotBlank() }
@@ -75,11 +80,12 @@ class PortableCommentRepository(
     }
 
     override suspend fun getDownloadedChapterComments(uuid:String):Result<DownloadedChapterComments?> = result {
-        if(downloads?.hasCompleteChapter(uuid)!=true) null else downloads.read(uuid)
+        if (!commentsEnabled() || downloads?.hasCompleteChapter(uuid)!=true) null else downloads.read(uuid)
     }
 
     override suspend fun downloadChapterComments(uuid: String): Result<DownloadedChapterComments> =
         com.rchdliang.copymanga_neo.data.remote.portable.withNetworkTrace("comments.download", "download_comments") { result {
+            requireCommentsEnabled()
             downloadMutex.withLock {
                 check(
                     downloads?.hasCompleteChapter(uuid) == true
@@ -139,6 +145,7 @@ class PortableCommentRepository(
 
     override suspend fun getReportConfig(target: CommentTarget): Result<com.rchdliang.copymanga_neo.domain.model.CommentReportConfig> =
         result {
+            requireCommentsEnabled()
             val appMode = networkSettings.settings.value.requestMode == RequestMode.OFFICIAL_APP
             val generation = networkSettings.generation
             val headers = CommentApiService.readHeaders(appMode)
@@ -168,6 +175,7 @@ class PortableCommentRepository(
         type: Int,
         reason: String
     ): Result<Unit> = result {
+        requireCommentsEnabled()
         require(target.id.isNotBlank() && commentId.isNotBlank() && type > 0) { "请选择举报类型" }
         require(CommentText.length(reason) <= CommentText.MAX_LENGTH) { "举报描述最多 200 字" }
         val token = auth.getTokenSync()?.takeIf { it.isNotBlank() }
@@ -244,6 +252,7 @@ class PortableCommentRepository(
         replyId: String?,
         limit: Int = 20
     ): Result<CommentPage> = result {
+        requireCommentsEnabled()
         require(target.id.isNotBlank() && offset >= 0) { "评论标识无效" }
         val generation = networkSettings.generation
         val appMode = networkSettings.settings.value.requestMode == RequestMode.OFFICIAL_APP
@@ -300,6 +309,7 @@ class PortableCommentRepository(
         content: String,
         replyId: String?
     ): Result<Unit> = result {
+        requireCommentsEnabled()
         require(target.id.isNotBlank()) { "评论标识无效" }
         require(CommentText.isValid(content)) { "评论需要 3～200 个字" }
         val token = auth.getTokenSync()?.takeIf { it.isNotBlank() }

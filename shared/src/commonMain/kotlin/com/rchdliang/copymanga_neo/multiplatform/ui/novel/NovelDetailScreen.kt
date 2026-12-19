@@ -13,6 +13,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +114,11 @@ private fun NovelDetailContent(
     val originalCover = rememberDetailCoverOriginal(book?.cover)
     val path = book?.path ?: state.detailPath
     val grid = rememberLazyGridState()
+    val commentsFeatureEnabled = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnabled.current
     var showComments by rememberSaveable(path) { mutableStateOf(false) }
+    LaunchedEffect(commentsFeatureEnabled) {
+        if (!commentsFeatureEnabled) showComments = false
+    }
     val isInBatchMode = state.selectedVolumeIds != null
     val density = LocalDensity.current
     var bottomBarHeight by remember(path) { mutableIntStateOf(0) }
@@ -139,7 +144,7 @@ private fun NovelDetailContent(
     val readingAction =
         if (saved?.chapter == target?.id && saved != null) "继续阅读" else "开始阅读"
     val readingLabel = target?.let { "$readingAction：${it.name}" } ?: readingAction
-    if (showComments && book != null) {
+    if (commentsFeatureEnabled && showComments && book != null) {
         CommentsDialog(
             target = CommentTarget(CommentKind.NOVEL, book.uuid),
             title = book.name,
@@ -248,7 +253,7 @@ private fun NovelDetailContent(
                 actions = {
                     BookDetailToolbar(
                         ShareTarget.novel(path, displayBookTitle(path, headerBook?.name)),
-                        onComments = { showComments = true },
+                        onComments = if (commentsFeatureEnabled) ({ showComments = true }) else null,
                         commentsEnabled = !book?.uuid.isNullOrBlank(),
                         onDownload = {
                             onEnterDownloadMode(null)

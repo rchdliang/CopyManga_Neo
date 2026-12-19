@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Download
@@ -108,6 +109,7 @@ internal fun SettingsScreen(
         onDictionaryUpdate = viewModel::updateChineseDictionary,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onNovelIllustrationBlurChange = viewModel::setBlurNovelIllustrationPreviews,
+        onCommentsEnabledChange = viewModel::setCommentsEnabled,
         onImageConcurrencyChange = viewModel::setComicImageConcurrency,
         onDownloadLimitChange = viewModel::setComicDownloadLimitKiB,
         onNavigateBack = onNavigateBack,
@@ -142,6 +144,7 @@ internal fun SettingsPage(
     onDictionaryUpdate: () -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onNovelIllustrationBlurChange: (Boolean) -> Unit = {},
+    onCommentsEnabledChange: (Boolean) -> Unit = {},
     onImageConcurrencyChange: (Int) -> Unit = {},
     onDownloadLimitChange: (Int) -> Unit = {},
     onNavigateBack: () -> Unit,
@@ -301,6 +304,16 @@ internal fun SettingsPage(
                 ProfileSectionTitle("轻小说插图")
                 ProfileSwitchItem(Icons.Outlined.VisibilityOff, "模糊插图预览", "预览防剧透", 0, 1,
                     checked = state.settings.blurNovelIllustrationPreviews, enabled = enabled, onChange = onNovelIllustrationBlurChange)
+                ProfileSectionTitle("评论")
+                ProfileSwitchItem(
+                    Icons.AutoMirrored.Outlined.Comment,
+                    "开启评论功能",
+                    if (state.settings.commentsEnabled) "详情页、阅读器与评论请求已开启" else "已关闭，隐藏全部评论界面且不请求评论",
+                    0, 1,
+                    checked = state.settings.commentsEnabled,
+                    enabled = enabled,
+                    onChange = onCommentsEnabledChange
+                )
                 ProfileSectionTitle("恢复")
                 ProfileListItem(
                     Icons.Outlined.Restore, "恢复阅读默认值", "仅恢复全局默认值",
