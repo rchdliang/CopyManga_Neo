@@ -74,7 +74,7 @@ class HomeNovelViewModel(
                                 mutable.update {
                                     it.copy(
                                         loading = false,
-                                        error = "轻小说暂时无法加载"
+                                        error = com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError(error, "轻小说暂时无法加载")
                                     )
                                 }
                             }

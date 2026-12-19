@@ -53,7 +53,9 @@ internal class PortableOfficialAppContentSource(private val client:CopyMangaClie
         }
     }
     private suspend fun loadGuestChapter(service: MangaApiService, pathWord: String, uuid: String): ChapterContent {
-        val result = service.getOfficialChapterContent(pathWord, uuid).body()?.results ?: error("App 章节结果为空")
+        val response = service.getOfficialChapterContent(pathWord, uuid)
+        if (!response.isSuccessful) throw com.rchdliang.copymanga_neo.data.remote.portable.HttpFailure(response.code())
+        val result = response.body()?.results ?: error("App 章节结果为空")
         return parseChapter(result, uuid)
     }
     private fun parseChapter(result:OfficialChapterResult,uuid:String):ChapterContent {

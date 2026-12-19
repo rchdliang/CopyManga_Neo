@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -340,10 +341,13 @@ internal fun ReaderImageItem(
 
                     is AsyncImagePainter.State.Error -> {
                         val error = result
+                        val risk = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRiskControl.current
+                        val riskControlled = remember(error) {
+                            generateSequence(error.result.throwable) { it.cause }
+                                .any { it is com.rchdliang.copymanga_neo.domain.repository.RiskControlException }
+                        }
                         LaunchedEffect(path, retryKey, isActivePage) {
                             onImageError()
-                            val riskControlled = generateSequence(error.result.throwable) { it.cause }
-                                .any { it is com.rchdliang.copymanga_neo.domain.repository.RiskControlException }
                             if (isActivePage && !riskControlled && automaticRetries < tools.imageRetries) {
                                 delay((700L * (automaticRetries + 1)).milliseconds)
                                 automaticRetries++
@@ -351,13 +355,20 @@ internal fun ReaderImageItem(
                             }
                         }
                         Box(
-                            modifier = placeholderModifier.clickable { automaticRetries = 0; retryKey++ },
+                            modifier = placeholderModifier.clickable {
+                                if (riskControlled) risk?.resumeByUser()
+                                automaticRetries = 0
+                                retryKey++
+                            },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "图片加载失败，点按重试",
+                                if (riskControlled) "触发风控，请求受限，请稍后点按重试"
+                                else com.rchdliang.copymanga_neo.data.remote.portable.networkErrorMessage(error.result.throwable)
+                                    ?.let { "$it，点按重试" } ?: "图片加载失败，点按重试",
                                 color = Color.White,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 24.dp)
                             )
                         }
                     }

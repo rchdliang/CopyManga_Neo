@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnabled
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -60,7 +60,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -90,7 +89,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailHeader
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberDetailCoverOriginal
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailLayout
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailRefresh
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailStatus
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicLoadFailure
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailSurface
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailTag
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BookDetailTags
@@ -128,9 +127,14 @@ fun DetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val detailGridState = rememberLazyGridState()
     val toastHost = LocalToastHost.current
+    val risk = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRiskControl.current
+    val commentsFeatureEnabled = LocalCommentsEnabled.current
     var pendingTheme by remember(pathWord) { mutableStateOf<Theme?>(null) }
     var showComments by remember(pathWord) { mutableStateOf(false) }
-    if (showComments) uiState.comicDetail?.let { comic ->
+    LaunchedEffect(commentsFeatureEnabled) {
+        if (!commentsFeatureEnabled) showComments = false
+    }
+    if (commentsFeatureEnabled && showComments) uiState.comicDetail?.let { comic ->
         commentsDialog(
             CommentTarget(CommentKind.COMIC, comic.uuid),
             comic.name,
@@ -204,49 +208,22 @@ fun DetailScreen(
         contentInsets = LocalUiPlatform.current?.stableStatusBarInsets() ?: WindowInsets.statusBars
     ) {
         BookDetailRefresh(uiState.isLoading && !(isWaitingForDetail && transitionData != null),
-            onRefresh = { viewModel.refreshDetail() }) {
+            onRefresh = {
+                if (uiState.riskControlReason != null) risk?.resumeByUser()
+                viewModel.refreshDetail()
+            }) {
             when {
-                uiState.error != null && uiState.comicDetail == null -> {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BookDetailStatus(
-                            false,
-                            "加载失败：${uiState.error}",
-                            onRetry = { viewModel.loadDetail(pathWord) })
-                    }
-                }
-
-                uiState.riskControlReason != null && uiState.comicDetail == null -> {
-                    val reason = uiState.riskControlReason.orEmpty()
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Block,
-                            contentDescription = "风控",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(64.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "触发风控",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = reason,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                    }
+                uiState.comicDetail == null && (uiState.riskControlReason != null || uiState.error != null) -> {
+                    val blocked = uiState.riskControlReason != null
+                    ComicLoadFailure(
+                        message = uiState.riskControlReason ?: uiState.error.orEmpty(),
+                        riskControlled = blocked,
+                        onBack = onNavigateBack,
+                        onRetry = {
+                            if (blocked) risk?.resumeByUser()
+                            viewModel.loadDetail(pathWord)
+                        }
+                    )
                 }
 
                 uiState.comicDetail != null -> {
@@ -286,11 +263,11 @@ fun DetailScreen(
                         { viewModel.enterManageMode() }
                     }
                     val onConfirmBatchAction = remember {
-                        { viewModel.confirmBatchAction() }
+                        { includeComments: Boolean -> viewModel.confirmBatchAction(includeComments) }
                     }
                     DetailContent(
                         comicDetail = uiState.comicDetail!!,
-                        onComments = { showComments = true },
+                        onComments = if (commentsFeatureEnabled) ({ showComments = true }) else null,
                         onAuthorClick = onAuthorClick,
                         onOriginalWorkClick = onOriginalWorkClick,
                         blockedThemes = uiState.blockedThemes,
@@ -443,7 +420,7 @@ fun DetailScreen(
 @Composable
 fun DetailContent(
     comicDetail: ComicInfo,
-    onComments: () -> Unit = {},
+    onComments: (() -> Unit)? = {},
     onAuthorClick: (Author) -> Unit = {},
     onOriginalWorkClick: (com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork) -> Unit = {},
     blockedThemes: List<Theme> = emptyList(),
@@ -482,7 +459,7 @@ fun DetailContent(
     canSelectBetween: () -> Boolean,
     onClearSelection: () -> Unit,
     onEnterManageMode: () -> Unit,
-    onConfirmBatchAction: () -> Unit,
+    onConfirmBatchAction: (Boolean) -> Unit,
     detailCoverWidth: Dp = bookDetailCoverWidth(),
     transitionPathWord: String? = null,
     hideCoverDuringTransition: Boolean = false,
@@ -550,12 +527,17 @@ fun DetailContent(
                     batchSelection.selectedChapterUuids,
                     chapterDownloadStatuses
                 )
+                val allowComments = LocalCommentsEnabled.current && !comicDetail.closeRoast &&
+                    changes.download.isNotEmpty()
+                var includeComments by remember(currentPathWord, allowComments) { mutableStateOf(false) }
                 DownloadManageBottomBar(
                     changes.download.size,
                     changes.delete.size,
                     changes.cancel.size,
-                    onConfirmBatchAction,
-                    Modifier
+                    { onConfirmBatchAction(allowComments && includeComments) },
+                    includeComments = includeComments.takeIf { allowComments },
+                    onIncludeCommentsChange = { includeComments = it },
+                    modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onSizeChanged { bottomBarHeight = it.height })
             }

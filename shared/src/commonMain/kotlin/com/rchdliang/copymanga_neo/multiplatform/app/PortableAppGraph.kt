@@ -132,7 +132,9 @@ class PortableAppGraph private constructor(
                 val appSettings = PortableAppSettings(documents)
                 // 只读一次应用设置，并尽早交给宿主；加载页不必等所有仓库就绪才能使用正确主题。
                 probe.measure("app_settings") { appSettings.initialize().getOrThrow() }
-                services.onAppSettingsReady(appSettings.settings.first())
+                val initialSettings = appSettings.settings.first()
+                val latestSettings = MutableStateFlow(initialSettings)
+                services.onAppSettingsReady(initialSettings)
                 val readerPreferences = PortableReaderPreferences(documents)
                 val readerTools = PortableReaderTools(documents)
                 val syncEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
@@ -166,7 +168,7 @@ class PortableAppGraph private constructor(
                 lateinit var network: PortableNetworkSettings
                 val users = PortableUserRepository(client, services.secureCredentials,
                     persistImportedConfiguration = { settings, generation -> network.persistImportedConfiguration(settings, generation) })
-                network = PortableNetworkSettings(documents, state, identity, KtorNetworkDiagnostics({ engine(it) }, risk) { identity.tapString.isNotEmpty() }, risk,
+                network = PortableNetworkSettings(documents, state, identity, KtorNetworkDiagnostics({ engine(it) }, risk, logs::record) { identity.tapString.isNotEmpty() }, risk,
                     clearAppSession = { generation, commit -> users.clearModeSecureSession(RequestMode.OFFICIAL_APP, generation, commit) })
                 withContext(Dispatchers.Default) {
                     probe.measure("network_settings") { network.initialize().getOrThrow() }
@@ -213,10 +215,10 @@ class PortableAppGraph private constructor(
                     WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav)),
                     WebDavTransport(logs::record) { engine() }, scopedRestore::blocksSync, backupMutex, syncEvents)
                 val records = DownloadRecords(documents, cache)
-                val comments = PortableCommentRepository(client, DownloadedCommentStore(records))
+                val comments = PortableCommentRepository(client, DownloadedCommentStore(records)) { latestSettings.value.commentsEnabled }
                 val manager = DownloadManager(manga, records, cache, KtorDownloadImageTransport(downloadServices.clientProvider, networkState = state),
-                    downloadServices.runtime, DownloadQueueStore(documents), downloadServices.networkPolicy, network, comments, access, novels, session, appScope, deferRestoration = true, sourceGeneration = { state.snapshot.generation })
-                val downloads = PortableDownloadRepository(records, manager, access)
+                    downloadServices.runtime, DownloadQueueStore(documents), downloadServices.networkPolicy, network, comments, access, novels, session, appScope, deferRestoration = true, commentsEnabled = { latestSettings.value.commentsEnabled }, sourceGeneration = { state.snapshot.generation })
+                val downloads = PortableDownloadRepository(records, manager, access, risk)
                 val dictionary = portableChineseDictionary(documents, client)
                 val metadataConverters = dictionary.enabledConverters(appSettings)
                 val export = PortableComicExportRepository(downloads, services.comicExportIo, documents, access, appScope,
@@ -253,11 +255,11 @@ class PortableAppGraph private constructor(
                     probe.mark("background_ready")
                 }
                 // 系统通知可在首帧前提交下载命令，首次参数不能依赖异步 collect 的调度顺序。
-                val initialDownloadSettings = appSettings.settings.first()
-                manager.setImageConcurrency(initialDownloadSettings.comicImageConcurrency)
-                manager.setBandwidthLimit(initialDownloadSettings.comicDownloadLimitKiB)
+                manager.setImageConcurrency(initialSettings.comicImageConcurrency)
+                manager.setBandwidthLimit(initialSettings.comicDownloadLimitKiB)
                 appScope.launch {
                     appSettings.settings.collect {
+                        latestSettings.value = it
                         manager.setImageConcurrency(it.comicImageConcurrency)
                         manager.setBandwidthLimit(it.comicDownloadLimitKiB)
                     }
@@ -287,6 +289,7 @@ class PortableAppGraph private constructor(
                 val imageActions = PortableReaderImageRepository(KtorReaderImageTransport(client), services.readerImageIo)
                 val novelIllustrations = PortableNovelIllustrationExportRepository(imageActions, services.readerImageIo,
                     services.comicExportIo, cache, documents, metadataConverter = { metadataConverters.first() }) { state.snapshot.generation }
+                val homeCache = com.rchdliang.copymanga_neo.data.local.portable.HomePageCache(cache, state)
                 val storageBase = PortableStorageRepository(cache, novelCache)
                 suspend fun storageAction(block: suspend () -> Unit): Result<Unit> = try {
                     block(); Result.success(Unit)
@@ -299,6 +302,7 @@ class PortableAppGraph private constructor(
                     override suspend fun clearImageCache(): Result<Unit> = storageAction {
                         loaders.forEach { it.memoryCache?.clear() }
                         services.imageDiskCache?.clear() ?: storageBase.clearImageCache().getOrThrow()
+                        homeCache.clear()
                     }
                     override suspend fun clearNovelCache(): Result<Unit> = novels.clearCache()
                 }
@@ -309,7 +313,7 @@ class PortableAppGraph private constructor(
                          PortableScopedBackup(scopedRestore, users, { localReading.flush().getOrThrow() }, backupMutex)), logs, imageActions, export, debugStore,
                     startBackground = { if (background.start()) trace("shell_frame") }, comicMetadata = metadata,
                     novelIllustrations = novelIllustrations, chineseDictionary = dictionary, startupTrace = probe,
-                    shelfReading = shelfReading, webDav = webDav,
+                    shelfReading = shelfReading, webDav = webDav, homeCache = homeCache,
                     retryCloudReadingSync = { cloudReading.retry("app_resume") },
                     appInfo = object : com.rchdliang.copymanga_neo.domain.repository.AppInfoRepository {
                         override suspend fun latestRelease() = try { Result.success(GitHubMetadata(client).latestApp()) }

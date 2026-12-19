@@ -45,6 +45,7 @@ data class AppRepositories(
     val shelfReading: ShelfReadingRepository,
     val webDav: WebDavSyncRepository,
     val retryCloudReadingSync: () -> Unit = {},
+    val homeCache: com.rchdliang.copymanga_neo.data.local.portable.HomePageCache? = null,
     val startupTrace: StartupTrace = StartupTrace.None
 )
 

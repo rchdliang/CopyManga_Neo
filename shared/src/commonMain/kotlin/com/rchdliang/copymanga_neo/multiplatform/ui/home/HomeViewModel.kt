@@ -1,6 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.home
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError
+import com.rchdliang.copymanga_neo.data.local.portable.HomePageCache
+import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.ComicSummary
@@ -68,7 +71,10 @@ data class HomeUiState(
     val filterWarning: String? = null,
     val riskControl: RiskControlNotice? = null,
     val showRiskDialog: Boolean = false
-)
+) {
+    val hasComics: Boolean get() = recComicList.isNotEmpty() || hotComics.isNotEmpty() ||
+        newComics.isNotEmpty() || finishComics.isNotEmpty() || rankComics.isNotEmpty() || topics.isNotEmpty()
+}
 
 /**
  * 首页 ViewModel
@@ -80,7 +86,8 @@ class HomeViewModel(
     private val riskControl: RiskControlRepository,
     private val appSettings: AppSettingsRepository,
     autoStart: Boolean = true,
-    private val startupTrace: StartupTrace = StartupTrace.None
+    private val startupTrace: StartupTrace = StartupTrace.None,
+    private val homeCache: HomePageCache? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState(isLoading = true))
@@ -101,7 +108,7 @@ class HomeViewModel(
         state.copy(
             isLoading = risk == null && state.isLoading,
             filterReady = risk == null && !state.isLoading,
-            readyShelves = if (risk == null && !state.isLoading) HomeShelf.entries.toSet() else emptySet(),
+            readyShelves = if (risk == null && !state.isLoading && state.error == null) HomeShelf.entries.toSet() else emptySet(),
             rankPositions = state.rankComics.mapIndexed { index, comic -> comic.pathWord to index + 1 }
                 .toMap(),
             filterWarning = null,
@@ -115,8 +122,8 @@ class HomeViewModel(
         _uiState.update {
             it.copy(
                 isLoading = false,
-                error = throwable.message,
-                toastMessage = throwable.message ?: "操作失败"
+                error = userFacingError(throwable, "首页加载失败"),
+                toastMessage = null
             )
         }
     }
@@ -131,10 +138,7 @@ class HomeViewModel(
 
     fun retryAfterRiskControl() {
         // 先停止旧列表的补全；闸门解除后统一由 notice 观察者加载一次首页。
-        val previous = _uiState.value
-        _uiState.value = HomeUiState(
-            isLoading = true, rankAudience = previous.rankAudience, rankPeriod = previous.rankPeriod
-        )
+        _uiState.update { it.copy(isLoading = true, error = null) }
         riskControl.resumeByUser()
     }
 
@@ -187,66 +191,69 @@ class HomeViewModel(
         }
     }
 
+    private var summary: HomeComicsData? = null
+    private var summarySource: String? = null
+
     fun loadComics() {
         if (!rankPreferencesReady || riskControl.notice.value != null) return
         loadJob?.cancel()
         topicJob?.cancel()
         pageJobs.values.forEach { it.cancel() }
         pageJobs.clear()
+        val source = homeCache?.source()
         loadJob = viewModelScope.launch(exceptionHandler) {
             _uiState.update {
                 it.copy(
-                    isLoading = true,
-                    error = null,
-                    paging = emptyMap(),
-                    topicPaging = HomeShelfPaging()
+                    isLoading = true, error = null,
+                    paging = it.paging.mapValues { (_, page) -> page.copy(isLoading = false) },
+                    topicPaging = it.topicPaging.copy(isLoading = false)
                 )
             }
-            // 首次 HTTP 管线初始化、响应解析均不占用 UI 线程。
-            withContext(Dispatchers.Default) {
+            val result = withContext(Dispatchers.Default) {
                 startupTrace.mark("home_requests_start")
                 startupTrace.measure("home_comics_response") { mangaRepository.getHomeComics() }
-            }.also { startupTrace.mark("home_comics_result_main") }.fold(
-                onSuccess = { homeComicsData ->
-                    _uiState.update {
-                        val defaultRank = it.rankAudience == "male" && it.rankPeriod == "day"
-                        it.copy(
-                            recComicList = homeComicsData.recComics,
-                            hotComics = homeComicsData.hotComics,
-                            newComics = homeComicsData.newComics,
-                            finishComics = homeComicsData.finishComics,
-                            rankComics = if (defaultRank) homeComicsData.rankComics else emptyList(),
-                            topics = homeComicsData.topics,
-                            topicPaging = HomeShelfPaging(nextOffset = 0),
-                            paging = mapOf(
-                                HomeShelf.RECOMMENDED to HomeShelfPaging(homeComicsData.recNextOffset),
-                                HomeShelf.NEWEST to HomeShelfPaging(homeComicsData.newNextOffset),
-                                HomeShelf.FINISHED to HomeShelfPaging(homeComicsData.finishNextOffset),
-                                HomeShelf.RANKS to HomeShelfPaging(if (defaultRank) homeComicsData.rankNextOffset else 0)
-                            ),
-                            isLoading = false
-                        )
-                    }
-                    if (_uiState.value.rankAudience != "male" || _uiState.value.rankPeriod != "day") {
-                        loadMore(HomeShelf.RANKS)
-                    }
+            }
+            startupTrace.mark("home_comics_result_main")
+            ensureActive()
+            val current = _uiState.value
+            result.fold(
+                onSuccess = { data ->
+                    val customRank = current.rankAudience != "male" || current.rankPeriod != "day"
+                    // 自选榜单独立刷新，结果返回前保留同一榜单的旧内容。
+                    val page = data.copy(
+                        recComics = if (data.recFailure != null) current.recComicList.ifEmpty { data.recComics } else data.recComics,
+                        finishComics = if (data.finishFailure != null) current.finishComics.ifEmpty { data.finishComics } else data.finishComics,
+                        rankComics = if (customRank) current.rankComics else data.rankComics,
+                        rankNextOffset = if (customRank) 0 else data.rankNextOffset
+                    )
+                    _uiState.value = current.withComics(page)
+                    summary = page
+                    summarySource = source
+                    if (customRank) loadMore(HomeShelf.RANKS)
+                    saveSummary()
                 },
                 onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    val saved = if (!current.hasComics && source != null && error !is RiskControlException)
+                        homeCache?.read(source, current.rankAudience, current.rankPeriod) else null
+                    ensureActive()
                     _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = error.message,
-                            toastMessage = error.message ?: "加载失败"
-                        )
+                        val restore = saved != null && source == homeCache?.source() &&
+                            it.rankPeriod == current.rankPeriod && it.rankAudience == current.rankAudience
+                        val retained = if (restore) it.withComics(requireNotNull(saved)) else it
+                        retained.copy(isLoading = false, error = userFacingError(error, "首页加载失败"))
                     }
-                    UiLog.e(
-                        "HomeViewModel",
-                        "Failed to load comics: ${error.message}",
-                        error
-                    )
+                    UiLog.e("HomeViewModel", "首页加载失败", error)
                 }
             )
         }
+    }
+
+    private suspend fun saveSummary() {
+        val page = summary ?: return
+        val source = summarySource ?: return
+        val current = _uiState.value
+        homeCache?.save(source, current.rankAudience, current.rankPeriod, page)
     }
 
     /** 首页横向列表按可见卡片数取数；每个分区维护独立的服务端 offset。 */
@@ -260,7 +267,7 @@ class HomeViewModel(
         val paging = state.paging[shelf] ?: return
         val offset = paging.nextOffset ?: return
         if (state.isLoading || paging.isLoading || automatic && (paging.error != null || shelf !in uiState.value.readyShelves)) return
-        val visibleCount = if (offset == 0 && state.comicsFor(shelf).isEmpty()) 0
+        val visibleCount = if (offset == 0) 0
         else uiState.value.comicsFor(shelf).size
         val viewportTarget = desiredCounts[shelf] ?: 4
         val targetCount = if (automatic) max(viewportTarget, paging.requiredCount)
@@ -290,6 +297,7 @@ class HomeViewModel(
                     limit
                 )
             }
+            ensureActive()
             if (shelf == HomeShelf.RANKS &&
                 (_uiState.value.rankAudience != rankAudience || _uiState.value.rankPeriod != rankPeriod)
             ) return@launch
@@ -303,8 +311,19 @@ class HomeViewModel(
                         ) ?: paging
                         current.withShelf(
                             shelf,
-                            (current.comicsFor(shelf) + page.comics).distinctBy { it.pathWord }
+                            (if (offset == 0) page.comics else current.comicsFor(shelf) + page.comics).distinctBy { it.pathWord }
                         ).copy(paging = current.paging + (shelf to nextPaging))
+                    }
+                    if (offset == 0) {
+                        summary = summary?.let {
+                            when (shelf) {
+                                HomeShelf.RANKS -> it.copy(rankComics = page.comics, rankNextOffset = page.nextOffset)
+                                HomeShelf.RECOMMENDED -> it.copy(recComics = page.comics, recNextOffset = page.nextOffset, recFailure = null)
+                                HomeShelf.FINISHED -> it.copy(finishComics = page.comics, finishNextOffset = page.nextOffset, finishFailure = null)
+                                HomeShelf.NEWEST -> it.copy(newComics = page.comics, newNextOffset = page.nextOffset)
+                            }
+                        }
+                        saveSummary()
                     }
                 },
                 onFailure = { error ->
@@ -312,7 +331,7 @@ class HomeViewModel(
                     _uiState.update { current ->
                         val nextPaging = current.paging[shelf]?.copy(
                             isLoading = false,
-                            error = error.message ?: "加载更多失败"
+                            error = userFacingError(error, "加载更多失败")
                         ) ?: paging
                         current.copy(paging = current.paging + (shelf to nextPaging))
                     }
@@ -353,7 +372,7 @@ class HomeViewModel(
                         it.copy(
                             topicPaging = it.topicPaging.copy(
                                 isLoading = false,
-                                error = error.message ?: "专题加载失败"
+                                error = userFacingError(error, "专题加载失败")
                             )
                         )
                     }
@@ -413,8 +432,13 @@ private fun HomeUiState.withComics(data: HomeComicsData): HomeUiState = copy(
     newComics = data.newComics,
     finishComics = data.finishComics,
     rankComics = data.rankComics,
-    topics = data.topics
+    topics = data.topics,
+    topicPaging = HomeShelfPaging(nextOffset = 0),
+    paging = mapOf(
+        HomeShelf.RECOMMENDED to HomeShelfPaging(if (data.recFailure != null) 0 else data.recNextOffset, error = data.recFailure),
+        HomeShelf.NEWEST to HomeShelfPaging(data.newNextOffset),
+        HomeShelf.FINISHED to HomeShelfPaging(if (data.finishFailure != null) 0 else data.finishNextOffset, error = data.finishFailure),
+        HomeShelf.RANKS to HomeShelfPaging(data.rankNextOffset)
+    ),
+    isLoading = false, error = null
 )
-
-private fun HomeUiState.toComics() =
-    HomeComicsData(recComicList, hotComics, newComics, finishComics, rankComics, topics)

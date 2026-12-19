@@ -272,7 +272,8 @@ class PortableComicDiscoveryRepository(
         }
 
     private fun <T> checked(response: com.rchdliang.copymanga_neo.data.remote.portable.PortableResponse<*>, code: Int?, message: String?, value: T?): T {
-        if (!response.isSuccessful || code != 200) {
+        if (!response.isSuccessful) throw com.rchdliang.copymanga_neo.data.remote.portable.HttpFailure(response.code())
+        if (code != 200) {
             throw IllegalStateException(message?.takeIf { it.isNotBlank() }
                 ?: "请求失败（HTTP ${response.code()}，code=$code）")
         }

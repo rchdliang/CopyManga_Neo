@@ -395,19 +395,27 @@ class ReaderViewModel(
                     .onFailure { error ->
                         ensureActive()
                         if (error is CancellationException) throw error
-                        loadFailed(userFacingError(error, "未知错误"), preserveOnFailure)
+                        loadFailed(
+                            if (error is RiskControlException) error.reason else userFacingError(error, "未知错误"),
+                            preserveOnFailure,
+                            isRiskControl = error is RiskControlException
+                        )
                     }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 UiLog.e("ReaderViewModel", "loadChapter failed", e)
                 ensureActive()
-                loadFailed(userFacingError(e, "加载失败"), preserveOnFailure)
+                loadFailed(
+                    if (e is RiskControlException) e.reason else userFacingError(e, "加载失败"),
+                    preserveOnFailure,
+                    isRiskControl = e is RiskControlException
+                )
             }
         }
     }
 
-    private fun loadFailed(message: String, keepContent: Boolean) {
+    private fun loadFailed(message: String, keepContent: Boolean, isRiskControl: Boolean = false) {
         val fallback = restoreFallback
         restoreFallback = null
         if (fallback != null) {
@@ -416,8 +424,8 @@ class ReaderViewModel(
             loadChapter(currentComicPathWord, fallback.first, fallback.second, trigger = "reader_open")
         } else if (keepContent) {
             setPageJump(null)
-            _toastMessage.value = "章节加载失败，保留当前内容：$message"
-        } else if (message == "contentKey为空" || message.startsWith("code 210:")) {
+            _toastMessage.value = if (isRiskControl) "触发风控，已保留当前内容：$message" else "章节加载失败，保留当前内容：$message"
+        } else if (isRiskControl || message == "contentKey为空" || message.startsWith("code 210:")) {
             _uiState.value = ReaderUiState.RiskControl(message)
         } else {
             _uiState.value = ReaderUiState.Error(message)

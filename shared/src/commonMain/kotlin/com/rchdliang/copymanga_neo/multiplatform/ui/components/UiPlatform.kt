@@ -144,6 +144,9 @@ class UiBackDispatcher {
 
 val LocalUiPlatform = staticCompositionLocalOf<UiPlatform?> { null }
 internal val LocalPredictiveBackEnabled = compositionLocalOf { true }
+internal val LocalAppModeAvailable = compositionLocalOf { true }
+internal val LocalRiskControl = compositionLocalOf<com.rchdliang.copymanga_neo.domain.repository.RiskControlRepository?> { null }
+internal val LocalCommentsEnabled = compositionLocalOf { true }
 
 /** Outgoing animated destinations must never consume input for the visible destination. */
 internal val LocalRouteActive = staticCompositionLocalOf { true }

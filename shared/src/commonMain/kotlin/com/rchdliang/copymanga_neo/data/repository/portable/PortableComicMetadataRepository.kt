@@ -239,7 +239,8 @@ class PortableComicMetadataRepository(
                     }
                     val response = withTimeout(8_000) { api.getComicDetail(path) }
                     val body = response.body()
-                    check(response.isSuccessful && body?.code == 200) { body?.message ?: "详情加载失败" }
+                    if (!response.isSuccessful) throw com.rchdliang.copymanga_neo.data.remote.portable.HttpFailure(response.code())
+                    check(body?.code == 200) { "详情加载失败" }
                     val result = requireNotNull(body).results
                     val comic = result.comicDetail
                     val key = source() + path

@@ -1,6 +1,9 @@
 package com.rchdliang.copymanga_neo.data.repository.portable
 
 import com.rchdliang.copymanga_neo.data.remote.portable.ComicUnavailableException
+import com.rchdliang.copymanga_neo.data.remote.portable.HttpFailure
+import com.rchdliang.copymanga_neo.data.remote.portable.PortableResponse
+import com.rchdliang.copymanga_neo.data.remote.portable.networkErrorMessage
 import com.rchdliang.copymanga_neo.data.remote.portable.api.MangaApiService
 import com.rchdliang.copymanga_neo.data.remote.portable.api.OrderType
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
@@ -153,55 +156,35 @@ class PortableMangaRepository(
     override suspend fun refreshComicThemes(pathWord: String): Result<List<Theme>> =
         metadata.themes(pathWord, refresh = true)
 
+    private suspend fun <T> supplement(block: suspend () -> PortableResponse<T>): Result<PortableResponse<T>> =
+        try {
+            val response = block()
+            if (!response.isSuccessful) throw HttpFailure(response.code())
+            Result.success(response)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (risk: RiskControlException) {
+            throw risk
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+
     override suspend fun getHomeComics(): Result<HomeComicsData> = supervisorScope {
         try {
             val homeResponseDeferred = async { apiService.getHomeComics() }
-            val recResponseDeferred = async {
-                try {
-                    apiService.getRecComics(limit = 6, freeType = null)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is RiskControlException) throw e
-
-                    null
-                }
-            }
-            val finishResponseDeferred = async {
-                try {
-                    apiService.getFinishedComics(limit = 6)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is RiskControlException) throw e
-
-                    null
-                }
-            }
-
+            val recResponse = async { supplement { apiService.getRecComics(limit = 6, freeType = null) } }
+            val finishResponse = async { supplement { apiService.getFinishedComics(limit = 6) } }
             val homeResponse = homeResponseDeferred.await()
-            val recResponse = recResponseDeferred.await()
-            val finishResponse = finishResponseDeferred.await()
+            if (!homeResponse.isSuccessful) throw HttpFailure(homeResponse.code())
+            val home = homeResponse.body()?.results ?: error("首页响应缺少内容")
+            val recommendations = recResponse.await()
+            val finished = finishResponse.await()
 
-            if (!homeResponse.isSuccessful || homeResponse.body()?.code != 200) {
-                val errorBody = homeResponse.errorBody()?.string()
-
-                return@supervisorScope Result.failure(Exception("HTTP ${homeResponse.code()}: ${homeResponse.message()}"))
-            }
-
-            val body = homeResponse.body()
-
-
-            val home = body?.results
-                ?: return@supervisorScope Result.failure(Exception("Response body is null"))
-
-            val recPage = recResponse?.takeIf { it.isSuccessful && it.body()?.code == 200 }
-                ?.body()?.results ?: home.recComics
+            val recPage = recommendations.getOrNull()?.body()?.results ?: home.recComics
             val recComics = recPage?.list.orEmpty().map { it.comic }
             val hotComics = home.hotComics.orEmpty().map { it.comic }
             val newComics = home.newComics.orEmpty().map { it.comic }
-            val finishPage = finishResponse?.takeIf { it.isSuccessful && it.body()?.code == 200 }
-                ?.body()?.results
+            val finishPage = finished.getOrNull()?.body()?.results
             val finishComics = finishPage?.list ?: home.finishComics?.list.orEmpty()
             val rankComics = home.rankDayComics?.list.orEmpty().map { it.comic }
             val topics =
@@ -214,6 +197,8 @@ class PortableMangaRepository(
             Result.success(
                 HomeComicsData(
                     recComics = recComics.map { it.toSummary() },
+                    recFailure = recommendations.exceptionOrNull()?.let { networkErrorMessage(it) ?: "推荐加载失败" },
+                    finishFailure = finished.exceptionOrNull()?.let { networkErrorMessage(it) ?: "完结列表加载失败" },
                     hotComics = hotComics.map { it.toSummary() },
                     newComics = newComics.map { it.toSummary() },
                     finishComics = finishComics.map { it.toSummary() },
@@ -375,7 +360,7 @@ class PortableMangaRepository(
                     )
                 }
             } else {
-                Result.failure(Exception("获取章节页面失败: ${response.code()}"))
+                Result.failure(HttpFailure(response.code()))
             }
         } catch (e: CancellationException) {
             throw e

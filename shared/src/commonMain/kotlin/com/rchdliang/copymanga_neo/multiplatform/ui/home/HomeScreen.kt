@@ -245,7 +245,7 @@ fun HomeContent(
             modifier = Modifier.fillMaxSize()
         ) {
             when {
-                uiState.riskControl != null -> {
+                uiState.riskControl != null && !uiState.hasComics && novels.books.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -282,9 +282,7 @@ fun HomeContent(
                     }
                 }
 
-                (uiState.error != null && uiState.recComicList.isEmpty() &&
-                        uiState.hotComics.isEmpty() && uiState.newComics.isEmpty() && uiState.finishComics.isEmpty() &&
-                        novels.books.isEmpty()) -> {
+                uiState.error != null && !uiState.hasComics && novels.books.isEmpty() -> {
                     val errorMsg = uiState.error
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -321,6 +319,30 @@ fun HomeContent(
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
                     ) {
+                        if (uiState.riskControl != null || uiState.error != null) {
+                            item(key = "home_refresh_error") {
+                                val blocked = uiState.riskControl != null
+                                Surface(
+                                    shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.errorContainer
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            if (blocked) "已触发风控，联网已暂停"
+                                            else "刷新失败 · ${uiState.error}",
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        TextButton(onClick = if (blocked) onRetryAfterRisk else onRefresh) {
+                                            Text("重试")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         uiState.filterWarning?.let { warning ->
                             item(key = "filter_warning") {
                                 Surface(
@@ -466,6 +488,7 @@ fun HomeContent(
                                 paging = uiState.topicPaging,
                                 initialLoading = awaitingComics,
                                 refreshing = isRefreshing,
+                                canLoadMore = uiState.error == null && uiState.riskControl == null,
                                 onLoadMore = onLoadMoreTopics,
                                 onTopicClick = { onNavigateToTopic(it.pathWord, it.title) },
                                 onMore = { onNavigateToExplore("topics") },
@@ -691,7 +714,7 @@ private fun HomeComicSection(
                 onClick = { if (shelf != null) onLoadMore(shelf, false) },
                 modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
             ) {
-                Text("加载更多失败，点击重试", color = MaterialTheme.colorScheme.primary)
+                Text("${paging.error}，点击重试", color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -797,6 +820,7 @@ private fun HomeTopicsSection(
     onMore: () -> Unit,
     initialLoading: Boolean = false,
     refreshing: Boolean = false,
+    canLoadMore: Boolean = true,
     compact: Boolean = false
 ) {
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
@@ -820,12 +844,13 @@ private fun HomeTopicsSection(
             )
             ActiveRouteLaunchedEffect(
                 topics.size,
+                canLoadMore,
                 visibleCards,
                 paging.nextOffset,
                 paging.isLoading,
                 paging.error
             ) {
-                if (paging.nextOffset != null && !paging.isLoading && paging.error == null) {
+                if (canLoadMore && paging.nextOffset != null && !paging.isLoading && paging.error == null) {
                     snapshotFlow {
                         val layout = listState.layoutInfo
                         layout.visibleItemsInfo.isNotEmpty() &&
@@ -862,7 +887,7 @@ private fun HomeTopicsSection(
                     ) {
                         if (paging.isLoading) LoadingIndicator(Modifier.size(28.dp))
                         else TextButton(onClick = onLoadMore) {
-                            Text("加载失败，重试", color = MaterialTheme.colorScheme.primary)
+                            Text("${paging.error}，重试", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnabled
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -163,7 +164,8 @@ fun ReaderBottomBar(
     onBookmarks: () -> Unit, onComments: () -> Unit, commentsEnabled: Boolean,
     commentCount: Int?,
     autoRunning: Boolean, onAuto: () -> Unit, modifier: Modifier = Modifier, visiblePageLabel: String? = null,
-    previewRangeLabel: String? = null
+    previewRangeLabel: String? = null,
+    showCommentsAction: Boolean = true
 ) {
     val pageLabel = visiblePageLabel ?: (sliderValue.roundToInt() + 1).coerceAtMost(totalPages).toString()
     val viewport = LocalWindowInfo.current.containerSize
@@ -212,7 +214,7 @@ fun ReaderBottomBar(
                 )
                 ReaderControlButton(Icons.Default.Bookmarks, "书签", onBookmarks)
                 // 角标作为按钮的兄弟组件，避免被 IconButton 的圆形边界裁切。
-                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                if (showCommentsAction) Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     IconButton(
                         onClick = onComments, enabled = commentsEnabled,
                         modifier = Modifier.align(Alignment.CenterStart)
@@ -265,6 +267,7 @@ fun ReaderToolsOptions(
     settings: ReaderToolsSettings,
     onChange: ((ReaderToolsSettings) -> ReaderToolsSettings) -> Unit
 ) {
+    val showCommentsOption = LocalCommentsEnabled.current
     Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
         ReaderSettingSwitch(Icons.Outlined.Animation, "翻页动画", settings.pageAnimation, last = false) { value ->
             onChange { it.copy(pageAnimation = value) }
@@ -275,7 +278,7 @@ fun ReaderToolsOptions(
         ReaderSettingSwitch(Icons.AutoMirrored.Outlined.VolumeUp, "音量键翻页", settings.volumeKeys, first = false, last = false) { value ->
             onChange { it.copy(volumeKeys = value) }
         }
-        ReaderSettingSwitch(Icons.AutoMirrored.Filled.Comment, "章末评论区", settings.inlineComments, first = false, last = false) { value ->
+        if (showCommentsOption) ReaderSettingSwitch(Icons.AutoMirrored.Filled.Comment, "章末评论区", settings.inlineComments, first = false, last = false) { value ->
             onChange { it.copy(inlineComments = value) }
         }
         val intervals = setOf(3, 5, 8, 12, 20, settings.autoIntervalSeconds).sorted()

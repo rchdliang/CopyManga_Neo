@@ -168,7 +168,9 @@ class DetailViewModel(
     }
 
     private suspend fun showDetailFailure(pathWord: String, error: Throwable) {
-        val message = error.message ?: "未知错误"
+        val message = if (error is ComicUnavailableException) error.message ?: "漫画暂不可用"
+            else com.rchdliang.copymanga_neo.data.remote.portable.networkErrorMessage(error)
+                ?: error.message ?: "未知错误"
         // 刷新时屏上可能还是旧的在线目录。下架后只提供已下载的章节。
         if (error is ComicUnavailableException && _uiState.value.comicDetail != null && !_uiState.value.hasLocalCache) {
             loadLocalCache(pathWord)
@@ -312,7 +314,7 @@ class DetailViewModel(
             refreshReadingStatus()
             loadLocalCache(pathWord)
 
-            val (detailResult, catalog) = loadRemoteDetail(pathWord)
+            val [detailResult, catalog] = loadRemoteDetail(pathWord)
             detailResult.fold(
                 onSuccess = { detail ->
                     val groups = catalog?.groups ?: detail.groups.values.toList()
@@ -353,7 +355,7 @@ class DetailViewModel(
                     riskControlReason = null
                 )
             }
-            val (detailResult, catalog) = loadRemoteDetail(pathWord)
+            val [detailResult, catalog] = loadRemoteDetail(pathWord)
             detailResult.fold(
                 onSuccess = { detail ->
                     val groups = catalog?.groups ?: detail.groups.values.toList()
@@ -450,7 +452,7 @@ class DetailViewModel(
     }
 
     private suspend fun saveLocalCache(detail: ComicInfo) {
-        val existing = downloadRepository.getDownloadedComic(detail.pathWord) ?: return
+        (val totalChapters, val downloadedChapters, val downloadAt) = downloadRepository.getDownloadedComic(detail.pathWord) ?: return
         val authors = detail.author?.joinToString(",") { it.name } ?: ""
         val entity = DownloadedComicInfo(
             pathWord = detail.pathWord,
@@ -461,9 +463,9 @@ class DetailViewModel(
             lastUpdate = detail.lastUpdate,
             lastChapterName = detail.lastChapter?.name,
             brief = detail.brief,
-            totalChapters = existing.totalChapters,
-            downloadedChapters = existing.downloadedChapters,
-            downloadAt = existing.downloadAt
+            totalChapters = totalChapters,
+            downloadedChapters = downloadedChapters,
+            downloadAt = downloadAt
         )
         downloadRepository.saveComicCache(entity)
     }
@@ -492,7 +494,7 @@ class DetailViewModel(
             }.catch { error ->
                 if (error is CancellationException) throw error
                 UiLog.e("DetailViewModel", "无法读取 $pathWord 的下载状态", error)
-            }.collect { (downloaded, statuses, fractions) ->
+            }.collect { [downloaded, statuses, fractions] ->
                 _uiState.update { it.copy(
                     downloadedChapterUuids = downloaded,
                     chapterDownloadStatuses = statuses,
@@ -514,13 +516,13 @@ class DetailViewModel(
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (pathWord != currentPathWord) return
         result.fold(
-            onSuccess = { result ->
-                readingProgress.acceptRemote(owner, mapOf(pathWord to result.browse), version)
+            onSuccess = { (val browse, val collect) ->
+                readingProgress.acceptRemote(owner, mapOf(pathWord to browse), version)
                 _uiState.update {
                     it.copy(
-                        isInShelf = result.collect != null,
-                        shelfCollectId = result.collect,
-                        browse = result.browse,
+                        isInShelf = collect != null,
+                        shelfCollectId = collect,
+                        browse = browse,
                         isProgressLoading = false
                     )
                 }
@@ -565,19 +567,21 @@ class DetailViewModel(
     }
 
     fun toggleShelf() {
-        val state = _uiState.value
-        val comic = state.comicDetail ?: return
-        if (!state.isLoggedIn || state.isShelfLoading) return
+        (val comicDetail, val isLoggedIn, val isInShelf, val shelfCollectId, val isShelfLoading) = _uiState.value
+        (val uuid, val pathWord) = comicDetail ?: return
+        if (!isLoggedIn || isShelfLoading) return
         val version = userRepository.sessionVersionSync()
-        val collectId = state.shelfCollectId.takeIf { state.isInShelf }
-        if (state.isInShelf && collectId == null) {
+        val collectId = shelfCollectId.takeIf { isInShelf }
+        if (isInShelf && collectId == null) {
             refreshReadingStatus()
             return
         }
         _uiState.update { it.copy(isShelfLoading = true) }
         viewModelScope.launch(exceptionHandler) {
             val added = collectId == null
-            val mutation = if (collectId != null) mangaRepository.removeFavorite(collectId) else mangaRepository.addFavorite(comic.uuid)
+            val mutation = if (collectId != null) mangaRepository.removeFavorite(collectId) else mangaRepository.addFavorite(
+                uuid
+            )
             ensureActive()
             if (userRepository.sessionVersionSync() != version) {
                 _uiState.update { it.copy(isShelfLoading = false) }
@@ -585,9 +589,9 @@ class DetailViewModel(
                 return@launch
             }
             mutation.fold(onSuccess = {
-                onShelfMembershipChanged(comic.pathWord, added)
-                if (currentPathWord != comic.pathWord) return@fold
-                val status = if (added) mangaRepository.queryComicStatus(comic.pathWord).getOrNull() else null
+                onShelfMembershipChanged(pathWord, added)
+                if (currentPathWord != pathWord) return@fold
+                val status = if (added) mangaRepository.queryComicStatus(pathWord).getOrNull() else null
                 ensureActive()
                 if (userRepository.sessionVersionSync() != version) {
                     _uiState.update { it.copy(isShelfLoading = false) }
@@ -759,11 +763,11 @@ class DetailViewModel(
     }
 
     fun canSelectBetween(): Boolean {
-        val state = _uiState.value
-        val selected = state.batchSelection?.selectedChapterUuids ?: return false
+        (val chapters1 = chapters, val sortAscending, val batchSelection) = _uiState.value
+        val selected = batchSelection?.selectedChapterUuids ?: return false
         if (selected.size < 2) return false
-        val chapters = if (state.sortAscending) state.chapters
-        else state.chapters.reversed()
+        val chapters = if (sortAscending) chapters1
+        else chapters1.reversed()
         val sortedSelected = chapters.filter { it.uuid in selected }
         if (sortedSelected.size < 2) return false
         val firstIndex = chapters.indexOf(sortedSelected.first())
@@ -799,19 +803,16 @@ class DetailViewModel(
         return _uiState.value.batchSelection?.selectedChapterUuids ?: emptySet()
     }
 
-    fun confirmBatchAction() {
-        val state = _uiState.value
+    fun confirmBatchAction(includeComments: Boolean = false) {
+        (val comicDetail, val chapters, val batchSelection, val chapterDownloadStatuses) = _uiState.value
         val pathWord = currentPathWord ?: return
-        val detail = state.comicDetail ?: return
-        val batch = state.batchSelection ?: return
-        val managedChapters = batch.managedChapters(state.chapters)
-        val changes = chapterDownloadChanges(
+        val detail = comicDetail ?: return
+        val batch = batchSelection ?: return
+        val managedChapters = batch.managedChapters(chapters)
+        (val toDownloadUuids = download, val toDeleteLocalUuids = delete, val toCancelDownloadUuids = cancel) = chapterDownloadChanges(
             managedChapters.keys, batch.selectedChapterUuids,
-            state.chapterDownloadStatuses
+            chapterDownloadStatuses
         )
-        val toDownloadUuids = changes.download
-        val toDeleteLocalUuids = changes.delete
-        val toCancelDownloadUuids = changes.cancel
 
         if (toDownloadUuids.isEmpty() && toDeleteLocalUuids.isEmpty() && toCancelDownloadUuids.isEmpty()) {
             exitBatchMode()
@@ -829,12 +830,12 @@ class DetailViewModel(
             if (toDownloadUuids.isNotEmpty()) {
                 val chaptersToDownload =
                     managedChapters.values.filter { it.uuid in toDownloadUuids }
-                enqueueChaptersDownload(detail, chaptersToDownload)
+                enqueueChaptersDownload(detail, chaptersToDownload, includeComments && !detail.closeRoast)
             }
         }
     }
 
-    private fun enqueueChaptersDownload(detail: ComicInfo, chapters: List<ChapterInfo>) {
+    private fun enqueueChaptersDownload(detail: ComicInfo, chapters: List<ChapterInfo>, includeComments: Boolean) {
         val authors = detail.author?.joinToString(",") { it.name } ?: ""
 
         viewModelScope.launch(exceptionHandler) {
@@ -858,7 +859,8 @@ class DetailViewModel(
             val downloadItems = chapters.map { chapter ->
                 ChapterDownloadItem(
                     chapter = chapter,
-                    status = ChapterDownloadStatus.WAITING
+                    status = ChapterDownloadStatus.WAITING,
+                    includeComments = includeComments
                 )
             }
 
@@ -912,16 +914,16 @@ class DetailViewModel(
             do {
                 mangaRepository.getChapters(pathWord, group = group, offset = offset, limit = limit)
                     .fold(
-                        onSuccess = { result ->
-                            total = result.total
-                            if (result.list.isEmpty()) {
+                        onSuccess = { (val list, val total1 = total) ->
+                            total = total1
+                            if (list.isEmpty()) {
                                 UiLog.w(
                                     "DetailViewModel",
                                     "章节分页提前结束: offset=$offset, total=$total"
                                 )
                             }
                             val known = allChapters.map { it.uuid }.toSet()
-                            if (result.list.isNotEmpty() && result.list.all { it.uuid in known }) {
+                            if (list.isNotEmpty() && list.all { it.uuid in known }) {
                                 _uiState.update {
                                     it.copy(
                                         isLoadingChapters = false,
@@ -931,8 +933,8 @@ class DetailViewModel(
                                 }
                                 return@launch
                             }
-                            allChapters.addAll(result.list.filter { it.uuid !in known })
-                            offset = advanceChapterOffset(offset, total, result.list.size)
+                            allChapters.addAll(list.filter { it.uuid !in known })
+                            offset = advanceChapterOffset(offset, total, list.size)
                             _uiState.update { it.copy(chapterTotal = total) }
                         },
                         onFailure = { error ->

@@ -14,5 +14,7 @@ data class HomeComicsData(
     val recNextOffset: Int? = null,
     val newNextOffset: Int? = null,
     val finishNextOffset: Int? = null,
-    val rankNextOffset: Int? = null
+    val rankNextOffset: Int? = null,
+    @kotlinx.serialization.Transient val recFailure: String? = null,
+    @kotlinx.serialization.Transient val finishFailure: String? = null
 )

@@ -105,7 +105,8 @@ private class RouteModels(private val savedState: SavedStateHandle) : ViewModel(
 
     fun homeComics(r: AppRepositories): HomeViewModel = get("tab:${MainTab.HOME.name}") {
         r.startupTrace.measureSync("home_model") {
-            HomeViewModel(r.manga, r.discovery, r.risk, r.appSettings, autoStart = false, startupTrace = r.startupTrace)
+            HomeViewModel(r.manga, r.discovery, r.risk, r.appSettings, autoStart = false,
+                startupTrace = r.startupTrace, homeCache = r.homeCache)
         }
     }
 
@@ -277,6 +278,9 @@ fun CopyMangaApp(
     val appImageLoader = remember(platforms.imageLoader) { startupTrace.measureSync("image_loader") { platforms.imageLoader(10) } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalUiPlatform provides platforms.ui, LocalShareViewModel provides share,
         LocalAppImageLoader provides appImageLoader, LocalStartupTrace provides repositories.startupTrace,
+        LocalAppModeAvailable provides repositories.network.appModeAvailable,
+        LocalRiskControl provides repositories.risk,
+        LocalCommentsEnabled provides preferences.commentsEnabled,
         LocalPredictiveBackEnabled provides preferences.predictiveBackEnabled,
         LocalReaderCtrlWheelPinchSteps provides platforms.reader.ctrlWheelPinchStepsPerDoubling,
         LocalNovelReaderPlatform provides platforms.novel, LocalComicExportPlatform provides platforms.export) {
@@ -292,6 +296,9 @@ fun CopyMangaApp(
                         )
                     }
                     val toast = LocalToastHost.current
+                    LaunchedEffect(repositories.network) {
+                        if (!repositories.network.appModeAvailable) toast.showToast("此版本仅支持 Web 模式，已使用 Web 连接")
+                    }
                     LaunchedEffect(updateState.message) {
                         updateState.message?.let { toast.showToast(it); updateModel.clearMessage() }
                     }
