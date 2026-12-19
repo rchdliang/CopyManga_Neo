@@ -333,10 +333,14 @@ internal class PortableWebDavSync(
             coroutineScope {
                 val changes = Channel<Unit>(Channel.CONFLATED)
                 launch(start = CoroutineStart.UNDISPATCHED) { syncEvents.debounce(1_000).collect { changes.trySend(Unit) } }
+                var consecutiveFailures = 0
                 while (isActive) {
-                    if (sync(version).isFailure) {
-                        delay(60_000)
+                    val result = sync(version)
+                    if (result.isFailure) {
+                        consecutiveFailures += 1
+                        delay(webDavRetryDelayMillis(result.exceptionOrNull(), consecutiveFailures))
                     } else {
+                        consecutiveFailures = 0
                         withTimeoutOrNull(15 * 60_000L) { changes.receive() }
                     }
                 }
@@ -365,4 +369,28 @@ internal class PortableWebDavSync(
             }
         }
     }
+}
+
+internal fun webDavRetryDelayMillis(failure: Throwable?, consecutiveFailures: Int): Long {
+    val reason = (failure as? WebDavFailure)?.reason
+    if (reason != null && isPersistentWebDavFailure(reason)) {
+        return 15 * 60_000L
+    }
+    return when (consecutiveFailures.coerceAtLeast(1)) {
+        1 -> 45_000L
+        2 -> 90_000L
+        3 -> 180_000L
+        4 -> 300_000L
+        else -> 600_000L
+    }
+}
+
+private fun isPersistentWebDavFailure(reason: String): Boolean = when {
+    reason == "unsafe_move" -> true
+    reason == "http_401" || reason == "http_403" -> true
+    reason == "empty_file" || reason == "blank_file" || reason == "markup_response" -> true
+    reason == "invalid_json_or_fields" || reason == "invalid_format" || reason == "invalid_revision" -> true
+    reason == "invalid_base_revision" || reason == "invalid_snapshot" || reason == "invalid_receipts" -> true
+    reason == "unsupported_encoding" || reason.startsWith("unsupported_version_") -> true
+    else -> false
 }

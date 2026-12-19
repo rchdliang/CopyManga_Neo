@@ -981,4 +981,22 @@ class WebDavSyncTest {
             assertEquals(1, dav.puts.get())
         }
     }
+
+    @Test fun retryBackoffAvoidsMinuteBoundaryAndSlowsDownPersistentFailures() {
+        val transient = WebDavFailure("连接中断，请稍后重试", "connection_interrupted")
+        assertEquals(45_000L, webDavRetryDelayMillis(transient, 1))
+        assertEquals(90_000L, webDavRetryDelayMillis(transient, 2))
+        assertEquals(180_000L, webDavRetryDelayMillis(transient, 3))
+        assertEquals(300_000L, webDavRetryDelayMillis(transient, 4))
+        assertEquals(600_000L, webDavRetryDelayMillis(transient, 5))
+        assertEquals(600_000L, webDavRetryDelayMillis(transient, 10))
+
+        for (reason in listOf("unsafe_move", "empty_file", "http_401", "http_403", "unsupported_version_2")) {
+            assertEquals(
+                15 * 60_000L,
+                webDavRetryDelayMillis(WebDavFailure("持久失败", reason), 1),
+                "reason=$reason"
+            )
+        }
+    }
 }
