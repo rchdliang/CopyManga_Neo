@@ -21,22 +21,23 @@ class ErrorLogViewModelTest {
         override suspend fun export(): Result<ByteArray> { exports++; return Result.success("saved crash".encodeToByteArray()) }
     }
     private class Platform : ProfilePlatform {
-        var selected: String? = "chosen-file"
-        var written: String? = null
-        var writeFails = false
+        var sharedName: String? = null
+        var sharedContent: String? = null
+        var shareFails = false
+        var userCancelled = false
         var cancel = false
-        override suspend fun createDocument(name: String, mimeType: String): Result<String?> {
+        override suspend fun shareLogFile(name: String, mimeType: String, bytes: ByteArray): Result<Unit> {
             assertTrue(name.startsWith("CopyManga-errors-"))
             if (cancel) throw CancellationException()
-            return Result.success(selected)
-        }
-        override suspend fun writeDocument(reference: String, bytes: ByteArray): Result<Unit> {
-            assertEquals("chosen-file", reference)
-            return if (writeFails) Result.failure(IllegalStateException("read-only")) else {
-                written = bytes.decodeToString()
+            if (userCancelled) return Result.failure(com.rchdliang.copymanga_neo.domain.model.UserActionCancelled())
+            return if (shareFails) Result.failure(IllegalStateException("share-failed")) else {
+                sharedName = name
+                sharedContent = bytes.decodeToString()
                 Result.success(Unit)
             }
         }
+        override suspend fun createDocument(name: String, mimeType: String): Result<String?> = error("unused")
+        override suspend fun writeDocument(reference: String, bytes: ByteArray): Result<Unit> = error("unused")
         override suspend fun readClipboardText(): Result<String?> = error("unused")
         override suspend fun copySensitiveText(label: String, text: String): Result<Unit> = error("unused")
         override suspend fun openDocument(mimeTypes: List<String>): Result<String?> = error("unused")
@@ -48,32 +49,32 @@ class ErrorLogViewModelTest {
         override suspend fun openNotificationSettings(): Result<Unit> = error("unused")
     }
 
-    @Test fun exportWritesExistingLogsToSelectedFile() {
+    @Test fun exportSharesExistingLogsDirectly() {
         val repository = Repository()
         val platform = Platform()
         val model = ErrorLogViewModel(repository, platform)
         model.chooseExport()
-        assertEquals("saved crash", platform.written)
+        assertEquals("saved crash", platform.sharedContent)
         assertEquals(1, repository.exports)
-        assertEquals("错误与崩溃日志已导出", model.message.value)
+        assertNull(model.message.value)
         assertFalse(model.busy.value)
     }
-    @Test fun dismissingPickerNeitherReadsNorReportsSuccess() {
+    @Test fun dismissingShareSheetDoesNotReportError() {
         val repository = Repository()
-        val platform = Platform().apply { selected = null }
+        val platform = Platform().apply { userCancelled = true }
         val saved = SavedStateHandle()
         val model = ErrorLogViewModel(repository, platform, saved)
         model.chooseExport()
-        assertEquals(0, repository.exports)
+        assertEquals(1, repository.exports)
         assertNull(model.message.value)
         assertNull(saved.get<String>("pending_error_export"))
         assertFalse(model.busy.value)
     }
-    @Test fun failedWriteDoesNotReportSuccessOrClearLogs() {
+    @Test fun failedShareDoesNotClearLogsAndShowsMessage() {
         val repository = Repository()
-        val model = ErrorLogViewModel(repository, Platform().apply { writeFails = true })
+        val model = ErrorLogViewModel(repository, Platform().apply { shareFails = true })
         model.chooseExport()
-        assertEquals("导出失败，请重试", model.message.value)
+        assertEquals("分享日志失败，请重试", model.message.value)
         assertEquals(0, repository.clears)
         assertFalse(model.busy.value)
     }

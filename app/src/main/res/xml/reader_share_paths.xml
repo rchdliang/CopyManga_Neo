@@ -3,4 +3,7 @@
     <cache-path
         name="reader_images"
         path="reader_shared_images/" />
+    <cache-path
+        name="shared_logs"
+        path="shared_logs/" />
 </paths>

@@ -300,6 +300,7 @@ fun CopyMangaApp(
                         )
                     }
                     val toast = LocalToastHost.current
+                    val exportShareScope = rememberCoroutineScope()
                     LaunchedEffect(repositories.network) {
                         if (!repositories.network.appModeAvailable) toast.showToast("此版本仅支持 Web 模式，已使用 Web 连接")
                     }
@@ -317,7 +318,29 @@ fun CopyMangaApp(
                     }
                     LaunchedEffect(repositories.export, lifecycle) {
                         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                            repositories.export.messages.collect { toast.showToast(it) }
+                            repositories.export.messages.collect { rawMessage ->
+                                val exportSnapshot = repositories.export.state.value
+                                val canOpen = exportSnapshot.status == com.rchdliang.copymanga_neo.domain.model.ComicExportStatus.COMPLETED &&
+                                    exportSnapshot.outputs.isNotEmpty()
+                                if (canOpen) {
+                                    val location = platforms.export.displayLocation(
+                                        exportSnapshot.destination,
+                                        exportSnapshot.directory
+                                    )
+                                    val displayMessage = if (location.isNotBlank()) "$rawMessage，位于 $location" else rawMessage
+                                    toast.showSnackbar(displayMessage, "打开") {
+                                        exportShareScope.launch {
+                                            platforms.export.openExportLocation(exportSnapshot).onFailure { error ->
+                                                if (error !is com.rchdliang.copymanga_neo.domain.model.UserActionCancelled) {
+                                                    toast.showToast(error.message ?: "无法打开导出位置")
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    toast.showToast(rawMessage)
+                                }
+                            }
                         }
                     }
                     val presentation = models.get("application") { startupTrace.measureSync("presentation_model") { ComicPresentationViewModel(repositories.comicMetadata, repositories.blacklist) } }

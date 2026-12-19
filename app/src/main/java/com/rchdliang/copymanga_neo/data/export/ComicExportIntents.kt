@@ -1,7 +1,9 @@
 package com.rchdliang.copymanga_neo.data.export
 
+import android.app.DownloadManager
 import android.content.ClipData
 import android.content.Intent
+import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import com.rchdliang.copymanga_neo.domain.model.ComicExportOutput
@@ -47,6 +49,35 @@ internal object ComicExportIntents {
                 DocumentsContract.Document.MIME_TYPE_DIR
             )
         )
+    }
+
+    /** 为单文件 SAF URI 推导所在文件夹的打开 Intent；无法推导时返回 null 由调用方回退。 */
+    fun openParentFolder(documentUri: Uri): Intent? {
+        return when (documentUri.authority) {
+            "com.android.externalstorage.documents" -> {
+                val docId = runCatching { DocumentsContract.getDocumentId(documentUri) }.getOrNull() ?: return null
+                val colonIndex = docId.indexOf(':')
+                val parentDocId = if (colonIndex >= 0) {
+                    val volume = docId.substring(0, colonIndex + 1)
+                    val relative = docId.substring(colonIndex + 1).trimEnd('/')
+                    val parentRelative = relative.substringBeforeLast('/', "")
+                    volume + parentRelative
+                } else {
+                    docId.substringBeforeLast('/', "")
+                }
+                val parentUri = DocumentsContract.buildDocumentUri(documentUri.authority, parentDocId)
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(parentUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            "com.android.providers.downloads.documents" -> {
+                Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            else -> null
+        }
     }
 
     private fun chooser(target: Intent, title: String): Intent {

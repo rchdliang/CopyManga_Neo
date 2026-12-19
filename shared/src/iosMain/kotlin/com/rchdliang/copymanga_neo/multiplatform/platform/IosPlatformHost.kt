@@ -156,6 +156,24 @@ class IosPlatformHost(
         onMain { pick(UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeFolder), asCopy = false)) }
         else createDocument(location.name, location.mimeType).mapCatching { selected -> selected?.also(IosExportDestinations::reserve) }
 
+    override suspend fun openExportLocation(state: com.rchdliang.copymanga_neo.domain.model.ComicExportState): Result<Unit> = onMain {
+        val targetUrl = fileUrl(state.destination)
+        val dirUrl = if (state.directory) targetUrl else targetUrl.URLByDeletingLastPathComponent ?: targetUrl
+        val filesUrl = dirUrl.absoluteString?.let { raw ->
+            if (raw.startsWith("file://")) NSURL.URLWithString("shareddocuments://" + raw.removePrefix("file://")) else null
+        }
+        if (filesUrl != null) {
+            val opened = suspendCancellableCoroutine { continuation ->
+                UIApplication.sharedApplication.openURL(filesUrl, emptyMap<Any?, Any>()) { ok ->
+                    if (continuation.isActive) continuation.resume(ok)
+                }
+            }
+            if (opened) return@onMain Result.success(Unit)
+        }
+        val items = state.outputs.map { fileUrl(it.uri) }.ifEmpty { listOf(targetUrl) }
+        shareItems("打开导出的漫画", items)
+    }
+
     private suspend fun pick(controller: UIDocumentPickerViewController): Result<String?> = onMain {
         suspendCancellableCoroutine { continuation ->
             val delegate = object : NSObject(), UIDocumentPickerDelegateProtocol {
@@ -229,6 +247,30 @@ class IosPlatformHost(
 
     override suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit> = runCatchingSuspend {
         writeStreamedDocument(reference) { repository.export(it).getOrThrow() }
+    }
+
+    override suspend fun shareLogFile(name: String, mimeType: String, bytes: ByteArray): Result<Unit> = runCatchingSuspend {
+        val filePath = withContext(Dispatchers.Default) {
+            val directory = NSTemporaryDirectory() + "copymanga-logs"
+            NSFileManager.defaultManager.createDirectoryAtPath(directory, true, null, null)
+            val safeName = name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "CopyManga-log.jsonl" }
+            val target = "$directory/$safeName"
+            check(bytes.asData().writeToFile(target, atomically = true)) { "无法写入日志文件" }
+            target
+        }
+        onMain { shareItems(name, listOf(NSURL.fileURLWithPath(filePath))) }.getOrThrow()
+    }
+
+    override suspend fun shareNetworkLog(name: String, repository: NetworkLogRepository): Result<Unit> = runCatchingSuspend {
+        val filePath = withContext(Dispatchers.Default) {
+            val directory = NSTemporaryDirectory() + "copymanga-logs"
+            NSFileManager.defaultManager.createDirectoryAtPath(directory, true, null, null)
+            val safeName = name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "CopyManga-log.jsonl" }
+            val target = "$directory/$safeName"
+            IosDocumentOutput(NSURL.fileURLWithPath(target)).use { repository.export(it).getOrThrow() }
+            target
+        }
+        onMain { shareItems(name, listOf(NSURL.fileURLWithPath(filePath))) }.getOrThrow()
     }
 
     private suspend fun writeStreamedDocument(reference: String, produce: suspend (IosDocumentOutput) -> Unit) {

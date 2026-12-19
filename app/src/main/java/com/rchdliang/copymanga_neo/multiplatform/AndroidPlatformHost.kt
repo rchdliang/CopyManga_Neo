@@ -15,6 +15,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -200,6 +201,50 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
         selectedUri(choose(EXPORT, intent), persist = true)
     }
 
+    override fun displayLocation(destination: String, directory: Boolean): String {
+        if (!destination.startsWith("content://")) {
+            return super.displayLocation(destination, directory)
+        }
+        return runCatching {
+            val uri = destination.toUri()
+            val docId = when {
+                directory && DocumentsContract.isTreeUri(uri) -> DocumentsContract.getTreeDocumentId(uri)
+                DocumentsContract.isDocumentUri(app, uri) -> DocumentsContract.getDocumentId(uri)
+                DocumentsContract.isTreeUri(uri) -> DocumentsContract.getTreeDocumentId(uri)
+                else -> uri.lastPathSegment.orEmpty()
+            }
+            val normalized = docId.substringAfter(':', docId).trim('/')
+            val target = if (directory) normalized else normalized.substringBeforeLast('/', normalized)
+            val parts = target.split('/').filter(String::isNotBlank)
+            when {
+                parts.size >= 2 -> "${parts[parts.size - 2]}/${parts.last()}"
+                parts.size == 1 -> parts.first()
+                else -> super.displayLocation(destination, directory)
+            }
+        }.getOrElse { super.displayLocation(destination, directory) }
+    }
+
+    override suspend fun openExportLocation(state: com.rchdliang.copymanga_neo.domain.model.ComicExportState): Result<Unit> = nativeResult {
+        withContext(Dispatchers.Main.immediate) {
+            val host = requireActivity()
+            if (state.directory) {
+                host.startActivity(com.rchdliang.copymanga_neo.data.export.ComicExportIntents.openFolder(state))
+            } else {
+                val targetUri = (state.outputs.firstOrNull()?.uri ?: state.destination).toUri()
+                val parentIntent = com.rchdliang.copymanga_neo.data.export.ComicExportIntents.openParentFolder(targetUri)
+                if (parentIntent != null) {
+                    try {
+                        host.startActivity(parentIntent)
+                        return@withContext
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        // 设备缺少可直接浏览该目录的文件管理器时回退到打开文件。
+                    }
+                }
+                host.startActivity(com.rchdliang.copymanga_neo.data.export.ComicExportIntents.open(state.outputs.first()))
+            }
+        }
+    }
+
     override suspend fun openDocument(mimeTypes: List<String>): Result<String?> = nativeResult {
         require(mimeTypes.isNotEmpty())
         selectedUri(choose(OPEN, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -283,6 +328,48 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
             app.contentResolver.openOutputStream(reference.toUri(), "wt")?.use { output ->
                 repository.export(output).getOrThrow()
             } ?: error("无法写入网络记录")
+        }
+    }
+
+    override suspend fun shareLogFile(name: String, mimeType: String, bytes: ByteArray): Result<Unit> = nativeResult {
+        val file = withContext(Dispatchers.IO) {
+            prepareSharedLogFile(name).also { it.writeBytes(bytes) }
+        }
+        shareCachedLogFile(file, name, mimeType)
+    }
+
+    override suspend fun shareNetworkLog(name: String, repository: NetworkLogRepository): Result<Unit> = nativeResult {
+        val file = withContext(Dispatchers.IO) {
+            prepareSharedLogFile(name).also { target ->
+                target.outputStream().buffered().use { output ->
+                    repository.export(output).getOrThrow()
+                }
+            }
+        }
+        shareCachedLogFile(file, name, "text/plain")
+    }
+
+    private fun prepareSharedLogFile(name: String): File {
+        val dir = File(app.cacheDir, "shared_logs").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "CopyManga-log.jsonl" }
+        return File(dir, safeName)
+    }
+
+    private suspend fun shareCachedLogFile(file: File, title: String, mimeType: String) {
+        withContext(Dispatchers.Main.immediate) {
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.reader.images", file)
+            val target = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, title)
+                clipData = ClipData.newRawUri(title, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            requireActivity().startActivity(Intent.createChooser(target, "分享日志文件").apply {
+                clipData = target.clipData
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
         }
     }
 

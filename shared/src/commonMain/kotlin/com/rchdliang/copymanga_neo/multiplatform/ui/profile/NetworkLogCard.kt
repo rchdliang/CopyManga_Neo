@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.repository.NetworkLogRepository
+import com.rchdliang.copymanga_neo.domain.model.UserActionCancelled
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +59,13 @@ class NetworkLogViewModel(
         }
         savedState["pending_export_name"] = name
         try {
-            val selected = platform.createDocument(name, "application/octet-stream").getOrThrow()
-                ?: return@operate
-            platform.exportNetworkLog(selected, repository).fold(
-                { mutableMessage.value = "网络日志已导出" },
-                { mutableMessage.value = "导出失败，请重试" }
+            platform.shareNetworkLog(name, repository).fold(
+                onSuccess = {},
+                onFailure = { error ->
+                    if (error !is UserActionCancelled) {
+                        mutableMessage.value = "分享日志失败，请重试"
+                    }
+                }
             )
         } finally { savedState.remove<String>("pending_export_name") }
     }

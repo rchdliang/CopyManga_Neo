@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.ErrorLogRepository
+import com.rchdliang.copymanga_neo.domain.model.UserActionCancelled
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
@@ -49,20 +50,18 @@ class ErrorLogViewModel(
         }
         savedState["pending_error_export"] = name
         try {
-            val selection = platform.createDocument(name, "application/octet-stream")
-            selection.fold(
-                onSuccess = { reference ->
-                    if (reference != null) repository.export().fold(
-                        onSuccess = { bytes ->
-                            platform.writeDocument(reference, bytes).fold(
-                                { mutableMessage.value = "错误与崩溃日志已导出" },
-                                { mutableMessage.value = "导出失败，请重试" }
-                            )
-                        },
-                        onFailure = { mutableMessage.value = "读取日志失败，请重试" }
+            repository.export().fold(
+                onSuccess = { bytes ->
+                    platform.shareLogFile(name, "text/plain", bytes).fold(
+                        onSuccess = {},
+                        onFailure = { error ->
+                            if (error !is UserActionCancelled) {
+                                mutableMessage.value = "分享日志失败，请重试"
+                            }
+                        }
                     )
                 },
-                onFailure = { mutableMessage.value = "无法选择导出位置，请重试" }
+                onFailure = { mutableMessage.value = "读取日志失败，请重试" }
             )
         } finally { savedState.remove<String>("pending_error_export") }
     }

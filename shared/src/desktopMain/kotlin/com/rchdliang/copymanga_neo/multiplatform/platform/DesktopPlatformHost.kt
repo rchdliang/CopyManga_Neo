@@ -287,6 +287,15 @@ class DesktopPlatformHost(
         withContext(Dispatchers.Swing) { chooseDestination(location.name, listOf(location.mimeType), location.directory, archive = !location.directory) }
     }
 
+    override suspend fun openExportLocation(state: com.rchdliang.copymanga_neo.domain.model.ComicExportState): Result<Unit> = result {
+        val targetPath = when {
+            state.directory -> path(state.destination)
+            state.outputs.size == 1 -> path(state.outputs.first().uri)
+            else -> path(state.destination)
+        }
+        revealInFileManager(targetPath, selectFile = !state.directory)
+    }
+
     private suspend fun nativeDialog(kind: String, name: String, mimeTypes: List<String>, archive: Boolean): String? {
         if (macOS) return MacFileDialogs.choose(kind, name, mimeTypes, archive)
         val handle = withContext(nativeUiDispatcher) { requireNotNull(nativeWindowHandle).invoke() }
@@ -338,6 +347,53 @@ class DesktopPlatformHost(
         withContext(Dispatchers.IO) {
             atomicOutput(path(reference)) { temporary ->
                 Files.newOutputStream(temporary).buffered().use { repository.export(it).getOrThrow() }
+            }
+        }
+    }
+
+    override suspend fun shareLogFile(name: String, mimeType: String, bytes: ByteArray): Result<Unit> = result {
+        val file = withContext(Dispatchers.IO) {
+            prepareSharedLogPath(name).also { Files.write(it, bytes) }
+        }
+        revealInFileManager(file, selectFile = true)
+        pendingToasts.trySend("日志已导出，已在文件管理器中打开")
+    }
+
+    override suspend fun shareNetworkLog(name: String, repository: NetworkLogRepository): Result<Unit> = result {
+        val file = withContext(Dispatchers.IO) {
+            prepareSharedLogPath(name).also { target ->
+                Files.newOutputStream(target).buffered().use { repository.export(it).getOrThrow() }
+            }
+        }
+        revealInFileManager(file, selectFile = true)
+        pendingToasts.trySend("日志已导出，已在文件管理器中打开")
+    }
+
+    private fun prepareSharedLogPath(name: String): Path {
+        val dir = Path.of(System.getProperty("java.io.tmpdir"), "copymanga-logs")
+        Files.createDirectories(dir)
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "CopyManga-log.jsonl" }
+        return dir.resolve(safeName)
+    }
+
+    private suspend fun revealInFileManager(target: Path, selectFile: Boolean) {
+        withContext(Dispatchers.IO) {
+            val absolute = target.toAbsolutePath()
+            val exists = Files.exists(absolute)
+            val dir = if (Files.isDirectory(absolute)) absolute else absolute.parent
+            val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+            when {
+                isWindows && selectFile && exists && !Files.isDirectory(absolute) -> {
+                    ProcessBuilder("explorer.exe", "/select,${absolute}").start()
+                }
+                macOS && selectFile && exists && !Files.isDirectory(absolute) -> {
+                    ProcessBuilder("open", "-R", absolute.toString()).start()
+                }
+                dir != null && Files.isDirectory(dir) && java.awt.Desktop.isDesktopSupported() &&
+                    java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN) -> {
+                    java.awt.Desktop.getDesktop().open(dir.toFile())
+                }
+                else -> error("无法打开文件管理器")
             }
         }
     }

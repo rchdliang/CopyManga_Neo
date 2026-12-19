@@ -29,6 +29,12 @@ interface ProfilePlatform {
     suspend fun writeBackup(reference: String, produce: suspend (suspend (ByteArray) -> Unit) -> Unit)
     /** Stream the repository's redacted export into the user-selected destination and close the stream. */
     suspend fun exportNetworkLog(reference: String, repository: NetworkLogRepository): Result<Unit>
+    /** 将日志字节写入临时文件并直接拉起系统分享（桌面端在文件管理器中打开选中）。 */
+    suspend fun shareLogFile(name: String, mimeType: String, bytes: ByteArray): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前平台暂不支持分享日志"))
+    /** 将网络请求日志流式导出到临时文件并直接拉起系统分享（桌面端在文件管理器中打开选中）。 */
+    suspend fun shareNetworkLog(name: String, repository: NetworkLogRepository): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前平台暂不支持分享日志"))
     /** Original policy: source <=10MiB, EXIF orientation applied, longest side <=1024px, JPEG quality90. */
     suspend fun pickAvatarJpeg(): Result<ByteArray?>
     suspend fun openNotificationSettings(): Result<Unit>
