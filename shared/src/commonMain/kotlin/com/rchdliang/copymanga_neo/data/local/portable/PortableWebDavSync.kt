@@ -16,7 +16,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
-import okio.utf8Size
 
 @Serializable
 private data class WebDavConnection(val settings: WebDavSettings, val password: String)
@@ -32,18 +31,22 @@ private data class WebDavDeviceState(
 )
 
 @Serializable
-private data class WebDavUpload(val token: String, val delta: JsonObject, val before: JsonObject?)
+private data class WebDavPeerMeta(val etag: String? = null, val revision: String = "")
 
 @Serializable
 private data class WebDavCheckpoint(
     val directory: String = "",
     val username: String = "",
-    val etag: String? = null,
     val pendingBase: JsonObject? = null,
     val writer: String = "",
-    val uploading: WebDavUpload? = null,
-    val head: WebDavHead? = null,
-    val baseSlot: Int = 0
+    val baseSlot: Int = 0,
+    val protocolVersion: Int = 0,
+    val selfEtag: String? = null,
+    val selfRevision: String? = null,
+    val uploadingRevision: String? = null,
+    val peers: Map<String, WebDavPeerMeta> = emptyMap(),
+    val v1ImportedRevision: String? = null,
+    val v1CheckedEtag: String? = null
 )
 
 internal const val WEB_DAV_CHECKPOINT = "webdav-checkpoint.json"
@@ -71,7 +74,7 @@ internal class PortableWebDavSync(
     override val state = mutable.asStateFlow()
     override val persistentPassword get() = secureStorage != null
     private var password: String? = null
-    private var cached: WebDavView? = null
+    private var cachedState: Pair<Int, WebDavLocalState>? = null
     private var restoreChecked = false
 
     private suspend fun loadLocked() {
@@ -116,7 +119,7 @@ internal class PortableWebDavSync(
         storage.remove(WEB_DAV_CHECKPOINT)
         checkpoint.load().getOrThrow()
         webDavBaseSlots.forEach { storage.remove(it) }
-        cached = null
+        cachedState = null
         device.update { WebDavDeviceState() }.getOrThrow()
     }
 
@@ -153,7 +156,6 @@ internal class PortableWebDavSync(
             if (settings.hasPassword && password.isNullOrEmpty()) throw WebDavFailure("请在连接设置中重新输入本次使用的 WebDAV 密码")
             val remote = WebDavRemote(target, password.orEmpty(), transport, documents)
             initializeCheckpoint(target)
-            resolveUpload(target, remote)
             reconcile(target, remote)
             val now = Clock.System.now().toEpochMilliseconds()
             device.update { it.copy(lastDirectory = settings.directory, lastUsername = settings.username, lastSuccessAt = now) }.getOrThrow()
@@ -172,9 +174,9 @@ internal class PortableWebDavSync(
         }
         val saved = checkpoint.state.value
         val before = saved.pendingBase ?: return
-        if (saved.directory != settings.directory || saved.username != settings.username || saved.head?.version != WEB_DAV_VERSION) return
+        if (saved.directory != settings.directory || saved.username != settings.username || saved.protocolVersion != WEB_DAV_VERSION) return
         withContext(NonCancellable) {
-            val current = localView(saved).data
+            val current = localState(saved).local
             documents.apply(WebDavRows.apply(current, before), current)
             checkpoint.update { saved.copy(pendingBase = null) }.getOrThrow()
         }
@@ -185,126 +187,182 @@ internal class PortableWebDavSync(
         val replaced = webDavJson.decodeFromString<Set<String>>(raw)
         fun retained(patch: JsonObject?) = WebDavRows.pendingOutsideRestore(patch, replaced)
         checkpoint.update { old ->
-            old.copy(pendingBase = retained(old.pendingBase), uploading = old.uploading?.let { upload ->
-                upload.copy(before = retained(upload.before))
-            })
+            old.copy(pendingBase = retained(old.pendingBase))
         }.getOrThrow()
         storage.remove(WEB_DAV_RESTORED_GROUPS)
     }
 
-    private suspend fun localView(saved: WebDavCheckpoint): WebDavView {
-        val head = requireNotNull(saved.head)
-        val tag = strongWebDavTag(saved.etag)
-        cached?.takeIf { it.head == head && it.tag == tag }?.let { return it }
-        val base = head.base?.let { id ->
-            val raw = storage.read(webDavBaseSlots[saved.baseSlot]) ?: throw WebDavFailure("本地同步基线缺失")
-            WebDavBase.decode(raw, documents, local = true).also { require(it.revision == id) }
+    private suspend fun localState(saved: WebDavCheckpoint): WebDavLocalState {
+        cachedState?.takeIf { it.first == saved.baseSlot }?.let { return it.second }
+        val raw = storage.read(webDavBaseSlots[saved.baseSlot]) ?: return WebDavLocalState().also {
+            cachedState = saved.baseSlot to it
         }
-        val data = head.snapshot?.let(documents::unpack) ?: WebDavRows.apply(base?.data ?: WebDavRows.empty, head.changes)
-        documents.validate(data)
-        return WebDavView(head, tag, base, data).also { cached = it }
+        val decoded = WebDavLocalState.decode(raw, documents)
+        cachedState = saved.baseSlot to decoded
+        return decoded
     }
 
-    /** Write an inactive snapshot slot first. The single checkpoint write publishes it and the replayable local delta together. */
-    private suspend fun accept(settings: WebDavSettings, writer: String, view: WebDavView,
-        before: JsonObject?, baseBody: String? = null) {
+    /** Write an inactive state slot first. The single checkpoint write publishes it and the replayable local delta together. */
+    private suspend fun accept(
+        settings: WebDavSettings,
+        writer: String,
+        state: WebDavLocalState,
+        before: JsonObject?,
+        selfEtag: String?,
+        selfRevision: String?,
+        uploadingRevision: String?,
+        peers: Map<String, WebDavPeerMeta>,
+        v1ImportedRevision: String?,
+        v1CheckedEtag: String?
+    ) = withContext(NonCancellable) {
         val previous = checkpoint.state.value
-        var slot = previous.baseSlot
-        if (view.base != null && previous.head?.base != view.base.revision) {
-            slot = 1 - slot
-            storage.write(webDavBaseSlots[slot], baseBody ?: view.base.prepare(documents).body)
-        }
+        val slot = 1 - previous.baseSlot
+        storage.write(webDavBaseSlots[slot], state.encode(documents))
         checkpoint.update {
-            WebDavCheckpoint(settings.directory, settings.username, etag = view.tag, pendingBase = before,
-                writer = writer, head = view.head, baseSlot = slot)
+            WebDavCheckpoint(
+                directory = settings.directory,
+                username = settings.username,
+                pendingBase = before,
+                writer = writer,
+                baseSlot = slot,
+                protocolVersion = WEB_DAV_VERSION,
+                selfEtag = selfEtag,
+                selfRevision = selfRevision,
+                uploadingRevision = uploadingRevision,
+                peers = peers,
+                v1ImportedRevision = v1ImportedRevision,
+                v1CheckedEtag = v1CheckedEtag
+            )
         }.getOrThrow()
-        cached = view
+        cachedState = slot to state
         if (before != null) finishPending(settings)
     }
 
     private suspend fun initializeCheckpoint(target: WebDavSettings) {
         val saved = checkpoint.state.value
-        if (saved.directory == target.directory && saved.username == target.username && saved.head?.version == WEB_DAV_VERSION) return
-        val head = WebDavHead.create(Uuid.random().toHexString(), null, JsonObject(emptyMap()), emptyMap(), false)
-        accept(target, Uuid.random().toHexString(), WebDavView(head, null, null, WebDavRows.empty), null)
-    }
-
-    private suspend fun resolveUpload(settings: WebDavSettings, remote: WebDavRemote) {
-        val saved = checkpoint.state.value
-        val upload = saved.uploading ?: return
-        val index = remote.get(WebDavFile.INDEX) as? WebDavRead.File
-        if (index?.let { WebDavHead.decode(it.text).receipts[saved.writer] } != upload.token) {
-            checkpoint.update { it.copy(uploading = null) }.getOrThrow()
+        if (saved.directory == target.directory && saved.username == target.username &&
+            saved.protocolVersion == WEB_DAV_VERSION && saved.writer.isNotEmpty()
+        ) {
             return
         }
-        val old = localView(saved)
-        val data = WebDavRows.apply(old.data, upload.delta)
-        documents.validate(data)
-        val head = WebDavHead.create(upload.token, old.base?.revision,
-            WebDavRows.diff(old.base?.data ?: WebDavRows.empty, data), emptyMap(), false)
-        // A peer may have edited the accepted upload already. Never attach its newer ETag to our reconstructed base.
-        accept(settings, saved.writer, WebDavView(head, null, old.base, data), upload.before)
+        val writer = saved.writer.takeIf { it.isNotEmpty() } ?: Uuid.random().toHexString()
+        accept(target, writer, WebDavLocalState(), null, null, null, null, emptyMap(), null, null)
     }
 
     private suspend fun reconcile(settings: WebDavSettings, remote: WebDavRemote) {
         val saved = checkpoint.state.value
-        val known = localView(saved)
+        val writer = saved.writer
+        val knownState = localState(saved)
         val captured = documents.snapshot()
-        repeat(3) {
-            try {
-                val current = remote.read(known)
-                if (current == null) {
-                    remote.ensureCollection()
-                    if (remote.get(WebDavFile.BASE) is WebDavRead.File) {
-                        if (remote.get(WebDavFile.INDEX) is WebDavRead.File) throw WebDavRevisionChanged()
-                        throw WebDavFailure("WebDAV 同步目录缺少与基础快照配套的增量文件")
-                    }
+
+        val listed = remote.listDirectory()
+        val entries = if (listed == null) {
+            remote.ensureCollection()
+            emptyList()
+        } else {
+            listed
+        }
+
+        val selfFilename = webDavDeviceFilename(writer)
+        val selfEntry = entries.find { it.name == selfFilename }
+        val peerEntries = entries
+            .mapNotNull { entry -> parseWebDavDeviceWriter(entry.name)?.takeIf { it != writer }?.let { it to entry } }
+            .sortedBy { it.first }
+        val legacyEntry = entries.find { it.name == WebDavFile.LEGACY_INDEX.filename }
+
+        var merged = captured
+        val nextPeers = knownState.peers.toMutableMap()
+        val nextPeerMeta = saved.peers.toMutableMap()
+        var peerStateChanged = false
+
+        val activePeerIds = peerEntries.mapTo(mutableSetOf()) { it.first }
+        if (nextPeers.keys.retainAll(activePeerIds) or nextPeerMeta.keys.retainAll(activePeerIds)) {
+            peerStateChanged = true
+        }
+
+        for ((peerId, entry) in peerEntries) {
+            val knownMeta = saved.peers[peerId]
+            if (entry.etag != null && knownMeta?.etag == entry.etag) continue
+            val fetched = remote.readDevice(peerId, knownMeta?.etag) ?: continue
+            val (deviceFile, etag) = fetched
+            val resolvedEtag = etag ?: entry.etag
+            if (knownMeta?.revision == deviceFile.revision) {
+                if (knownMeta.etag != resolvedEtag) {
+                    nextPeerMeta[peerId] = WebDavPeerMeta(resolvedEtag, deviceFile.revision)
+                    peerStateChanged = true
                 }
-                val merged = current?.let { documents.merge(known.data, captured, it.data) } ?: captured
-                documents.validate(merged)
-                val before = WebDavRows.diff(merged, captured).takeIf { it.isNotEmpty() }
-                var prepared: PreparedWebDavBase? = null
-                val accepted = if (current != null && current.data == merged) {
-                    if (before == null) current.copy(data = captured) else current
-                } else {
-                    val tag = current?.let { remote.requireTag(it.tag) }
-                    val token = Uuid.random().toHexString()
-                    val base = current?.base
-                    val patch = WebDavRows.diff(base?.data ?: WebDavRows.empty, merged)
-                    val receipts = current?.head?.receipts.orEmpty() + (saved.writer to token)
-                    var head = WebDavHead.create(token, base?.revision, patch, receipts, seed = current == null)
-                    if (head.compacting) {
-                        // Validate the complete replacement before committing a rotation that other devices must finish.
-                        val next = WebDavBase.create(token, merged).prepare(documents)
-                        prepared = next
-                        if (current == null || patch.toString().utf8Size() >= next.body.utf8Size()) {
-                            head = head.copy(changes = JsonObject(emptyMap()), snapshot = next.packed)
-                        }
-                    }
-                    val body = head.encode()
-                    val upload = WebDavUpload(token, WebDavRows.diff(known.data, merged), before)
-                    checkpoint.update { saved.copy(uploading = upload) }.getOrThrow()
-                    val write = remote.putHead(body, tag)
-                    if (write.conflict) {
-                        checkpoint.update { saved }.getOrThrow()
-                        throw WebDavRevisionChanged()
-                    }
-                    WebDavView(head, write.etag, base, merged)
+                continue
+            }
+            val peerBase = when {
+                saved.uploadingRevision != null && deviceFile.seen[writer] == saved.uploadingRevision && knownState.uploading != null -> knownState.uploading
+                saved.selfRevision != null && deviceFile.seen[writer] == saved.selfRevision -> knownState.local
+                else -> knownState.peers[peerId] ?: WebDavRows.empty
+            }
+            merged = documents.merge(peerBase, merged, deviceFile.data)
+            nextPeers[peerId] = deviceFile.data
+            nextPeerMeta[peerId] = WebDavPeerMeta(resolvedEtag, deviceFile.revision)
+            peerStateChanged = true
+        }
+
+        var nextV1Imported = saved.v1ImportedRevision
+        var nextV1Checked = saved.v1CheckedEtag
+        if (legacyEntry != null && nextV1Imported == null) {
+            if (peerEntries.isNotEmpty() || selfEntry != null) {
+                nextV1Imported = "skipped"
+                peerStateChanged = true
+            } else if (legacyEntry.etag == null || legacyEntry.etag != saved.v1CheckedEtag) {
+                val legacy = remote.readLegacyV1()
+                if (legacy != null) {
+                    merged = documents.merge(knownState.local, merged, legacy.data)
+                    nextV1Imported = legacy.revision
+                    nextV1Checked = legacy.etag ?: legacyEntry.etag
+                } else if (legacyEntry.etag != null) {
+                    nextV1Checked = legacyEntry.etag
                 }
-                accept(settings, saved.writer, accepted, before)
-                if (accepted.head.compacting) {
-                    // Our edit is durable now. Another client may finish the rotation or publish a newer edit.
-                    val folded = try { remote.read(accepted, prepared) } catch (_: WebDavRevisionChanged) { null }
-                    if (folded != null && folded.head.revision == accepted.head.revision && !folded.head.compacting) {
-                        accept(settings, saved.writer, folded, null, baseBody = prepared?.body)
-                    }
-                }
-                return
-            } catch (_: WebDavRevisionChanged) {
-                // Re-read the winning index and repeat the three-way merge with the original capture.
+                peerStateChanged = true
             }
         }
-        throw WebDavFailure("同步索引和基础快照版本发生变化，请稍后重试")
+
+        documents.validate(merged)
+        val before = WebDavRows.diff(merged, captured).takeIf { it.isNotEmpty() }
+        val shouldPublish = selfEntry == null || merged != knownState.local || saved.selfRevision == null || saved.uploadingRevision != null
+
+        var nextSelfEtag = selfEntry?.etag ?: saved.selfEtag
+        var nextSelfRevision = saved.selfRevision
+        if (shouldPublish) {
+            val revision = Uuid.random().toHexString()
+            val seen = nextPeerMeta.mapValues { (_, meta) -> meta.revision }.filterValues { it.isNotEmpty() }
+            val deviceFile = WebDavDeviceFile.create(writer, revision, Clock.System.now().toEpochMilliseconds(), merged, seen)
+            accept(
+                settings = settings,
+                writer = writer,
+                state = WebDavLocalState(local = knownState.local, peers = knownState.peers, uploading = merged),
+                before = null,
+                selfEtag = saved.selfEtag,
+                selfRevision = saved.selfRevision,
+                uploadingRevision = revision,
+                peers = saved.peers,
+                v1ImportedRevision = saved.v1ImportedRevision,
+                v1CheckedEtag = saved.v1CheckedEtag
+            )
+            nextSelfEtag = remote.publishDevice(deviceFile)
+            nextSelfRevision = revision
+        }
+
+        if (shouldPublish || peerStateChanged || before != null) {
+            accept(
+                settings = settings,
+                writer = writer,
+                state = WebDavLocalState(local = merged, peers = nextPeers, uploading = null),
+                before = before,
+                selfEtag = nextSelfEtag,
+                selfRevision = nextSelfRevision,
+                uploadingRevision = null,
+                peers = nextPeerMeta,
+                v1ImportedRevision = nextV1Imported,
+                v1CheckedEtag = nextV1Checked
+            )
+        }
     }
 
     override suspend fun runWhileForeground(): Unit = coroutineScope {

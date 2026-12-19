@@ -13,6 +13,8 @@ import com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkLog
 import com.rchdliang.copymanga_neo.data.local.portable.WebDavFailure
 import com.rchdliang.copymanga_neo.data.local.portable.WebDavRead
 import com.rchdliang.copymanga_neo.data.local.portable.WebDavTransport
+import com.rchdliang.copymanga_neo.data.local.portable.parseWebDavPropfind
+import com.rchdliang.copymanga_neo.data.local.portable.webDavRetryDelayMillis
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkDiagnostic
 import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
 import com.rchdliang.copymanga_neo.data.logging.ErrorLogStore
@@ -51,6 +53,7 @@ class WebDavSyncTest {
     private val baseFile = "copymanga-neo-base-v1.json"
     private enum class MoveFailure { BEFORE_STORE, AFTER_STORE }
     private val temporaryName = Regex("copymanga-neo-[0-9a-f]{32}\\.tmp")
+    private val deviceName = Regex("copymanga-neo-device-[0-9a-f]{32}\\.json")
     private val password = "synthetic-webdav-password"
     private val sample = LocalReadingRecord("guest", "comic", "comic", "one", "第一话", page = 2, updatedAt = 10)
     private val note = NovelAnnotation("id", "user:alice", RequestMode.WEB.name, "novel", "vol", "卷", "正文",
@@ -62,32 +65,34 @@ class WebDavSyncTest {
         private val executor = Executors.newCachedThreadPool()
         val directory = "http://127.0.0.1:${server.address.port}/dav/sync%20root/"
         private val appPath = "/dav/sync root/CopyManga Neo/"
+        private val encodedAppPath = "/dav/sync%20root/CopyManga%20Neo/"
         private val requested = mutableListOf<Pair<String, String>>()
         @Volatile var collectionExists = false
         @Volatile var createError: Int? = null
         val puts = AtomicInteger()
         val gets = AtomicInteger()
-        val conflicts = AtomicInteger()
+        val propfinds = AtomicInteger()
         private val files = mutableMapOf<String, String>()
         private val nextTag = AtomicInteger()
         private val revisions = mutableMapOf<String, Int>()
         private val written = mutableListOf<Pair<String, Int>>()
         private val downloaded = mutableListOf<Pair<String, Int>>()
-        val content: String? get() = body(index)
+        val content: String? get() = synchronized(this) {
+            files.entries.filter { deviceName.matches(it.key) }.joinToString("\n") { it.value }.ifEmpty { null }
+        }
+        fun deviceNames(): List<String> = synchronized(this) { files.keys.filter(deviceName::matches).sorted() }
         fun body(name: String): String? = synchronized(this) { files[name] }
         fun writes() = synchronized(this) { written.toList() }
         fun reads() = synchronized(this) { downloaded.toList() }
         fun requests() = synchronized(this) { requested.toList() }
         fun hasTemps() = synchronized(this) { files.keys.any(temporaryName::matches) }
-        @Volatile var ignoreDestinationTag = false
+        @Volatile var rejectMove = false
         @Volatile var corruptUpload = false
         @Volatile var onUpload: (() -> Unit)? = null
         @Volatile var weakTag = false
         @Volatile var writers: CountDownLatch? = null
-        @Volatile var beforeIndexRead: (() -> Unit)? = null
         @Volatile var beforeMove: (() -> Unit)? = null
         @Volatile var failedMove: MoveFailure? = null
-        @Volatile var failBaseAfterStore = false
         init {
             server.executor = executor
             server.createContext("/dav/") { exchange -> exchange.use(::handle) }
@@ -109,16 +114,39 @@ class WebDavSyncTest {
                 }
                 return
             }
+            if (path == appPath && request.requestMethod == "PROPFIND") {
+                synchronized(this) {
+                    propfinds.incrementAndGet()
+                    if (!collectionExists) {
+                        request.sendResponseHeaders(404, -1)
+                        return
+                    }
+                    fun tag(name: String) = (if (weakTag) "W/" else "") + "\"${revisions[name] ?: 0}\""
+                    val body = buildString {
+                        append("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
+                        append("<D:response><D:href>$encodedAppPath</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>")
+                        for (name in files.keys.sorted()) {
+                            val etagXml = tag(name).replace("\"", "&quot;")
+                            append("<D:response><D:href>$encodedAppPath$name</D:href><D:propstat><D:prop><D:getetag>$etagXml</D:getetag><D:resourcetype/></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>")
+                        }
+                        append("</D:multistatus>")
+                    }.toByteArray()
+                    request.responseHeaders.set("Content-Type", "application/xml; charset=utf-8")
+                    request.sendResponseHeaders(207, body.size.toLong())
+                    request.responseBody.write(body)
+                }
+                return
+            }
             val filename = path.removePrefix(appPath)
             val temporary = temporaryName.matches(filename)
-            if (!path.startsWith(appPath) || (!temporary && filename !in setOf(index, baseFile)) || !collectionExists) {
+            val allowed = temporary || deviceName.matches(filename) || filename in setOf(index, baseFile)
+            if (!path.startsWith(appPath) || !allowed || !collectionExists) {
                 request.sendResponseHeaders(if (request.requestMethod == "PUT") 409 else 404, -1)
                 return
             }
-            if (request.requestMethod == "GET" && filename == index) beforeIndexRead?.invoke()
             val destinationUrl = request.requestHeaders.getFirst("Destination")
             val target = destinationUrl?.let { java.net.URI(it).path.removePrefix(appPath) }
-            if (request.requestMethod == "MOVE" && target == index) {
+            if (request.requestMethod == "MOVE" && target != null && deviceName.matches(target)) {
                 writers?.let { it.countDown(); check(it.await(10, TimeUnit.SECONDS)) }
                 beforeMove?.invoke()
             }
@@ -157,34 +185,34 @@ class WebDavSyncTest {
                     }
                     "MOVE" -> {
                         check(temporary && target != null)
-                        val publish = target in setOf(index, baseFile)
+                        val publish = deviceName.matches(target)
                         check(publish || temporaryName.matches(target))
-                        val failure = if (target == index) failedMove.also { failedMove = null } else null
+                        if (rejectMove) {
+                            request.sendResponseHeaders(405, -1)
+                            return
+                        }
+                        // Simulate Koofr / Nutstore rejecting WebDAV If header on MOVE.
+                        if (request.requestHeaders.containsKey("If")) {
+                            request.sendResponseHeaders(412, -1)
+                            return
+                        }
+                        if (request.requestHeaders.getFirst("Overwrite") != "T") {
+                            request.sendResponseHeaders(412, -1)
+                            return
+                        }
+                        val failure = if (publish) failedMove.also { failedMove = null } else null
                         if (failure == MoveFailure.BEFORE_STORE) {
                             request.sendResponseHeaders(503, -1)
                             return
                         }
                         val create = target !in files
-                        val valid = request.requestHeaders.getFirst("If-Match") == tag(filename) &&
-                            when (request.requestHeaders.getFirst("Overwrite")) {
-                                "F" -> create
-                                "T" -> ignoreDestinationTag || (!create &&
-                                    request.requestHeaders.getFirst("If") == "<$destinationUrl> ([${tag(target)}])")
-                                else -> false
-                            }
-                        if (!valid) {
-                            if (publish) conflicts.incrementAndGet()
-                            request.sendResponseHeaders(412, -1)
-                            return
-                        }
                         val value = files.remove(filename) ?: return request.sendResponseHeaders(404, -1)
                         replace(value, target)
                         if (publish) {
                             written += target to value.toByteArray().size
                             puts.incrementAndGet()
                         }
-                        if (failure == MoveFailure.AFTER_STORE || target == baseFile && failBaseAfterStore) {
-                            if (target == baseFile) failBaseAfterStore = false
+                        if (failure == MoveFailure.AFTER_STORE) {
                             request.sendResponseHeaders(503, -1)
                             return
                         }
@@ -273,7 +301,7 @@ class WebDavSyncTest {
         assertNull(a.localReading.latest("guest", "comic", "comic"))
         assertEquals(18f, a.novelPreferences.settings.first().fontSize)
         assertEquals(400, b.novelPreferences.settings.first().fontWeight)
-        for (name in listOf(index, baseFile)) {
+        for (name in dav.deviceNames()) {
             assertFalse(dav.body(name).orEmpty().contains("reader-settings"))
             assertFalse(dav.body(name).orEmpty().contains("theme-blacklist"))
         }
@@ -284,7 +312,7 @@ class WebDavSyncTest {
         assertEquals(count, dav.puts.get())
     }
 
-    @Test fun freshSyncUsesOnlyTheApplicationFolderAndFormatOne() = exercise {
+    @Test fun freshSyncUsesOnlyTheApplicationFolderAndFormatTwo() = exercise {
         val first = open("first")
         first.localReading.toggleBookmark(sample).getOrThrow()
         connect(first)
@@ -295,15 +323,15 @@ class WebDavSyncTest {
         val creation = requests.indexOf("MKCOL" to folder)
         val firstWrite = requests.indexOfFirst { it.first == "PUT" }
         assertTrue(creation >= 0 && firstWrite > creation)
-        assertTrue(requests.all { it.second in setOf(folder, folder + index, folder + baseFile) ||
-            temporaryName.matches(it.second.removePrefix(folder)) })
+        assertTrue(requests.all { it.second == folder ||
+            temporaryName.matches(it.second.removePrefix(folder)) ||
+            deviceName.matches(it.second.removePrefix(folder)) })
         assertTrue(requests.filter { it.first == "PUT" || it.first == "DELETE" }
             .all { temporaryName.matches(it.second.removePrefix(folder)) })
         assertFalse(dav.hasTemps())
-        for (name in listOf(index, baseFile)) {
-            val file = Json.parseToJsonElement(assertNotNull(dav.body(name))).jsonObject
-            assertEquals(1, file.getValue("version").jsonPrimitive.int)
-        }
+        val deviceFile = dav.deviceNames().single()
+        val file = Json.parseToJsonElement(assertNotNull(dav.body(deviceFile))).jsonObject
+        assertEquals(2, file.getValue("version").jsonPrimitive.int)
 
         val second = open("explicit-folder")
         second.webDav.configure(dav.directory + "CopyManga%20Neo/", "sync", password, false).getOrThrow()
@@ -425,11 +453,11 @@ class WebDavSyncTest {
         val a = open("new")
         connect(a)
         a.annotations.save(note).getOrThrow()
-        dav.ignoreDestinationTag = true
+        dav.rejectMove = true
         assertContains(a.webDav.sync().exceptionOrNull()?.message.orEmpty(), "MOVE")
         assertEquals(previous, dav.content)
         assertFalse(dav.hasTemps())
-        dav.ignoreDestinationTag = false
+        dav.rejectMove = false
         dav.corruptUpload = true
         assertContains(a.webDav.sync().exceptionOrNull()?.message.orEmpty(), "校验失败")
         assertEquals(previous, dav.content)
@@ -481,63 +509,27 @@ class WebDavSyncTest {
         val a = open("a")
         connect(a)
         a.webDav.sync().getOrThrow()
-        val previous = assertNotNull(dav.content)
+        val targetName = dav.deviceNames().single()
+        val previous = assertNotNull(dav.body(targetName))
         val events = java.util.concurrent.CopyOnWriteArrayList<NetworkDiagnostic>()
         val client = createDesktopHttpClient(NetworkSettings(proxyMode = ProxyMode.DIRECT), 10)
         val transport = WebDavTransport({ events.add(it) }, publicationTimeoutMillis = 700) { client }
         val directory = dav.directory + "CopyManga%20Neo/"
         try {
-            val tag = (transport.read(directory, "sync", password, null) as WebDavRead.File).etag
+            assertTrue(transport.read(directory, "sync", password, targetName, null) is WebDavRead.File)
             dav.beforeMove = { Thread.sleep(1600) }
             val error = assertFailsWith<WebDavFailure> {
-                transport.write(directory, "sync", password, previous, assertNotNull(tag))
+                transport.writeAtomic(directory, "sync", password, targetName, previous)
             }
             assertEquals("publish_timeout", error.reason)
             assertTrue(events.any { it.method == "MOVE" && it.phase == "failure" && it.outcomeUnknown })
-            assertEquals(previous, dav.content)
+            assertEquals(previous, dav.body(targetName))
         } finally {
             client.close()
         }
     }
 
-    @Test fun peerCommitsBetweenMoveAndReadbackWithoutMaskingNewerData() = exercise {
-        val a = open("a")
-        val b = open("b")
-        connect(a)
-        connect(b)
-        a.webDav.sync().getOrThrow()
-        b.webDav.sync().getOrThrow()
-        a.annotations.save(note).getOrThrow()
-        b.localReading.toggleBookmark(sample).getOrThrow()
-        val moved = CompletableDeferred<Unit>()
-        val release = CountDownLatch(1)
-        dav.beforeMove = {
-            dav.beforeMove = null
-            dav.beforeIndexRead = {
-                dav.beforeIndexRead = null
-                moved.complete(Unit)
-                check(release.await(10, TimeUnit.SECONDS))
-            }
-        }
-        coroutineScope {
-            val writer = async { a.webDav.sync().getOrThrow() }
-            try {
-                moved.await()
-                b.webDav.sync().getOrThrow()
-            } finally {
-                release.countDown()
-            }
-            writer.await()
-        }
-        val writes = dav.puts.get()
-        a.webDav.sync().getOrThrow()
-        assertEquals(writes, dav.puts.get())
-        assertEquals(sample, a.localReading.snapshot.value.bookmarks.single())
-        assertEquals(note, b.annotations.annotations.first().single())
-        assertFalse(dav.hasTemps())
-    }
-
-    @Test fun racingWritersRetryAndPageTurnsDuringPutSurvive() = exercise {
+    @Test fun racingWritersNeverConflictAndPageTurnsDuringPutSurvive() = exercise {
         val a = open("a")
         val b = open("b")
         connect(a)
@@ -548,9 +540,11 @@ class WebDavSyncTest {
         b.localReading.toggleBookmark(sample).getOrThrow()
         dav.writers = CountDownLatch(2)
         coroutineScope { awaitAll(async { a.webDav.sync().getOrThrow() }, async { b.webDav.sync().getOrThrow() }) }
-        assertTrue(dav.conflicts.get() > 0)
+        assertFalse(dav.hasTemps())
+        a.webDav.sync().getOrThrow()
         b.webDav.sync().getOrThrow()
         assertEquals(note, b.annotations.annotations.first().single())
+        assertEquals(sample, a.localReading.snapshot.value.bookmarks.single())
         a.localReading.record(sample.copy(page = 4))
         dav.beforeMove = {
             dav.beforeMove = null
@@ -577,9 +571,8 @@ class WebDavSyncTest {
         dav.createError = null
         dav.collectionExists = true
         app.webDav.sync().getOrThrow()
-        assertNotNull(dav.body(index))
-        assertNotNull(dav.body(baseFile))
-        assertEquals(2, dav.requests().count { it.first == "MKCOL" })
+        assertEquals(1, dav.deviceNames().size)
+        assertEquals(1, dav.requests().count { it.first == "MKCOL" })
     }
 
     @Test fun lostMoveAcknowledgementDistinguishesUnsentEditsFromSubsequentRemoteDeletion() = exercise {
@@ -606,28 +599,30 @@ class WebDavSyncTest {
 
         val restarted = open("a")
         connect(restarted)
-        val acceptedWrites = dav.puts.get()
         restarted.webDav.sync().getOrThrow()
         assertEquals(listOf(note), restarted.annotations.annotations.first())
-        assertEquals(acceptedWrites, dav.puts.get())
     }
 
     @Test fun exportedLogsLinkEmptyIndexToItsRequestWithoutLeakingPrivateData() = exercise {
         AppErrorLog.install(ErrorLogStore(ErrorLogTest.MemoryFiles()), "test")
         val a = open("a")
+        val b = open("b")
         connect(a)
+        connect(b)
         val logs = a.networkLog as PortableNetworkLog
         logs.setEnabled(true)
         a.localReading.record(sample.copy(title = "private-title"))
         a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        val peerFile = dav.deviceNames().single { it != dav.writes().first().first }
         val putsBefore = dav.puts.get()
-        val original = requireNotNull(dav.content)
-        dav.replace("")
+        val original = requireNotNull(dav.body(peerFile))
+        dav.replace("", peerFile)
         assertContains(a.webDav.sync().exceptionOrNull()?.message.orEmpty(), "0 字节")
         assertEquals(putsBefore, dav.puts.get())
-        dav.replace(original.replace("\"version\":1", "\"version\":99"))
+        dav.replace(original.replace("\"version\":2", "\"version\":99"), peerFile)
         assertTrue(a.webDav.sync().isFailure)
-        dav.replace("<html>private-content</html>")
+        dav.replace("<html>private-content</html>", peerFile)
         assertTrue(a.webDav.sync().isFailure)
         a.webDav.configure(dav.directory, "private-user", password, false).getOrThrow()
         assertTrue(a.webDav.sync().isFailure)
@@ -651,18 +646,14 @@ class WebDavSyncTest {
         val events = network.lineSequence().filter(String::isNotBlank).map { Json.parseToJsonElement(it).jsonObject }
             .filter { it["source"]?.jsonPrimitive?.content == "webdav" }.toList()
         assertTrue(events.any { it["method"]?.jsonPrimitive?.content == "MOVE" })
+        assertTrue(events.any { it["method"]?.jsonPrimitive?.content == "PROPFIND" })
         assertFalse(network.contains(temporaryName))
-        val uploads = events.filter { it["method"]?.jsonPrimitive?.content == "PUT" &&
-            it["phase"]?.jsonPrimitive?.content == "response" && it["endpoint"]?.jsonPrimitive?.content != "/probe.tmp" }
-        assertEquals(dav.writes(), uploads.map {
-            it.getValue("endpoint").jsonPrimitive.content.removePrefix("/").removeSuffix(".tmp") to it.getValue("bytes").jsonPrimitive.int
-        })
         assertTrue(events.any { it["method"]?.jsonPrimitive?.content == "MKCOL" })
         val response = events.single { it["bytes"]?.jsonPrimitive?.int == 0 }
         assertEquals("response", response.getValue("phase").jsonPrimitive.content)
         assertEquals("manual", response.getValue("trigger").jsonPrimitive.content)
         assertEquals("GET", response.getValue("method").jsonPrimitive.content)
-        assertEquals("/$index", response.getValue("endpoint").jsonPrimitive.content)
+        assertEquals("/device.json", response.getValue("endpoint").jsonPrimitive.content)
         assertEquals(200, response.getValue("status").jsonPrimitive.int)
         assertContains(empty, "operationId=" + response.getValue("operationId").jsonPrimitive.content)
         assertEquals(2, events.count { it.getValue("requestId") == response.getValue("requestId") })
@@ -677,22 +668,24 @@ class WebDavSyncTest {
         assertEquals(0L, logs.state.value.bytes)
     }
 
-    @Test fun invalidRemoteAndUnsafeOverwritePreserveBothCopies() = exercise {
+    @Test fun invalidPeerAndWeakEtagPreserveLocalCopyAndRecover() = exercise {
         val a = open("a")
+        val b = open("b")
         connect(a)
+        connect(b)
         a.webDav.sync().getOrThrow()
-        val valid = requireNotNull(dav.content)
+        b.webDav.sync().getOrThrow()
+        val peerFile = dav.deviceNames().single { it != dav.writes().first().first }
+        val valid = requireNotNull(dav.body(peerFile))
         a.localReading.record(sample)
-        dav.replace(valid)
         dav.weakTag = true
-        assertTrue(a.webDav.sync().exceptionOrNull()?.message.orEmpty().contains("ETag"))
-        assertEquals(valid, dav.content)
-        dav.replace("""{"format":"copymanga-neo-webdav","version":99,"data":{}}""")
+        a.webDav.sync().getOrThrow()
+        assertEquals(2, a.localReading.latest("guest", "comic", "comic")?.page)
+        dav.replace("""{"format":"copymanga-neo-webdav-device","version":99,"writer":"00000000000000000000000000000000","revision":"00000000000000000000000000000000","updatedAt":1,"data":{}}""", peerFile)
         assertTrue(a.webDav.sync().isFailure)
-        assertEquals(1, dav.puts.get())
         assertEquals(2, a.localReading.latest("guest", "comic", "comic")?.page)
         dav.weakTag = false
-        dav.replace(valid)
+        dav.replace(valid, peerFile)
         a.webDav.sync().getOrThrow()
         assertNull(a.webDav.state.value.error)
     }
@@ -754,7 +747,7 @@ class WebDavSyncTest {
         assertEquals(1, dav.puts.get())
     }
 
-    @Test fun largeLibraryTransfersOneChangedChapterAndKeepsItsLocalBase() = exercise {
+    @Test fun idleSyncUsesSinglePropfindWithZeroDownloadsAndCompactCheckpoint() = exercise {
         val a = open("a")
         val b = open("b")
         connect(a)
@@ -763,16 +756,9 @@ class WebDavSyncTest {
         (a.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
         a.webDav.sync().getOrThrow()
         b.webDav.sync().getOrThrow()
-        val baseBytes = dav.writes().single { it.first == baseFile }.second
-        val beforeWrites = dav.writes().size
-        val beforeReads = dav.reads().size
         a.localReading.record(records.last().copy(page = 19))
         a.webDav.sync().getOrThrow()
         b.webDav.sync().getOrThrow()
-        val transfer = dav.writes().drop(beforeWrites).single()
-        assertEquals(index, transfer.first)
-        assertTrue(transfer.second < 4096 && transfer.second < baseBytes / 100)
-        assertTrue(dav.reads().drop(beforeReads).none { it.first == baseFile })
         assertEquals(2000, b.localReading.snapshot.value.records.size)
         assertEquals(19, b.localReading.latest("guest", "comic", "series-1999")?.page)
         val checkpointBytes = AppDocumentStorage(root.resolve("a").toString()).size(WEB_DAV_CHECKPOINT)
@@ -780,11 +766,12 @@ class WebDavSyncTest {
         val idleReads = dav.reads().size
         val idleGets = dav.gets.get()
         val idleWrites = dav.puts.get()
+        val idlePropfinds = dav.propfinds.get()
         b.webDav.sync().getOrThrow()
-        assertEquals(idleGets + 1, dav.gets.get())
+        assertEquals(idlePropfinds + 1, dav.propfinds.get())
+        assertEquals(idleGets, dav.gets.get())
         assertEquals(idleReads, dav.reads().size)
         assertEquals(idleWrites, dav.puts.get())
-        println("WebDAV 2000 chapters: base=$baseBytes bytes, one chapter PUT=${transfer.second} bytes, local checkpoint=$checkpointBytes bytes")
     }
 
     @Test fun oversizedMergedHistoryIsRejectedBeforePublishingItsRotation() = exercise {
@@ -800,34 +787,71 @@ class WebDavSyncTest {
         addLibrary(a, "a")
         a.webDav.sync().getOrThrow()
         val writes = dav.puts.get()
-        val head = dav.content
+        val head = dav.deviceNames().associateWith { dav.body(it) }
         addLibrary(b, "b")
         assertTrue(b.webDav.sync().isFailure)
         assertEquals(writes, dav.puts.get())
-        assertEquals(head, dav.content)
+        assertEquals(head, dav.deviceNames().associateWith { dav.body(it) })
         assertEquals(550, b.localReading.snapshot.value.records.size)
     }
 
-    @Test fun anotherDeviceFinishesAnInterruptedSnapshotRotation() = exercise {
+    @Test fun threeDevicesPropagateDeletionsWithoutResurrection() = exercise {
         val a = open("a")
         val b = open("b")
+        val c = open("c")
+        connect(a); connect(b); connect(c)
+        val firstNote = note
+        val secondNote = note.copy(id = "n2", range = NovelTextRange(2, 0, 2, 4))
+        a.annotations.save(firstNote).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        c.webDav.sync().getOrThrow()
+        a.annotations.remove(firstNote).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.annotations.save(secondNote).getOrThrow()
+        b.webDav.sync().getOrThrow()
+        c.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        b.webDav.sync().getOrThrow()
+        assertEquals(listOf(secondNote), a.annotations.annotations.first())
+        assertEquals(listOf(secondNote), b.annotations.annotations.first())
+        assertEquals(listOf(secondNote), c.annotations.annotations.first())
+    }
+
+    @Test fun ignoresCorruptedZeroByteLegacyV1FileAndMigratesCleanly() = exercise {
+        dav.replace("", index)
+        val a = open("a")
         connect(a)
-        connect(b)
+        a.annotations.save(note).getOrThrow()
         a.webDav.sync().getOrThrow()
-        b.webDav.sync().getOrThrow()
-        val records = (0 until 270).map { sample.copy(path = "volume-$it") }
-        (a.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
-        dav.failBaseAfterStore = true
-        assertTrue(a.webDav.sync().isFailure)
-        val fullWrites = dav.writes().count { it.first == baseFile }
-        b.webDav.sync().getOrThrow()
-        assertEquals(270, b.localReading.snapshot.value.records.size)
-        assertEquals(fullWrites, dav.writes().count { it.first == baseFile })
-        b.localReading.record(records.first().copy(page = 7))
-        b.webDav.sync().getOrThrow()
-        a.webDav.sync().getOrThrow()
-        assertEquals(7, a.localReading.latest("guest", "comic", "volume-0")?.page)
-        assertTrue(requireNotNull(dav.content).length < 4096)
+        assertEquals(1, dav.deviceNames().size)
+        assertEquals(listOf(note), a.annotations.annotations.first())
+    }
+
+    @Test fun propfindXmlParserHandlesDifferentNamespacesAndDecodedPaths() {
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <multistatus xmlns="DAV:">
+              <response>
+                <href>/dav/Koofr/CopyManga%20Neo/</href>
+                <propstat><prop><resourcetype><collection/></resourcetype></prop></propstat>
+              </response>
+              <response>
+                <href>/dav/Koofr/CopyManga Neo/copymanga-neo-device-0123456789abcdef0123456789abcdef.json</href>
+                <propstat><prop><getetag>&quot;abc123&quot;</getetag><resourcetype/></prop></propstat>
+              </response>
+              <response>
+                <href>https://app.koofr.net/dav/Koofr/CopyManga%20Neo/copymanga-neo-sync-v1.json</href>
+                <propstat><prop><getetag>"def456"</getetag></prop></propstat>
+              </response>
+            </multistatus>
+        """.trimIndent()
+        val entries = parseWebDavPropfind(xml, "https://app.koofr.net/dav/Koofr/CopyManga%20Neo/")
+        assertEquals(2, entries.size)
+        assertEquals("copymanga-neo-device-0123456789abcdef0123456789abcdef.json", entries[0].name)
+        assertEquals("\"abc123\"", entries[0].etag)
+        assertEquals("copymanga-neo-sync-v1.json", entries[1].name)
+        assertEquals("\"def456\"", entries[1].etag)
     }
 
     @Test fun pagesAndDeviceSettingsStayLocalUntilAChapterChangeOrReaderExit() = exercise {

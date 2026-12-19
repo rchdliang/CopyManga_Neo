@@ -21,13 +21,16 @@ import kotlin.time.TimeSource
 
 internal class WebDavFailure(message: String, val reason: String? = null) : Exception(message)
 
-internal const val WEB_DAV_VERSION = 1
+internal const val WEB_DAV_LEGACY_VERSION = 1
+internal const val WEB_DAV_VERSION = 2
 private const val WEB_DAV_FOLDER = "CopyManga Neo"
 
 internal enum class WebDavFile(val filename: String) {
-    INDEX("copymanga-neo-sync-v${WEB_DAV_VERSION}.json"),
-    BASE("copymanga-neo-base-v${WEB_DAV_VERSION}.json")
+    LEGACY_INDEX("copymanga-neo-sync-v${WEB_DAV_LEGACY_VERSION}.json"),
+    LEGACY_BASE("copymanga-neo-base-v${WEB_DAV_LEGACY_VERSION}.json")
 }
+
+internal fun webDavDeviceFilename(writer: String) = "copymanga-neo-device-$writer.json"
 
 internal fun webDavDirectory(input: String): String {
     val text = input.trim()
@@ -53,6 +56,11 @@ internal sealed interface WebDavRead {
     data class File(val text: String, val etag: String?) : WebDavRead
 }
 
+internal data class WebDavEntry(val name: String, val etag: String?)
+
+private const val PROPFIND_BODY =
+    """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"""
+
 internal fun strongWebDavTag(value: String?): String? = value?.takeIf {
     it.length in 2..1024 && it.first() == '"' && it.last() == '"' &&
         it.substring(1, it.lastIndex).none { char -> char == '"' || char <= ' ' || char.isISOControl() }
@@ -77,9 +85,34 @@ internal class WebDavTransport(
         }
     }
 
-    suspend fun read(directory: String, user: String, password: String, knownTag: String?,
-        file: WebDavFile = WebDavFile.INDEX): WebDavRead =
-        readResource(webDavDirectory(directory) + file.filename, user, password, knownTag, file.filename)
+    /** Returns null when the sync collection does not exist yet (HTTP 404). */
+    suspend fun listDirectory(directory: String, user: String, password: String): List<WebDavEntry>? {
+        val normalized = webDavDirectory(directory)
+        return network("PROPFIND", "") {
+            client().prepareRequest(normalized) {
+                method = HttpMethod("PROPFIND")
+                if (user.isNotEmpty()) basicAuth(user, password)
+                header("Depth", "1")
+                contentType(ContentType.Application.Xml.withCharset(Charsets.UTF_8))
+                setBody(PROPFIND_BODY)
+            }.execute { response ->
+                when (received(response)) {
+                    207 -> {
+                        val xml = readBounded(response, UserDataRestore.MAX_ARCHIVE_BYTES)
+                            .also { bytes = it.size }
+                            .decodeToString(throwOnInvalidSequence = true)
+                        parseWebDavPropfind(xml, normalized)
+                    }
+                    404 -> null
+                    else -> fail(response.status.value)
+                }
+            }
+        }
+    }
+
+    suspend fun read(directory: String, user: String, password: String, filename: String, knownTag: String? = null,
+        label: String = filename): WebDavRead =
+        readResource(webDavDirectory(directory) + filename, user, password, knownTag, label)
 
     private suspend fun readResource(url: String, user: String, password: String, knownTag: String?,
         label: String): WebDavRead = network("GET", label) {
@@ -101,26 +134,27 @@ internal class WebDavTransport(
         }
     }
 
-    data class Write(val conflict: Boolean, val etag: String? = null)
-
     // All operations on this transport are serialized by the sync/restore mutex.
     private var verifiedTarget: Pair<String, String>? = null
 
-    suspend fun write(directory: String, user: String, password: String, text: String, previousTag: String?,
-        file: WebDavFile = WebDavFile.INDEX, acceptedByPeer: (String) -> Boolean = { false }): Write {
+    private data class PublishResult(val etag: String?)
+
+    suspend fun writeAtomic(directory: String, user: String, password: String, filename: String, text: String,
+        label: String = "device.json"): String? {
         currentCoroutineContext().ensureActive()
         val publisher = Publisher(webDavDirectory(directory), user, password)
         val target = directory to user
         if (verifiedTarget != target) {
-            publisher.checkConditions()
+            publisher.checkMoveSupport()
             verifiedTarget = target
         }
         currentCoroutineContext().ensureActive()
         // Keep the mutex and trace until this one publication finishes. Never shield the polling loop.
         return withContext(NonCancellable) {
-            withTimeoutOrNull(publicationTimeoutMillis) {
-                publisher.publish(file, text, previousTag, acceptedByPeer)
+            val result = withTimeoutOrNull(publicationTimeoutMillis) {
+                PublishResult(publisher.publish(filename, label, text))
             } ?: throw WebDavFailure("WebDAV 发布超时，下次同步将重新核对云端状态", "publish_timeout")
+            result.etag
         }
     }
 
@@ -134,7 +168,7 @@ internal class WebDavTransport(
             val name = "copymanga-neo-${Uuid.random().toHexString()}.tmp"
             var cleanup = false
 
-            suspend fun upload(text: String): String {
+            suspend fun upload(text: String): String? {
                 network("PUT", label, text.utf8Size().toInt()) {
                     cleanup = true
                     client().preparePut(directory + name) {
@@ -156,24 +190,20 @@ internal class WebDavTransport(
                 // A successful PUT alone does not prove that the server stored all the bytes.
                 val staged = fetch(name, label)
                 if (staged.text != text) throw WebDavFailure("WebDAV 临时文件校验失败，未替换原文件", "stage_mismatch")
-                return staged.etag ?: unsupported()
+                return staged.etag
             }
 
-            suspend fun move(sourceTag: String, destination: String, expected: String?): Boolean =
+            suspend fun move(destination: String): Unit =
                 network("MOVE", label) {
                     val url = directory + destination
                     client().prepareRequest(directory + name) {
                         method = HttpMethod("MOVE")
                         authenticate()
                         header("Destination", url)
-                        header("Overwrite", if (expected == null) "F" else "T")
-                        header(HttpHeaders.IfMatch, sourceTag)
-                        // If-Match guards the source only. RFC 4918 §10.4 tags the destination separately.
-                        if (expected != null) header("If", "<$url> ([$expected])")
+                        header("Overwrite", "T")
                     }.execute { response ->
                         when (received(response)) {
-                            201, 204 -> { cleanup = false; true }
-                            412 -> false
+                            200, 201, 204 -> cleanup = false
                             400, 405, 501 -> unsupported()
                             else -> fail(response.status.value)
                         }
@@ -198,20 +228,17 @@ internal class WebDavTransport(
         }
 
         private fun unsupported(): Nothing = throw WebDavFailure(
-            "WebDAV 服务器不支持安全的条件 MOVE，已停止写入以免覆盖其他设备的数据", "unsafe_move"
+            "WebDAV 服务器不支持安全的临时文件 MOVE 替换，已停止写入以免损坏同步数据", "unsafe_move"
         )
 
-        // Test both refusal paths on disposable resources before trusting this server with real data.
-        suspend fun checkConditions() {
+        // Verify atomic staging + overwrite MOVE on disposable resources before publishing real device files.
+        suspend fun checkMoveSupport() {
             val source = Temporary("probe.tmp")
             val target = Temporary("probe.tmp")
             try {
-                val sourceTag = source.upload("1")
-                val targetTag = target.upload("22")
-                if (source.move(sourceTag, target.name, null)) unsupported()
-                // A server evaluating the destination condition against the source would accept this.
-                if (sourceTag == targetTag || source.move(sourceTag, target.name, sourceTag)) unsupported()
-                if (!source.move(sourceTag, target.name, targetTag)) unsupported()
+                source.upload("1")
+                target.upload("22")
+                source.move(target.name)
                 if (fetch(target.name, target.label).text != "1") unsupported()
             } finally {
                 source.discard()
@@ -219,21 +246,16 @@ internal class WebDavTransport(
             }
         }
 
-        suspend fun publish(file: WebDavFile, text: String, previousTag: String?, acceptedByPeer: (String) -> Boolean): Write {
-            val stage = Temporary(file.filename + ".tmp")
+        suspend fun publish(filename: String, label: String, text: String): String? {
+            val stage = Temporary("$label.tmp")
             try {
                 val sourceTag = stage.upload(text)
-                if (!stage.move(sourceTag, file.filename, previousTag)) return Write(true)
-                // A MOVE need not return the destination ETag. Only cache a tag for bytes we recognize.
-                return when (val result = read(directory, user, password, sourceTag, file)) {
-                    WebDavRead.Unchanged -> Write(false, sourceTag)
+                stage.move(filename)
+                if (sourceTag == null) return null
+                return when (val result = read(directory, user, password, filename, sourceTag, label)) {
+                    WebDavRead.Unchanged -> sourceTag
+                    is WebDavRead.File -> result.etag.takeIf { result.text == text }
                     WebDavRead.Missing -> throw WebDavFailure("WebDAV 发布后文件缺失", "published_missing")
-                    is WebDavRead.File -> when {
-                        result.text == text -> Write(false, result.etag)
-                        acceptedByPeer(result.text) -> Write(false, null)
-                        else -> throw WebDavFailure(
-                            "WebDAV 发布后文件已变化，下次同步将重新核对云端状态", "published_changed")
-                    }
                 }
             } finally {
                 stage.discard()
@@ -307,3 +329,50 @@ internal class WebDavTransport(
         }
     }
 }
+
+private val davResponseRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?response\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?response>",
+    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+private val davHrefRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?href\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?href>",
+    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+private val davEtagRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?getetag\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?getetag>",
+    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+private val davCollectionRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?collection\\b", RegexOption.IGNORE_CASE)
+
+internal fun parseWebDavPropfind(xml: String, directoryUrl: String): List<WebDavEntry> {
+    val baseSegments = decodedPathSegments(Url(directoryUrl).encodedPath)
+    val entries = linkedMapOf<String, WebDavEntry>()
+    for (match in davResponseRegex.findAll(xml)) {
+        val block = match.groupValues[1]
+        if (davCollectionRegex.containsMatchIn(block)) continue
+        val rawHref = davHrefRegex.find(block)?.groupValues?.get(1)?.trim()?.let(::decodeXmlEntities) ?: continue
+        val hrefSegments = decodedPathSegments(extractHrefPath(rawHref))
+        if (hrefSegments.size != baseSegments.size + 1) continue
+        if (hrefSegments.subList(0, baseSegments.size) != baseSegments) continue
+        val name = hrefSegments.last()
+        if (name.isEmpty()) continue
+        val etag = davEtagRegex.find(block)?.groupValues?.get(1)?.trim()?.let(::decodeXmlEntities)?.let(::strongWebDavTag)
+        entries[name] = WebDavEntry(name, etag)
+    }
+    return entries.values.toList()
+}
+
+private fun extractHrefPath(href: String): String {
+    val trimmed = href.trim()
+    if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+        return try { Url(trimmed).encodedPath } catch (_: Exception) { "" }
+    }
+    return trimmed.substringBefore('?').substringBefore('#')
+}
+
+private fun decodedPathSegments(path: String): List<String> = path
+    .trim('/')
+    .split('/')
+    .filter { it.isNotEmpty() }
+    .map { segment -> try { segment.decodeURLPart() } catch (_: Exception) { segment } }
+
+private fun decodeXmlEntities(value: String): String = value
+    .replace("&quot;", "\"")
+    .replace("&apos;", "'")
+    .replace("&lt;", "<")
+    .replace("&gt;", ">")
+    .replace("&amp;", "&")
