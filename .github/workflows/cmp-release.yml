@@ -99,7 +99,7 @@ jobs:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease -PenableAbiSplits=true -PrequireOfficialAppConfig=true \
+          ./gradlew :app:assembleRelease -PenableAbiSplits=true \
             --no-daemon --no-configuration-cache --max-workers=1 --stacktrace
       - name: Verify release APK signatures and configuration
         env:
@@ -159,7 +159,7 @@ jobs:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
         run: |
           ./gradlew :desktopApp:packageInnoSetup :desktopApp:packageWindowsPortableZip -PenableAndroid=false -PdesktopRuntime=native \
-            -PrequireOfficialAppConfig=true --no-daemon --no-configuration-cache --max-workers=1 \
+            --no-daemon --no-configuration-cache --max-workers=1 \
             -Pkotlin.compiler.execution.strategy=in-process \
             "-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8" --stacktrace
       - name: Verify Windows packaged configuration
@@ -223,7 +223,6 @@ jobs:
       - name: Build Kotlin framework, Xcode app and unsigned device IPA
         env:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
-          ORG_GRADLE_PROJECT_requireOfficialAppConfig: 'true'
         run: bash .github/scripts/build-ios-ipa.sh
       - name: Save Kotlin Native toolchain and caches
         if: steps.konan-cache.outputs.cache-hit != 'true'

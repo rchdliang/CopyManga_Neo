@@ -170,7 +170,9 @@ class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository
     }
 
     private fun failure(error: Throwable) {
-        state.update { it.copy(error = "操作失败，请检查连接后重试；当前编辑内容已保留") }
+        val reason = com.rchdliang.copymanga_neo.data.remote.portable.networkErrorMessage(error)
+            ?: "操作失败，请检查连接后重试"
+        state.update { it.copy(error = "$reason；当前编辑内容已保留") }
     }
 
     private fun operate(testing: Boolean = false, block: suspend () -> Unit) {

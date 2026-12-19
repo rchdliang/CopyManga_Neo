@@ -43,6 +43,19 @@ class PortableNetworkSettingsTest {
         }
     }
 
+    @Test fun missingConfigurationForcesWebAcrossResetAndRollback() = runTest {
+        val storage = Storage()
+        val noConfig = object : PortableOfficialIdentity by identity { override val tapString = "" }
+        val repo = PortableNetworkSettings(storage, PortableNetworkState(), noConfig, diagnostics, PortableRiskControlGate()) { _, commit -> commit() }
+        repo.initialize().getOrThrow()
+        assertEquals(RequestMode.WEB, repo.settings.value.requestMode)
+        assertEquals(false, repo.appModeAvailable)
+        assertEquals(true, repo.setRequestMode(RequestMode.OFFICIAL_APP).isFailure)
+        repo.reset().getOrThrow()
+        repo.rollback().getOrThrow()
+        assertEquals(RequestMode.WEB, repo.settings.value.requestMode)
+    }
+
     @Test fun switchingOnlyTheRequestModeKeepsOtherSettingsAndTheRollbackPoint() = runTest {
         val storage = Storage()
         val state = PortableNetworkState()
@@ -109,7 +122,7 @@ class PortableNetworkSettingsTest {
             umString = settings.umString.ifBlank { "0123456789abcdef0123456789abcdef" },
             device = settings.device.ifBlank { "test" }, deviceInfo = settings.deviceInfo.ifBlank { "test" },
             buildTime = settings.buildTime.ifBlank { "2025.05.22" })
-        override val tapString = ""
+        override val tapString = "a".repeat(32)
         override val loginDate = "2026-10-14"
         override fun dateHeader() = "2026.10.14"
     }

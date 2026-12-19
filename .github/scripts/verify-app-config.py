@@ -11,11 +11,14 @@ import zipfile
 
 
 def verify(platform, target, expected):
-    if not re.fullmatch(r"[0-9a-fA-F]{32}", expected):
-        raise ValueError("COPYMANGA_TAP_STRING is missing or invalid")
     paths = [Path(path) for path in glob.glob(str(target))]
     if not paths:
         raise ValueError("Build artifact is missing")
+    if not expected:
+        print("::warning::Web-only build, skipping App mode configuration check")
+        return
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", expected):
+        raise ValueError("COPYMANGA_TAP_STRING has an invalid format")
     needle = expected.encode("ascii")
     for path in paths:
         found = False
@@ -57,7 +60,8 @@ def main():
     except (ValueError, OSError, KeyError, zipfile.BadZipFile, plistlib.InvalidFileException, subprocess.TimeoutExpired):
         print("Build configuration verification failed: missing, invalid or mismatched artifact/configuration", file=sys.stderr)
         return 1
-    print("Packaged build configuration verified")
+    if os.environ.get("COPYMANGA_TAP_STRING", "").strip():
+        print("Packaged build configuration verified")
     return 0
 
 

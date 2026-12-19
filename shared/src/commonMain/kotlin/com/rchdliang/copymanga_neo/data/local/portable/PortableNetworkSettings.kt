@@ -73,6 +73,10 @@ class PortableNetworkSettings(
     private val risk: RiskControlRepository,
     private val clearAppSession: suspend (expectedGeneration: Long, commit: suspend () -> Unit) -> Unit
 ) : NetworkSettingsRepository {
+    override val appModeAvailable = identity.tapString.isNotBlank()
+    private fun NetworkSettings.supportedMode() =
+        if (appModeAvailable) this else copy(requestMode = RequestMode.WEB)
+
     private val document = DocumentStore(storage, "network-settings.json", NetworkDocument.serializer(), NetworkDocument())
     @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     override val settings: StateFlow<NetworkSettings> = object : StateFlow<NetworkSettings> {
@@ -86,7 +90,7 @@ class PortableNetworkSettings(
     override fun generatePseudoId() = Uuid.random().toHexString().take(16)
     override fun generateUmString() = Uuid.random().toHexString()
     suspend fun initialize(): Result<Unit> = document.load().map {
-        val loaded = PortableNetworkValidation.normalize(document.state.value.current)
+        val loaded = PortableNetworkValidation.normalize(document.state.value.current.supportedMode())
         val resolved = loaded.copy(officialApp = identity.resolve(loaded.officialApp))
         val finish: suspend () -> Unit = {
             document.update { it.copy(current = resolved, pendingAppSessionClear = false) }.getOrThrow()
@@ -103,7 +107,7 @@ class PortableNetworkSettings(
         if (old.requestMode != value.requestMode || old.officialApp != value.officialApp) risk.resumeByUser()
     }
     private suspend fun persist(value: NetworkSettings, remember: Boolean = true): Result<Unit> {
-        val resolved = PortableNetworkValidation.normalize(value.copy(officialApp = identity.resolve(value.officialApp)))
+        val resolved = PortableNetworkValidation.normalize(value.supportedMode().copy(officialApp = identity.resolve(value.officialApp)))
         val current = network.snapshot
         val identityChanged = current.settings.officialApp != resolved.officialApp
         val previous = document.state.value
@@ -135,6 +139,7 @@ class PortableNetworkSettings(
     /** Import transaction writes settings before publishing the matching session; no auth side effects. */
     suspend fun persistImportedConfiguration(value: NetworkSettings, expectedGeneration: Long) = mutex.withLock {
         network.requireCurrent(expectedGeneration)
+        require(value == value.supportedMode()) { "当前版本仅支持 Web 模式" }
         val normalized = PortableNetworkValidation.normalize(value)
         val previous = document.state.value
         document.update { old -> old.copy(current = normalized) }.getOrThrow()
@@ -166,13 +171,14 @@ class PortableNetworkSettings(
         }
     }
     override suspend fun setRequestMode(mode: RequestMode) = attempt {
+        require(appModeAvailable || mode == RequestMode.WEB) { "当前版本仅支持 Web 模式" }
         mutex.withLock {
             val current = network.snapshot.settings
             if (current.requestMode != mode) persist(current.copy(requestMode = mode)).getOrThrow()
         }
     }
     override suspend fun reset() = attempt { mutex.withLock { persist(NetworkSettings()).getOrThrow() } }
-    override suspend fun previousSettings(): Result<NetworkSettings> = runCatching { document.state.value.previous ?: error("没有可载入的上次配置") }
+    override suspend fun previousSettings(): Result<NetworkSettings> = runCatching { document.state.value.previous?.supportedMode() ?: error("没有可载入的上次配置") }
     override suspend fun rollback() = attempt { mutex.withLock { persist(document.state.value.previous ?: error("没有可恢复的上次配置")).getOrThrow() } }
     override suspend fun diagnoseOfficialApp() = try { Result.success(diagnostics.officialReport(network.snapshot.settings)) } catch (e: Exception) { Result.failure(e) }
     override suspend fun discover() = attempt {
@@ -203,7 +209,7 @@ class PortableNetworkSettings(
         }
     }
     override suspend fun test(settings: NetworkSettings): Result<List<NetworkProbe>> = try {
-        Result.success(diagnostics.probe(PortableNetworkValidation.normalize(settings)))
+        Result.success(diagnostics.probe(PortableNetworkValidation.normalize(settings.supportedMode())))
     } catch (cancel: CancellationException) { throw cancel } catch (e: Exception) { Result.failure(e) }
     override suspend fun refreshIfNeeded() {
         val value = network.snapshot.settings

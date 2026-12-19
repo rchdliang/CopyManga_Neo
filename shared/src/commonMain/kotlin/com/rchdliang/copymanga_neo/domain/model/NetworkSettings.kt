@@ -87,7 +87,7 @@ data class NetworkSettings(
 }
 
 @kotlinx.serialization.Serializable
-data class NetworkProbe(val host: String, val latencyMillis: Long?, val error: String? = null)
+data class NetworkProbe(val host: String, val latencyMillis: Long?, val error: String? = null, val status: Int? = null)
 
 object ThemeLoadingPolicy {
     const val DEFAULT_CONCURRENCY = 3

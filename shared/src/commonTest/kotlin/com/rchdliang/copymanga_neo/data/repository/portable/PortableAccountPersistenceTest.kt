@@ -38,6 +38,37 @@ class PortableAccountPersistenceTest {
         savedLogin = if (password) SavedLoginCredential("alice", "imported-password") else null
     ))
 
+    @Test fun webOnlyBuildVerifiesImportedAppTokenBeforeSaving() = runTest {
+        val encoded = PortableCredentialCodec.encode(LoginCredentialBundle(
+            app, listOf(LoginCredential(app, "app-token", "alice")), identity
+        ))
+        for (name in listOf("alice", "other")) {
+            val storage = Storage(emptyMap())
+            val state = webState()
+            val client = CopyMangaClient(HttpClient(MockEngine { request ->
+                assertEquals("Token app-token", request.headers[HttpHeaders.Authorization])
+                assertNull(request.headers["tapString"])
+                assertEquals("/api/v3/member/info", request.url.encodedPath)
+                respond("""{"code":200,"results":{"username":"$name","avatar":"avatar"}}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }), state)
+            try {
+                val repository = PortableUserRepository(client, storage)
+                repository.restoreSecureSessions()
+                val result = repository.importLoginCredential(encoded)
+                assertEquals(web, state.snapshot.settings.requestMode)
+                if (name == "alice") {
+                    result.getOrThrow()
+                    assertEquals("app-token", storage.values.getValue(web).session.token)
+                    assertNull(storage.values[web]?.appIdentity)
+                } else {
+                    assertTrue(result.isFailure)
+                    assertTrue(storage.values.isEmpty())
+                }
+            } finally { client.close() }
+        }
+    }
+
     @Test fun verifiedLoginSharesSameAccountPasswordAndPreservesOtherProtocolToken() = runTest {
         for (otherName in listOf("alice", "bob")) {
             val other = credential(otherName, app)

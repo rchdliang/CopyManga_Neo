@@ -54,7 +54,6 @@ val generateReleaseVersion = tasks.register<GenerateReleaseVersion>("generateRel
 @DisableCachingByDefault(because = "Generated source contains private build configuration")
 abstract class GenerateOfficialAppConfig : DefaultTask() {
     @get:Input abstract val tapString: Property<String>
-    @get:Input abstract val requireConfigured: Property<Boolean>
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
     @TaskAction
@@ -63,9 +62,7 @@ abstract class GenerateOfficialAppConfig : DefaultTask() {
         require(value.isEmpty() || value.matches(Regex("[0-9a-fA-F]{32}"))) {
             "COPYMANGA_TAP_STRING must contain 32 hexadecimal characters"
         }
-        require(!requireConfigured.get() || value.isNotEmpty()) {
-            "COPYMANGA_TAP_STRING is required for this build"
-        }
+        if (value.isEmpty()) logger.warn("COPYMANGA_TAP_STRING is unset. Only Web mode will be available.")
         val target = outputDirectory.file("com/rchdliang/copymanga_neo/multiplatform/app/OfficialAppBuildConfig.kt").get().asFile
         target.parentFile.mkdirs()
         target.writeText("""
@@ -87,7 +84,6 @@ val localOfficialAppTapString = providers.fileContents(rootProject.layout.projec
 val generateOfficialAppConfig = tasks.register<GenerateOfficialAppConfig>("generateOfficialAppConfig") {
     tapString.set(providers.environmentVariable("COPYMANGA_TAP_STRING").map(String::trim)
         .filter { it.isNotEmpty() }.orElse(localOfficialAppTapString))
-    requireConfigured.set(providers.gradleProperty("requireOfficialAppConfig").map(String::toBooleanStrict).orElse(false))
     outputDirectory.set(layout.buildDirectory.dir("generated/officialAppConfig/desktopMain"))
 }
 

@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppModeAvailable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -193,7 +194,7 @@ private fun ConnectionChoices(state: NetworkSettingsUiState, viewModel: NetworkS
     val enabled = !state.busy
     val modes = LocalUiPlatform.current?.supportedProxyModes ?: ProxyMode.entries
     NetworkPanel("连接方式", Icons.Outlined.Wifi) {
-        NetworkOptions("请求模式", listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB), draft.requestMode, enabled,
+        NetworkOptions("请求模式", listOf(RequestMode.OFFICIAL_APP, RequestMode.WEB), draft.requestMode, enabled && LocalAppModeAvailable.current,
             label = { it.profileLabel }) { mode -> viewModel.edit { it.copy(requestMode = mode) } }
         HorizontalDivider()
         NetworkOptions("代理", modes, draft.proxyMode, enabled, label = {

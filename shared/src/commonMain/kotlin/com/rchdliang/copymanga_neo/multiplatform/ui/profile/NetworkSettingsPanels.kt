@@ -121,10 +121,15 @@ internal fun NetworkDiagnostics(state: NetworkSettingsUiState, viewModel: Networ
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(probe.host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     val latency = probe.latencyMillis
-                    val outcome = latency?.let { "$it ms" } ?: if (probe.error == "连接超时") "连接超时" else "连接失败"
-                    Text(outcome,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (latency == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    if (latency != null) {
+                        val status = probe.status?.let { " · HTTP $it" }.orEmpty()
+                        Text("$latency ms$status", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (probe.latencyMillis == null) {
+                    Text(probe.error ?: "连接失败", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error)
                 }
             }
             if (state.probes.size > 4 || (state.draft.requestMode == RequestMode.WEB && state.draft.routes.isNotEmpty())) {

@@ -45,6 +45,12 @@ class AppConfigTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.verify("ios", ipa, "f" * 32)
 
+    def test_web_only_build_still_requires_an_artifact(self):
+        apk = self.archive("web.apk", "classes.dex", b"web-only")
+        config.verify("android", apk, "")
+        with self.assertRaises(ValueError):
+            config.verify("android", apk, "invalid")
+
     def test_missing_artifact_and_invalid_input_are_rejected(self):
         for value in ("", "not-a-key", "f" * 31, self.value):
             with self.assertRaises(ValueError):

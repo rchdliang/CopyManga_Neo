@@ -251,6 +251,7 @@ class PortableUserRepository(
             require(bundle.savedLogin == null && bundle.sessions.size == 1 && seen.add(bundle.activeMode))
             val token = bundle.sessions.single().token
             val mode = bundle.activeMode
+            require(mode != RequestMode.OFFICIAL_APP || client.appModeAvailable) { "此版本仅支持 Web 模式，请跳过 App 账号或单独导入凭据" }
             require(mode != RequestMode.OFFICIAL_APP || bundle.appIdentity != null) { "App 登录状态缺少请求身份" }
             val response = api.getMemberInfoWithCredential("Token $token", requestMode = mode, appIdentity = bundle.appIdentity)
             client.state.requireCurrent(generation)
@@ -299,10 +300,18 @@ class PortableUserRepository(
     override suspend fun importLoginCredential(serializedCredential:String):Result<CredentialImportResult> = result {
         awaitReady();val snapshot=active();val bundle=PortableCredentialCodec.decode(serializedCredential)
         if(bundle.savedLogin!=null)requirePersistence(true,false)
-        val credential=bundle.sessions.single{it.mode==bundle.activeMode};val mode=credential.mode
+        val mode = if (client.appModeAvailable) bundle.activeMode else RequestMode.WEB
+        // Validate the token against the selected endpoint before writing any session.
+        val credential = bundle.sessions.firstOrNull { it.mode == mode }
+            ?: bundle.sessions.single { it.mode == bundle.activeMode }
         val response=api.getMemberInfoWithCredential("Token ${credential.token}",requestMode=mode,appIdentity=bundle.appIdentity.takeIf{mode==RequestMode.OFFICIAL_APP})
         require(response.isSuccessful){"服务端拒绝此登录凭据，请在原设备重新登录后导出"}
-        val member=response.body()?.results?:error("登录凭据未返回用户信息");client.state.requireCurrent(snapshot.generation)
+        val member=response.body()?.takeIf { it.code == 200 }?.results?:error("登录凭据未返回用户信息");client.state.requireCurrent(snapshot.generation)
+        if (credential.mode != mode) {
+            require(!member.username.isNullOrBlank() && member.username == credential.username) {
+                "Web 模式未能确认凭据所属账号，请使用 Web 模式登录"
+            }
+        }
         val name=member.username?.takeIf{it.isNotBlank()}?:credential.username
         val session=PortableSession(credential.token,requireNotNull(readingProgressOwner(true,name)),name,member.avatar)
         val settings=snapshot.settings.copy(requestMode=mode,officialApp=bundle.appIdentity?.takeIf{mode==RequestMode.OFFICIAL_APP}?.applyTo(snapshot.settings.officialApp)?:snapshot.settings.officialApp)

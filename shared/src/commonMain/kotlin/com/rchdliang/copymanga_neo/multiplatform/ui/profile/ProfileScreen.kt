@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppModeAvailable
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRow
@@ -684,7 +685,7 @@ internal fun LoginDialog(
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineSmall
                         )
-                        LoginRequestModeGroup(requestMode, onRequestModeChange, enabled = !busy)
+                        LoginRequestModeGroup(requestMode, onRequestModeChange, enabled = !busy && LocalAppModeAvailable.current)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 state = usernameState,
