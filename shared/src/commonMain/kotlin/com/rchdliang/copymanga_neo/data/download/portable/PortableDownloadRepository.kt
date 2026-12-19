@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
 class PortableDownloadRepository(
     private val records: DownloadRecords,
     private val downloadManager: DownloadManager,
-    private val localAccess: LocalDownloadAccess
+    private val localAccess: LocalDownloadAccess,
+    private val risk: com.rchdliang.copymanga_neo.domain.repository.RiskControlRepository? = null
 ) : DownloadRepository {
     override suspend fun awaitReady(): Result<Unit> = try {
         records.awaitReady()
@@ -140,7 +141,7 @@ class PortableDownloadRepository(
     }
 
     override fun resumeComic(pathWord: String) {
-        downloadManager.resumeComic(pathWord)
+        resumeDownload(com.rchdliang.copymanga_neo.domain.model.comicDownloadKey(pathWord))
     }
 
     override fun isPaused(pathWord: String): Boolean {
@@ -153,6 +154,9 @@ class PortableDownloadRepository(
     }
 
     override fun resumeDownload(taskKey: String) {
+        if (downloadManager.downloadProgress.value[taskKey]?.status ==
+            com.rchdliang.copymanga_neo.domain.model.DownloadTaskStatus.PAUSED_BY_RISK
+        ) risk?.resumeByUser()
         downloadManager.resumeDownload(taskKey)
     }
 

@@ -222,10 +222,22 @@ class DownloadManagerTest {
         assertTrue(f.manager.tasks.value.isEmpty())
     }
 
+    @Test fun imageOnlyIsDefaultAndQueueRemembersEachChoice() = runTest {
+        val f = Fixture(backgroundScope)
+        runCurrent(); f.manager.awaitRestoration()
+        val item = task().chapters.single()
+        val mixed = task().copy(chapters = listOf(item, item.copy(chapter = item.chapter.copy(uuid = "second"), includeComments = true)))
+        assertEquals(listOf(false, true), (DownloadQueueCodec.decode(DownloadQueueCodec.encode(mixed)) as ComicDownloadTask).chapters.map { it.includeComments })
+        f.manager.enqueue(task()); runCurrent()
+        assertTrue(f.records.hasCompleteFiles(assertNotNull(f.records.getChapter("chapter"))))
+        assertNull(f.records.readComments("chapter"))
+        assertTrue(f.manager.tasks.value.isEmpty())
+    }
+
     @Test fun downloadsPersistOnlyAfterCompletedImagesAndComments() = runTest {
         val f = Fixture(backgroundScope)
         runCurrent(); f.manager.awaitRestoration()
-        f.manager.enqueue(task()); runCurrent()
+        f.manager.enqueue(task().copy(chapters = task().chapters.map { it.copy(includeComments = true) })); runCurrent()
         assertEquals(1, f.manga.contentCalls)
         assertEquals(1, f.images.calls)
         assertTrue(f.records.hasCompleteFiles(assertNotNull(f.records.getChapter("chapter"))))

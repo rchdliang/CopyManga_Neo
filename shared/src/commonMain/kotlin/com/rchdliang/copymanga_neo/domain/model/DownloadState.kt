@@ -33,7 +33,8 @@ data class ChapterDownloadItem(
     val chapter: ChapterInfo,
     override val status: ChapterDownloadStatus = ChapterDownloadStatus.NOT_DOWNLOADED,
     override val progress: Float = 0f,
-    override val errorMessage: String? = null
+    override val errorMessage: String? = null,
+    val includeComments: Boolean = false
 ) : BookDownloadItem {
     override val id get() = chapter.uuid
     override val name get() = chapter.name
@@ -77,11 +78,11 @@ sealed interface BookDownloadTask {
 /** 同一持久任务追加单元时保留已有完成结果，只重试本次明确选中的失败项。 */
 fun BookDownloadTask.mergeRequest(request: BookDownloadTask): BookDownloadTask {
     require(taskKey == request.taskKey && kind == request.kind) { "不能合并不同类型或作品的下载任务" }
-    val requested = request.items.map { it.id }.toSet()
+    val requested = request.items.associateBy { it.id }
     val known = items.map { it.id }.toSet()
     return withItems(items.map {
         if (it.id in requested && it.status == ChapterDownloadStatus.ERROR)
-            it.withState(ChapterDownloadStatus.WAITING) else it
+            requested.getValue(it.id).withState(ChapterDownloadStatus.WAITING) else it
     } + request.items.filterNot { it.id in known }.distinctBy { it.id })
 }
 

@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.data.download.portable
 
+import com.rchdliang.copymanga_neo.data.remote.portable.ShortThrottleObserver
 import com.rchdliang.copymanga_neo.domain.model.BookDownloadTask
 import com.rchdliang.copymanga_neo.domain.model.ChapterContent
 import com.rchdliang.copymanga_neo.domain.model.ChapterDownloadItem
@@ -73,6 +74,7 @@ class DownloadManager(
     private val sessions: ReadingSessionRepository,
     parentScope: CoroutineScope,
     deferRestoration: Boolean = false,
+    private val commentsEnabled: () -> Boolean = { true },
     private val sourceGeneration: () -> Long = { 0L }
 ) {
     companion object {
@@ -250,7 +252,7 @@ class DownloadManager(
                 }
                 val restored = task.withItems(task.items.map {
                     val done =
-                        it.id in complete && (task is NovelDownloadTask ||
+                        it.id in complete && (it !is ChapterDownloadItem || !it.includeComments || !commentsEnabled() ||
                                 commentsRepository.getDownloadedChapterComments(it.id)
                                 .getOrNull()?.complete == true)
                     it.withState(
@@ -926,6 +928,49 @@ class DownloadManager(
 
     private suspend fun processComicTask(task: ComicDownloadTask) {
         val comicPathWord = task.pathWord
+        var speedBytes = 0L
+        var speedTick = kotlin.time.TimeSource.Monotonic.markNow()
+        var lastSpeed = 0L
+        fun recordSpeedBytes(count: Int): Long? {
+            speedBytes += count
+            val elapsed = speedTick.elapsedNow().inWholeMilliseconds
+            if (elapsed >= 500L) {
+                val speed = speedBytes * 1000L / elapsed
+                speedBytes = 0L
+                speedTick = kotlin.time.TimeSource.Monotonic.markNow()
+                lastSpeed = speed
+                return speed
+            }
+            return null
+        }
+        fun flushSpeedIfInitial(): Long? {
+            if (lastSpeed > 0L || speedBytes <= 0L) return null
+            val elapsed = speedTick.elapsedNow().inWholeMilliseconds.coerceAtLeast(50L)
+            val speed = speedBytes * 1000L / elapsed
+            speedBytes = 0L
+            speedTick = kotlin.time.TimeSource.Monotonic.markNow()
+            lastSpeed = speed
+            return speed
+        }
+        fun throttleObserver(resumeText: String) = ShortThrottleObserver { remaining ->
+            val key = comicDownloadKey(comicPathWord)
+            if (key in pausedTasks || key in networkWaiting || comicTask(comicPathWord)?.taskId != task.taskId) return@ShortThrottleObserver
+            if (remaining > 0L) {
+                lastSpeed = 0L
+                speedBytes = 0L
+                speedTick = kotlin.time.TimeSource.Monotonic.markNow()
+                updateProgress(
+                    comicPathWord = comicPathWord,
+                    statusText = "触发限流，$remaining 秒后自动重试",
+                    speedBytesPerSecond = 0L
+                )
+            } else {
+                updateProgress(
+                    comicPathWord = comicPathWord,
+                    statusText = resumeText
+                )
+            }
+        }
 
         // 使用 while 循环每次从 currentTasks 重新读取，以支持中途合并进来的新章节
         while (true) {
@@ -984,14 +1029,15 @@ class DownloadManager(
                         currentChapterName = chapterItem.chapter.name,
                         currentChapterProgress = 0f,
                         downloadedImages = 0,
-                        totalImages = 0,
-                        speedBytesPerSecond = 0L
+                        totalImages = 0
                     )
 
-                    val chapterContent = downloadChapterContent(
-                        chapterItem.chapter,
-                        comicPathWord
-                    )
+                    val chapterContent = withContext(throttleObserver("正在请求网页")) {
+                        downloadChapterContent(
+                            chapterItem.chapter,
+                            comicPathWord
+                        )
+                    }
 
                     // 章节内容请求返回前，用户可能已经取消整部漫画或移除了当前章节。
                     // 此时不得继续创建图片文件或回写持久记录。
@@ -1006,8 +1052,7 @@ class DownloadManager(
                             status = DownloadTaskStatus.REQUESTING_PAGE,
                             statusText = "正在获取章节图片列表",
                             currentChapterIndex = chapterIndex,
-                            currentChapterName = chapterItem.chapter.name,
-                            speedBytesPerSecond = 0L
+                            currentChapterName = chapterItem.chapter.name
                         )
 
                         val imageUrls = chapterContent.imageUrls
@@ -1019,18 +1064,21 @@ class DownloadManager(
                             currentChapterName = chapterItem.chapter.name,
                             currentChapterProgress = 0f,
                             downloadedImages = 0,
-                            totalImages = imageUrls.size,
-                            speedBytesPerSecond = 0L
+                            totalImages = imageUrls.size
                         )
 
-                        val imagePaths = downloadChapterImages(
-                            comicPathWord,
-                            chapterItem.chapter.uuid,
-                            imageUrls,
-                            chapterIndex,
-                            chapterItem.chapter.name,
-                            chapterGeneration
-                        )
+                        val imagePaths = withContext(throttleObserver("正在下载图片")) {
+                            downloadChapterImages(
+                                comicPathWord,
+                                chapterItem.chapter.uuid,
+                                imageUrls,
+                                chapterIndex,
+                                chapterItem.chapter.name,
+                                chapterGeneration,
+                                ::recordSpeedBytes,
+                                ::flushSpeedIfInitial
+                            )
+                        }
 
                         if (comicDownloadKey(comicPathWord) in pausedTasks) {
                             DownloadLog.d(
@@ -1091,8 +1139,7 @@ class DownloadManager(
                             currentChapterName = chapterItem.chapter.name,
                             currentChapterProgress = 1f,
                             downloadedImages = imageUrls.size,
-                            totalImages = imageUrls.size,
-                            speedBytesPerSecond = 0L
+                            totalImages = imageUrls.size
                         )
                     } else {
                         markChapterError(comicPathWord, chapterItem, "获取章节内容失败")
@@ -1110,12 +1157,19 @@ class DownloadManager(
                 val latest = comicTask(comicPathWord)
                 if (latest?.taskId != task.taskId) return
                 if (latest.chapters.none { it.chapter.uuid == chapterItem.chapter.uuid }) continue
+                if (!chapterItem.includeComments || !commentsEnabled()) {
+                    markChapterCompleted(comicPathWord, chapterItem, null)
+                    updateProgressForTask(comicTask(comicPathWord))
+                    continue
+                }
                 updateProgress(
                     comicPathWord,
                     statusText = "正在下载章节评论",
                     speedBytesPerSecond = 0L
                 )
-                val commentResult = downloadCommentsForTask(comicPathWord, chapterItem.chapter.uuid)
+                val commentResult = withContext(throttleObserver("正在下载章节评论")) {
+                    downloadCommentsForTask(comicPathWord, chapterItem.chapter.uuid)
+                }
                 if (comicDownloadKey(comicPathWord) in pausedTasks || !networkAllowed() || comicDownloadKey(
                         comicPathWord
                     ) in networkWaiting
@@ -1125,7 +1179,7 @@ class DownloadManager(
                 }
                 val warning = if (commentResult.isFailure) "图片已下载，评论下载未完成" else null
                 markChapterCompleted(comicPathWord, chapterItem, warning)
-                updateProgress(comicPathWord, statusText = warning ?: "章节和评论下载完成")
+                updateProgress(comicPathWord, statusText = warning ?: "章节下载完成")
             } catch (e: SiteRiskControlException) {
                 DownloadLog.w(TAG, "下载章节触发站点风控: ${chapterItem.chapter.name}", e)
                 handleRiskControl(comicPathWord, chapterItem, e.reason)
@@ -1197,7 +1251,7 @@ class DownloadManager(
                     comicPathWord = comicPathWord,
                     status = DownloadTaskStatus.COMPLETED,
                     statusText = if (finalTask.chapters.any { it.errorMessage != null })
-                        "图片下载完成，部分评论未完整下载" else "章节和评论下载完成",
+                        "图片下载完成，部分评论未完整下载" else "章节下载完成",
                     currentChapterProgress = 1f,
                     speedBytesPerSecond = 0L,
                     errorMessage = null
@@ -1287,7 +1341,9 @@ class DownloadManager(
         imageUrls: List<String>,
         chapterIndex: Int,
         chapterName: String?,
-        expectedGeneration: Long
+        expectedGeneration: Long,
+        onSpeedBytes: (Int) -> Long? = { null },
+        onChapterDoneSpeed: () -> Long? = { null }
     ): List<String> = supervisorScope {
         val key = comicDownloadKey(comicPathWord)
         val taskId = comicTask(comicPathWord)?.taskId
@@ -1300,8 +1356,6 @@ class DownloadManager(
         val claims = Mutex()
         var next = 0
         var completed = 0
-        var bytes = 0L
-        var tick = kotlin.time.TimeSource.Monotonic.markNow()
         fun checkAllowed() {
             if (!networkAllowed() || key in networkWaiting || networkPolicy.state.value != selectedPolicy) throw DownloadNetworkUnavailableException()
             if (key in pausedTasks) throw IOException("下载已暂停")
@@ -1348,12 +1402,8 @@ class DownloadManager(
                                                 currentCoroutineContext().ensureActive(); checkAllowed()
                                                 write(chunk.copyOfRange(offset, offset + count)); offset += count
                                                 stateMutex.withLock {
-                                                    checkPublication(); bytes += count
-                                                    val elapsed = tick.elapsedNow().inWholeMilliseconds
-                                                    if (elapsed >= 500) {
-                                                        report(bytes * 1000L / elapsed)
-                                                        bytes = 0; tick = kotlin.time.TimeSource.Monotonic.markNow()
-                                                    }
+                                                    checkPublication()
+                                                    onSpeedBytes(count)?.let { report(it) }
                                                 }
                                             }
                                         }
@@ -1363,7 +1413,9 @@ class DownloadManager(
                             }
                             stateMutex.withLock {
                                 currentCoroutineContext().ensureActive(); checkPublication()
-                                paths[index] = path; completed++; report()
+                                paths[index] = path; completed++
+                                val speed = if (completed >= total) onChapterDoneSpeed() else null
+                                report(speed)
                             }
                         }
                     }
@@ -1581,7 +1633,7 @@ class DownloadManager(
         val statusText = when (status) {
             DownloadTaskStatus.COMPLETED -> if (task.kind == DownloadKind.NOVEL) "正文和插图下载完成"
             else if (task.items.any { it.errorMessage != null })
-                "图片下载完成，部分评论未完整下载" else "章节和评论下载完成"
+                "图片下载完成，部分评论未完整下载" else "章节下载完成"
 
             DownloadTaskStatus.ERROR -> "${task.errorCount} 项下载失败"
             DownloadTaskStatus.PAUSED_BY_RISK -> old?.statusText ?: "触发风控，已暂停下载"

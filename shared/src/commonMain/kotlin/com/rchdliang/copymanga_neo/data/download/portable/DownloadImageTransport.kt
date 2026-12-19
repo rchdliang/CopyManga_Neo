@@ -5,6 +5,8 @@ import com.rchdliang.copymanga_neo.domain.reading.ReadingContentHash
 import com.rchdliang.copymanga_neo.data.remote.portable.PortableNetworkState
 import com.rchdliang.copymanga_neo.data.remote.portable.publicResourceGet
 import com.rchdliang.copymanga_neo.data.remote.portable.resourceBoundaryHosts
+import com.rchdliang.copymanga_neo.data.remote.portable.checkShortThrottle
+import com.rchdliang.copymanga_neo.data.remote.portable.retryShortThrottle
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.contentLength
 import io.ktor.utils.io.readAvailable
@@ -45,48 +47,55 @@ class KtorDownloadImageTransport(
         val snapshot = networkState?.snapshot
         val client = clients.client(policy).config { followRedirects = false; expectSuccess = false }
         try {
-            client.publicResourceGet(url, allowHttp = true, protectedHosts = resourceBoundaryHosts(snapshot?.settings), beforeHop = {
-                snapshot?.let { networkState.requireCurrent(it.generation) }
-            }) { response ->
-                val code = response.status.value
-                if (code == 403 || code == 429) throw RiskControlException("服务器返回 $code，可能触发风控")
-                if (code !in 200..299) throw PlatformIOException("图片下载失败，HTTP $code")
-                val expected = response.contentLength()
-                if (expected != null && expected > maximumImageBytes) throw PlatformIOException("图片超过单张安全大小限制")
-                val channel = response.bodyAsChannel()
-                var previewBytes = ByteArray(0)
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    currentCoroutineContext().ensureActive()
+            retryShortThrottle { canRetry ->
+                client.publicResourceGet(url, allowHttp = true, protectedHosts = resourceBoundaryHosts(snapshot?.settings), beforeHop = {
                     snapshot?.let { networkState.requireCurrent(it.generation) }
-                    val read = channel.readAvailable(buffer)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    if (total.toLong() + read > maximumImageBytes) throw PlatformIOException("图片超过单张安全大小限制")
-                    if (previewBytes.size < 512) previewBytes += buffer.copyOf(minOf(read, 512 - previewBytes.size))
-                    total += read
-                    onBytes(read)
-                    write(buffer.copyOf(read))
-                }
-                if (total <= 0 || (expected != null && expected >= 0 && expected != total.toLong())) {
-                    throw PlatformIOException("图片下载不完整：$total/${expected ?: -1} 字节")
-                }
-                val type = response.headers["Content-Type"].orEmpty()
-                val preview = previewBytes.decodeToString().lowercase()
-                val nonImageType = type.isNotBlank() && !type.startsWith("image/") && !type.contains("octet-stream")
-                val html = preview.trimStart().startsWith("<html") || preview.trimStart().startsWith("<!doctype html")
-                if (nonImageType || html) {
-                    if (listOf("captcha", "verify", "cloudflare", "cf-challenge", "安全验证", "人机验证", "访问过于频繁", "访问频繁", "too many requests").any { it in preview }) {
-                        throw RiskControlException("图片地址返回风控页面")
+                }) { response ->
+                    val code = response.status.value
+                    if (canRetry && code == 429) checkShortThrottle(code, null, null, response.headers["Retry-After"])
+                    if (code == 403 || code == 429) throw RiskControlException("服务器返回 $code，可能触发风控")
+                    if (code !in 200..299) throw PlatformIOException("图片下载失败，HTTP $code")
+                    val expected = response.contentLength()
+                    if (expected != null && expected > maximumImageBytes) throw PlatformIOException("图片超过单张安全大小限制")
+                    val channel = response.bodyAsChannel()
+                    var previewBytes = ByteArray(0)
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        snapshot?.let { networkState.requireCurrent(it.generation) }
+                        val read = channel.readAvailable(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        if (total.toLong() + read > maximumImageBytes) throw PlatformIOException("图片超过单张安全大小限制")
+                        if (previewBytes.size < 512) previewBytes += buffer.copyOf(minOf(read, 512 - previewBytes.size))
+                        total += read
+                        onBytes(read)
+                        write(buffer.copyOf(read))
                     }
-                    throw PlatformIOException("图片地址返回了非图片内容：$type")
+                    if (total <= 0 || (expected != null && expected >= 0 && expected != total.toLong())) {
+                        throw PlatformIOException("图片下载不完整：$total/${expected ?: -1} 字节")
+                    }
+                    val type = response.headers["Content-Type"].orEmpty()
+                    val preview = previewBytes.decodeToString().lowercase()
+                    val nonImageType = type.isNotBlank() && !type.startsWith("image/") && !type.contains("octet-stream")
+                    val html = preview.trimStart().startsWith("<html") || preview.trimStart().startsWith("<!doctype html")
+                    if (nonImageType || html) {
+                        if (listOf("captcha", "verify", "cloudflare", "cf-challenge", "安全验证", "人机验证", "访问过于频繁", "访问频繁", "too many requests").any { it in preview }) {
+                            throw RiskControlException("图片地址返回风控页面")
+                        }
+                        throw PlatformIOException("图片地址返回了非图片内容：$type")
+                    }
+                    Unit
                 }
-                Unit
             }
         } catch (cancel: CancellationException) { throw cancel }
-        catch (error: PlatformIOException) { throw error }
-        catch (error: Exception) { throw PlatformIOException("图片传输失败：${error.message}", error) }
+        catch (error: Exception) {
+            val failure = com.rchdliang.copymanga_neo.data.remote.portable.networkFailure(error)
+            if (failure != null) throw PlatformIOException("图片传输失败：${failure.description}")
+            if (error is PlatformIOException) throw error
+            throw PlatformIOException("图片传输失败，请稍后重试")
+        }
         finally { client.close() }
     }
 }

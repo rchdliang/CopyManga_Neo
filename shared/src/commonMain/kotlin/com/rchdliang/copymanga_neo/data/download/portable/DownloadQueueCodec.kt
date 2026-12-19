@@ -55,6 +55,7 @@ internal object DownloadQueueCodec {
                 add(buildJsonObject {
                     put("index", chapter.index)
                     put("uuid", chapter.uuid)
+                    put("include_comments", item.includeComments)
                     put("count", chapter.count)
                     put("ordered", chapter.ordered)
                     put("size", chapter.size)
@@ -132,7 +133,10 @@ internal object DownloadQueueCodec {
                         datetimeCreated = chapter.stringOrNull("created"),
                         prevChapter = chapter.stringOrNull("prev"),
                         nextChapter = chapter.stringOrNull("next")
-                    ), status = ChapterDownloadStatus.WAITING
+                    ),
+                    status = ChapterDownloadStatus.WAITING,
+                    // Older queues always downloaded comments.
+                    includeComments = chapter.stringOrNull("include_comments")?.toBooleanStrict() ?: true
                 )
             }
         )

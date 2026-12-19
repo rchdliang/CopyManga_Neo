@@ -5,6 +5,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -457,5 +458,179 @@ private fun DownloadingCardRequestingPagePreview() {
             onPauseResume = {},
             onCancel = {}
         )
+    }
+}
+
+@Preview(showBackground = true, name = "下载卡片全部状态", widthDp = 420, heightDp = 2120)
+@Composable
+private fun DownloadingCardAllStatesPreview() {
+    CopyManga_NeoTheme {
+        val samples = listOf(
+            DownloadProgressInfo(
+                comicPathWord = "demo-1",
+                name = "药屋少女的呢喃",
+                cover = null,
+                completedChapters = 15,
+                totalChapters = 30,
+                overallProgress = 0.53f,
+                currentChapterIndex = 16,
+                currentChapterName = "第16话",
+                currentChapterProgress = 0.45f,
+                status = DownloadTaskStatus.DOWNLOADING,
+                statusText = "正在下载图片 14/32",
+                downloadedImages = 14,
+                totalImages = 32,
+                speedBytesPerSecond = 1480 * 1024
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-2",
+                name = "药屋少女的呢喃（限流自动重试示例）",
+                cover = null,
+                completedChapters = 15,
+                totalChapters = 30,
+                overallProgress = 0.50f,
+                currentChapterIndex = 16,
+                currentChapterName = "第16话",
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.REQUESTING_PAGE,
+                statusText = "触发限流，22 秒后自动重试",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-3",
+                name = "葬送的芙莉莲",
+                cover = null,
+                completedChapters = 1,
+                totalChapters = 12,
+                overallProgress = 0.10f,
+                currentChapterIndex = 2,
+                currentChapterName = "第2话",
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.REQUESTING_PAGE,
+                statusText = "正在请求网页",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-4",
+                name = "迷宫饭",
+                cover = null,
+                completedChapters = 0,
+                totalChapters = 20,
+                overallProgress = 0f,
+                currentChapterIndex = 0,
+                currentChapterName = null,
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.WAITING,
+                statusText = "排队等待中",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-5",
+                name = "坂本日常",
+                cover = null,
+                completedChapters = 4,
+                totalChapters = 18,
+                overallProgress = 0.22f,
+                currentChapterIndex = 5,
+                currentChapterName = "第5话",
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.WAITING_FOR_WIFI,
+                statusText = "当前为移动网络，等待连接 Wi-Fi",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-6",
+                name = "胆大党",
+                cover = null,
+                completedChapters = 6,
+                totalChapters = 15,
+                overallProgress = 0.40f,
+                currentChapterIndex = 7,
+                currentChapterName = "第7话",
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.PAUSED,
+                statusText = "已暂停",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to true,
+            DownloadProgressInfo(
+                comicPathWord = "demo-7",
+                name = "小手指君别碰我",
+                cover = null,
+                completedChapters = 1,
+                totalChapters = 12,
+                overallProgress = 0.45f,
+                currentChapterIndex = 2,
+                currentChapterName = "第2话",
+                currentChapterProgress = 0.6f,
+                status = DownloadTaskStatus.PAUSED_BY_RISK,
+                statusText = "触发风控，已暂停下载",
+                errorMessage = "服务器返回 429，请稍后重试或检查登录状态",
+                downloadedImages = 12,
+                totalImages = 30,
+                speedBytesPerSecond = 0L
+            ) to true,
+            DownloadProgressInfo(
+                comicPathWord = "demo-8",
+                name = "测试漫画",
+                cover = null,
+                completedChapters = 2,
+                totalChapters = 8,
+                overallProgress = 0.25f,
+                currentChapterIndex = 3,
+                currentChapterName = "第3话",
+                currentChapterProgress = 0f,
+                status = DownloadTaskStatus.ERROR,
+                statusText = "章节下载失败",
+                errorMessage = "图片传输失败：连接超时，请稍后重试",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false,
+            DownloadProgressInfo(
+                comicPathWord = "demo-9",
+                name = "已完成的漫画",
+                cover = null,
+                completedChapters = 12,
+                totalChapters = 12,
+                overallProgress = 1f,
+                currentChapterIndex = 12,
+                currentChapterName = null,
+                currentChapterProgress = 1f,
+                status = DownloadTaskStatus.COMPLETED,
+                statusText = "下载完成",
+                downloadedImages = 0,
+                totalImages = 0,
+                speedBytesPerSecond = 0L
+            ) to false
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            samples.forEach { (info, paused) ->
+                DownloadingCard(
+                    name = info.name,
+                    cover = info.cover,
+                    progressInfo = info,
+                    isPaused = paused,
+                    onPauseResume = {},
+                    onCancel = {},
+                    onRetry = if (info.status == DownloadTaskStatus.ERROR) ({}) else null
+                )
+            }
+        }
     }
 }

@@ -77,20 +77,24 @@ internal class DownloadNotifications(private val context: Context) {
         }
         val chapterCount = current?.let { "${it.completedChapters}/${it.totalChapters}" }
         val unit = if (current?.kind == DownloadKind.NOVEL) "卷" else "章"
-        val detail = if (current?.status == DownloadTaskStatus.COMPLETED) {
-            "下载完成 · $chapterCount $unit"
-        } else if (current?.status == DownloadTaskStatus.WAITING_FOR_WIFI) {
-            "等待网络 · $chapterCount $unit"
-        } else if (current != null) {
-            "$chapterCount $unit · ${
+        val detail = when {
+            current == null && state.items.isNotEmpty() ->
+                "${state.items.sumOf { it.completedChapters }}/${state.items.sumOf { it.totalChapters }} 章"
+            current == null -> "0/0 章"
+            current.status == DownloadTaskStatus.COMPLETED -> "下载完成 · $chapterCount $unit"
+            current.status == DownloadTaskStatus.WAITING_FOR_WIFI -> "等待网络 · $chapterCount $unit"
+            current.status == DownloadTaskStatus.PAUSED_BY_RISK -> "触发风控已暂停 · $chapterCount $unit"
+            current.status == DownloadTaskStatus.PAUSED -> "已暂停 · $chapterCount $unit"
+            current.status == DownloadTaskStatus.ERROR -> "下载出错 · $chapterCount $unit"
+            current.speedBytesPerSecond > 0L -> "$chapterCount $unit · ${
                 Formatter.formatShortFileSize(
                     context,
                     current.speedBytesPerSecond
                 )
             }/s"
-        } else if (state.items.isNotEmpty()) {
-            "${state.items.sumOf { it.completedChapters }}/${state.items.sumOf { it.totalChapters }} 章"
-        } else "0/0 章 · 0 B/s"
+            current.statusText.isNotBlank() -> "$chapterCount $unit · ${current.statusText}"
+            else -> "$chapterCount $unit"
+        }
         val requestLiveUpdate = state.isRunning && current != null && !promotionDismissed &&
                 current.status in setOf(
             DownloadTaskStatus.IDLE, DownloadTaskStatus.WAITING,
@@ -182,7 +186,7 @@ internal class DownloadNotifications(private val context: Context) {
             if (completed.all { it.kind == DownloadKind.NOVEL }) "正文和插图下载完成 · $count 卷"
             else if (completed.any { it.kind == DownloadKind.NOVEL }) "作品下载完成 · $count 项"
             else if (completed.any { it.statusText.contains("部分评论") })
-            "图片下载完成 · $count 章，部分评论未完整下载" else "章节和评论下载完成 · $count 章"
+            "图片下载完成 · $count 章，部分评论未完整下载" else "章节下载完成 · $count 章"
         manager.notify(
             COMPLETED_ID, NotificationCompat.Builder(context, COMPLETED_CHANNEL)
                 .setSmallIcon(R.drawable.ic_download_done_notification)
