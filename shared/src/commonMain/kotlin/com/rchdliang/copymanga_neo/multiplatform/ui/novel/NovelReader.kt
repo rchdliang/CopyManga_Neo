@@ -181,13 +181,22 @@ internal data class NovelReaderActions(
 internal fun NovelReader(
     viewModel: NovelReaderViewModel, onBack: () -> Unit,
     illustrations: NovelIllustrationsViewModel,
-    platform: com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform
+    platform: com.rchdliang.copymanga_neo.multiplatform.ui.reader.ReaderPlatform,
+    onNavigateToDownloads: (String) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost.current
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
-    com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(state.notice) {
-        state.notice?.let { toast.showToast(it); viewModel.clearNotice() }
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect(state.notice, state.noticeAction) {
+        state.notice?.let { message ->
+            when (val action = state.noticeAction) {
+                is NovelReaderNoticeAction.OpenDownloads -> toast.showSnackbar(message, "查看") { onNavigateToDownloads(action.path) }
+                is NovelReaderNoticeAction.UndoDeleteAnnotation -> toast.showSnackbar(message, "撤销") { viewModel.restoreAnnotation(action.annotation) }
+                is NovelReaderNoticeAction.UndoDeleteBookmark -> toast.showSnackbar(message, "撤销") { viewModel.restoreBookmark(action.record) }
+                null -> toast.showToast(message)
+            }
+            viewModel.clearNotice()
+        }
     }
     ActiveRouteProgressFlushEffect(viewModel) { viewModel.flushPosition() }
     val committedActive by rememberUpdatedState(LocalRouteActive.current)

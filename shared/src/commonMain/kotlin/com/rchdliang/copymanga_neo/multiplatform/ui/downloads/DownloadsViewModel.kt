@@ -58,7 +58,8 @@ data class DownloadsUiState(
     val activeDownloads: Map<String, DownloadProgressInfo> = emptyMap(),
     val isSelectionMode: Boolean = false,
     val selectedKeys: Set<String> = emptySet(),
-    val message: String? = null
+    val message: String? = null,
+    val pendingScrollPath: String? = null
 ) {
     val selectedComicPathWords: Set<String>
         get() = downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>()
@@ -160,6 +161,12 @@ class DownloadsViewModel(
     fun setImageConcurrency(count: Int) = downloadRepository.setImageConcurrency(count)
     fun clearMessage() {
         _uiState.update { it.copy(message = null) }
+    }
+    fun focusBook(path: String) {
+        _uiState.update { it.copy(pendingScrollPath = path) }
+    }
+    fun clearPendingScroll() {
+        _uiState.update { it.copy(pendingScrollPath = null) }
     }
     fun cancelAll() {
         viewModelScope.launch(exceptionHandler) { downloadRepository.awaitReady().getOrThrow(); downloadRepository.cancelAll() }

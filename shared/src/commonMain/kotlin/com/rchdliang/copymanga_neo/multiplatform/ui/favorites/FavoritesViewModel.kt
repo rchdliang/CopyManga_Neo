@@ -44,6 +44,10 @@ data class FavoritesUiState(
     val error: String? = null,
     val isLoggedIn: Boolean = false,
     val toastMessage: String? = null,
+    val undoRemovedComics: List<String> = emptyList(),
+    val undoRemovedNovels: List<Pair<String, String>> = emptyList(),
+    val pendingScrollKind: FavoritesKind? = null,
+    val pendingScrollPath: String? = null,
     val isSelectionMode: Boolean = false,
     val selectedIds: Set<Int> = emptySet(),
     val isDeleting: Boolean = false,
@@ -157,7 +161,23 @@ class FavoritesViewModel(
     }
 
     fun clearToastMessage() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update {
+            it.copy(
+                toastMessage = null,
+                undoRemovedComics = emptyList(),
+                undoRemovedNovels = emptyList()
+            )
+        }
+    }
+
+    /** 切到指定书架分类并安排滚动定位到目标作品。 */
+    fun focusBook(kind: FavoritesKind, path: String) {
+        selectKind(kind)
+        _uiState.update { it.copy(pendingScrollKind = kind, pendingScrollPath = path) }
+    }
+
+    fun clearPendingScroll() {
+        _uiState.update { it.copy(pendingScrollKind = null, pendingScrollPath = null) }
     }
 
     private var started = false
@@ -487,6 +507,10 @@ class FavoritesViewModel(
         }
         val ids = _uiState.value.selectedIds.toList()
         if (ids.isEmpty()) return
+        val removedComicUuids = _uiState.value.favorites
+            .filter { it.uuid in ids }
+            .map { it.comic.uuid }
+            .filter(String::isNotBlank)
         // 先退出选择模式并标记删除中，避免重复触发
         _uiState.update { it.copy(isSelectionMode = false, isDeleting = true) }
 
@@ -500,7 +524,9 @@ class FavoritesViewModel(
                             isDeleting = false,
                             favorites = it.favorites.filterNot { favorite -> favorite.uuid in ids },
                             selectedIds = emptySet(),
-                            toastMessage = "已移除 ${ids.size} 部"
+                            toastMessage = "已移除 ${ids.size} 部",
+                            undoRemovedComics = removedComicUuids,
+                            undoRemovedNovels = emptyList()
                         )
                     }
                     // 移除成功后刷新书架
@@ -534,6 +560,9 @@ class FavoritesViewModel(
         val selected = _uiState.value
         val ids = selected.selectedIds.intersect(selectionIds(selected)).toList()
         if (!selected.isLoggedIn || ids.isEmpty()) return
+        val removedNovels = selected.novels
+            .filter { it.collectId in ids && it.book.uuid.isNotBlank() }
+            .map { it.book.uuid to it.book.path }
         novelLoadJob?.cancel()
         _uiState.update {
             it.copy(
@@ -550,7 +579,9 @@ class FavoritesViewModel(
                         state.copy(
                             isDeleting = false,
                             novels = state.novels.filterNot { it.collectId in ids },
-                            toastMessage = "已取消收藏 ${ids.size} 部轻小说"
+                            toastMessage = "已取消收藏 ${ids.size} 部轻小说",
+                            undoRemovedComics = emptyList(),
+                            undoRemovedNovels = removedNovels
                         )
                     }
                 },
@@ -562,6 +593,64 @@ class FavoritesViewModel(
                 }
             )
             // 包括部分成功与响应丢失，均通过刷新重新同步，避免自动重放写入。
+            novelsLoaded = false
+            novelLoadJob = null
+            loadNovels()
+        }
+    }
+
+    /** 撤销刚刚执行的批量移除漫画。 */
+    fun undoBatchRemoveComics(comicUuids: List<String>) {
+        if (_uiState.value.isDeleting || !_uiState.value.isLoggedIn || comicUuids.isEmpty()) return
+        _uiState.update { it.copy(isDeleting = true) }
+        deleteJob = viewModelScope.launch(exceptionHandler) {
+            var restored = 0
+            comicUuids.forEach { uuid ->
+                val result = mangaRepository.addFavorite(uuid)
+                currentCoroutineContext().ensureActive()
+                if (result.isSuccess) restored++
+            }
+            _uiState.update {
+                it.copy(
+                    isDeleting = false,
+                    toastMessage = when {
+                        restored == comicUuids.size -> "已恢复 $restored 部"
+                        restored > 0 -> "已恢复 $restored/${comicUuids.size} 部"
+                        else -> "恢复失败，请重试"
+                    },
+                    undoRemovedComics = emptyList(),
+                    undoRemovedNovels = emptyList()
+                )
+            }
+            loadJob?.cancel()
+            loadFavorites()
+        }
+    }
+
+    /** 撤销刚刚执行的批量取消收藏轻小说。 */
+    fun undoBatchRemoveNovels(books: List<Pair<String, String>>) {
+        if (_uiState.value.isDeleting || !_uiState.value.isLoggedIn || books.isEmpty()) return
+        novelLoadJob?.cancel()
+        _uiState.update { it.copy(isDeleting = true) }
+        deleteJob = viewModelScope.launch(exceptionHandler) {
+            var restored = 0
+            books.forEach { (uuid, path) ->
+                val result = novelShelf.add(uuid, path)
+                currentCoroutineContext().ensureActive()
+                if (result.isSuccess) restored++
+            }
+            _uiState.update {
+                it.copy(
+                    isDeleting = false,
+                    toastMessage = when {
+                        restored == books.size -> "已恢复 $restored 部轻小说"
+                        restored > 0 -> "已恢复 $restored/${books.size} 部轻小说"
+                        else -> "恢复失败，请重试"
+                    },
+                    undoRemovedComics = emptyList(),
+                    undoRemovedNovels = emptyList()
+                )
+            }
             novelsLoaded = false
             novelLoadJob = null
             loadNovels()

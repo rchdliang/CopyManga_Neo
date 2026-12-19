@@ -135,9 +135,15 @@ fun FavoritesScreen(
     )
     val toastHost = LocalToastHost.current
 
-    ActiveRouteLaunchedEffect(uiState.toastMessage) {
+    ActiveRouteLaunchedEffect(uiState.toastMessage, uiState.undoRemovedComics, uiState.undoRemovedNovels) {
         uiState.toastMessage?.let {
-            toastHost.showToast(it)
+            val comics = uiState.undoRemovedComics
+            val novels = uiState.undoRemovedNovels
+            when {
+                comics.isNotEmpty() -> toastHost.showSnackbar(it, "撤销") { viewModel.undoBatchRemoveComics(comics) }
+                novels.isNotEmpty() -> toastHost.showSnackbar(it, "撤销") { viewModel.undoBatchRemoveNovels(novels) }
+                else -> toastHost.showToast(it)
+            }
             viewModel.clearToastMessage()
         }
     }
@@ -158,7 +164,8 @@ fun FavoritesScreen(
         onInvertSelection = viewModel::invertSelection,
         onToggleSelection = viewModel::toggleSelection,
         onEnterSelectionMode = viewModel::enterSelectionMode,
-        onRemoveSelected = { confirmRemoval = true }
+        onRemoveSelected = { confirmRemoval = true },
+        onConsumePendingScroll = viewModel::clearPendingScroll
     )
 }
 
@@ -184,7 +191,8 @@ fun FavoritesContent(
     onNovelClick: (String) -> Unit = {},
     onMoreNovels: () -> Unit = {},
     onRetryMoreNovels: () -> Unit = {},
-    onSortSelected: (FavoritesSort) -> Unit = {}
+    onSortSelected: (FavoritesSort) -> Unit = {},
+    onConsumePendingScroll: () -> Unit = {}
 ) {
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(uiState.favorites.map { it.comic.pathWord })
     BackHandler(enabled = uiState.isSelectionMode, isTransient = true, onBack = onExitSelectionMode)
@@ -208,6 +216,41 @@ fun FavoritesContent(
     val comicSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.favorites.isEmpty()) { rememberTopAppBarState() }
     val novelSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.novels.isEmpty()) { rememberTopAppBarState() }
     val scrollScope = rememberCoroutineScope()
+    LaunchedEffect(
+        uiState.pendingScrollKind,
+        uiState.pendingScrollPath,
+        uiState.selectedKind,
+        uiState.favorites,
+        uiState.novels,
+        uiState.isLoading,
+        uiState.novelsLoading,
+        uiState.novelsLoadingMore,
+        uiState.novelsHaveMore,
+        uiState.error,
+        uiState.novelsError
+    ) {
+        val targetPath = uiState.pendingScrollPath ?: return@LaunchedEffect
+        if (uiState.pendingScrollKind != uiState.selectedKind) return@LaunchedEffect
+        val showingNovels = uiState.selectedKind == FavoritesKind.NOVEL
+        val headerOffset = if ((if (showingNovels) uiState.novelsError else uiState.error) != null) 1 else 0
+        if (showingNovels) {
+            val index = uiState.novels.indexOfFirst { it.book.path == targetPath }
+            if (index >= 0) {
+                novelGrid.animateScrollToItem(headerOffset + index)
+                onConsumePendingScroll()
+            } else if (!uiState.novelsLoading && !uiState.novelsLoadingMore && !uiState.novelsHaveMore) {
+                onConsumePendingScroll()
+            }
+        } else {
+            val index = uiState.favorites.indexOfFirst { it.comic.pathWord == targetPath }
+            if (index >= 0) {
+                comicGrid.animateScrollToItem(headerOffset + index)
+                onConsumePendingScroll()
+            } else if (!uiState.isLoading) {
+                onConsumePendingScroll()
+            }
+        }
+    }
     GridLoadMoreEffect(
         novelGrid,
         uiState.selectedKind == FavoritesKind.NOVEL && uiState.isLoggedIn && uiState.novelsHaveMore &&

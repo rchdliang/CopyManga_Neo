@@ -1170,8 +1170,18 @@ fun ReaderSuccessContent(
                             current.copy(pairingRestarts = if (updated.isEmpty()) current.pairingRestarts - pairingChapter
                                 else current.pairingRestarts + (pairingChapter to updated))
                         }
-                        toast.showToast(if (pairingUndo) "已撤销第 ${pairingTarget + 1} 页的配页调整"
-                            else "已从第 ${pairingTarget + 1} 页重新配对")
+                        if (pairingUndo) {
+                            toast.showToast("已撤销第 ${pairingTarget + 1} 页的配页调整")
+                        } else {
+                            toast.showSnackbar("已从第 ${pairingTarget + 1} 页重新配对", "撤销") {
+                                onToolsChange { current ->
+                                    val boundaries = current.pairingRestarts[pairingChapter].orEmpty()
+                                    val restored = boundaries - pairingTarget
+                                    current.copy(pairingRestarts = if (restored.isEmpty()) current.pairingRestarts - pairingChapter
+                                        else current.pairingRestarts + (pairingChapter to restored))
+                                }
+                            }
+                        }
                     }
                 }) else null,
                 pairingEnabled = pairingTarget != null && !restoring && !dragging && !pager.isScrollInProgress,

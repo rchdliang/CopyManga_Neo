@@ -53,6 +53,7 @@ data class ProfileUiState(
     val autoLogin: Boolean = false,
     val isCredentialLoading: Boolean = false,
     val toastMessage: String? = null,
+    val undoUnblockTheme: Theme? = null,
     val blockedThemes: List<Theme> = emptyList(),
     val isBlacklistEnabled: Boolean = true,
     val isBlacklistLoading: Boolean = true,
@@ -104,7 +105,7 @@ class ProfileViewModel(
     }
 
     fun clearToastMessage() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, undoUnblockTheme = null) }
     }
 
     private var profileLoadJob: Job? = null
@@ -296,7 +297,8 @@ class ProfileViewModel(
                     _uiState.update {
                         it.copy(
                             isBlacklistSaving = false,
-                            toastMessage = "已取消屏蔽「${theme.name}」"
+                            toastMessage = "已取消屏蔽「${theme.name}」",
+                            undoUnblockTheme = theme
                         )
                     }
                 },
@@ -304,7 +306,36 @@ class ProfileViewModel(
                     _uiState.update {
                         it.copy(
                             isBlacklistSaving = false,
-                            toastMessage = userFacingError(error, "移除失败")
+                            toastMessage = userFacingError(error, "移除失败"),
+                            undoUnblockTheme = null
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    /** 重新屏蔽刚移出黑名单的题材（撤销取消屏蔽）。 */
+    fun blockTheme(theme: Theme) {
+        if (_uiState.value.isBlacklistSaving || _uiState.value.isBlacklistLoading) return
+        _uiState.update { it.copy(isBlacklistSaving = true) }
+        viewModelScope.launch(exceptionHandler) {
+            themeBlacklistRepository.setBlocked(theme, true).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isBlacklistSaving = false,
+                            toastMessage = "已屏蔽「${theme.name}」",
+                            undoUnblockTheme = null
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isBlacklistSaving = false,
+                            toastMessage = userFacingError(error, "保存失败"),
+                            undoUnblockTheme = null
                         )
                     }
                 }

@@ -28,12 +28,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
+internal sealed interface NovelDetailNoticeAction {
+    data class OpenNovelShelf(val path: String) : NovelDetailNoticeAction
+    data object UndoRemoveFromShelf : NovelDetailNoticeAction
+    data class OpenDownloads(val path: String) : NovelDetailNoticeAction
+}
+
 internal data class NovelDetailState(
     val owner: String? = null,
     val mode: RequestMode = RequestMode.WEB,
     val busy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val noticeAction: NovelDetailNoticeAction? = null,
     val isLoggedIn: Boolean = false,
     val isInShelf: Boolean = false,
     val shelfLoading: Boolean = false,
@@ -96,7 +103,7 @@ internal class NovelDetailViewModel(
         }
     }
 
-    fun clearNotice() { mutable.update { it.copy(notice = null) } }
+    fun clearNotice() { mutable.update { it.copy(notice = null, noticeAction = null) } }
 
     fun retry() {
         if (sessionJob?.isActive == true && sessionOwner != null) loadBook(entry.path, reloadInfo = true, reloadVolumes = true)
@@ -262,7 +269,9 @@ internal class NovelDetailViewModel(
                         it.copy(
                             isInShelf = collected,
                             shelfLoading = false,
-                            notice = if (collected) "已添加到书架" else "已从书架中删除"
+                            notice = if (collected) "已添加到书架" else "已从书架中删除",
+                            noticeAction = if (collected) NovelDetailNoticeAction.OpenNovelShelf(book.path)
+                                else NovelDetailNoticeAction.UndoRemoveFromShelf
                         )
                     }
                 },
@@ -396,7 +405,10 @@ internal class NovelDetailViewModel(
                         if (changes.cancel.isNotEmpty()) add("取消任务 ${changes.cancel.size} 卷")
                         if (changes.delete.isNotEmpty()) add("删除本地 ${changes.delete.size} 卷")
                     }.joinToString(" · ")
-                    it.copy(notice = "已应用下载更改：$summary")
+                    it.copy(
+                        notice = "已应用下载更改：$summary",
+                        noticeAction = if (changes.download.isNotEmpty()) NovelDetailNoticeAction.OpenDownloads(book.path) else null
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error

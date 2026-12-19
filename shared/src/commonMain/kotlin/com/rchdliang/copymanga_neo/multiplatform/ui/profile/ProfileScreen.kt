@@ -146,9 +146,11 @@ private fun ProfileScreenContent(
     val platform = requireProfilePlatform()
     val scope = rememberCoroutineScope()
 
-    ActiveRouteLaunchedEffect(uiState.toastMessage) {
+    ActiveRouteLaunchedEffect(uiState.toastMessage, uiState.undoUnblockTheme) {
         uiState.toastMessage?.let {
-            toastHost.showToast(it)
+            val theme = uiState.undoUnblockTheme
+            if (theme != null) toastHost.showSnackbar(it, "撤销") { viewModel.blockTheme(theme) }
+            else toastHost.showToast(it)
             viewModel.clearToastMessage()
         }
     }

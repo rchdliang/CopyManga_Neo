@@ -120,6 +120,7 @@ fun DetailScreen(
     onStartChapterClick: (String, String, String, String, Int) -> Unit,
     onNavigateBack: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
+    onNavigateToFavorites: (String) -> Unit = {},
     onThemeClick: (Theme) -> Unit = {},
     onAuthorClick: (Author) -> Unit = {},
     onOriginalWorkClick: (com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork) -> Unit = {}
@@ -180,9 +181,14 @@ fun DetailScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onScreenResumed() }
 
-    ActiveRouteLaunchedEffect(uiState.toastMessage) {
+    ActiveRouteLaunchedEffect(uiState.toastMessage, uiState.toastAction) {
         uiState.toastMessage?.let { message ->
-            toastHost.showToast(message)
+            when (val action = uiState.toastAction) {
+                is DetailToastAction.OpenComicShelf -> toastHost.showSnackbar(message, "查看") { onNavigateToFavorites(action.pathWord) }
+                DetailToastAction.UndoRemoveFromShelf -> toastHost.showSnackbar(message, "撤销", viewModel::toggleShelf)
+                is DetailToastAction.UndoBlockTheme -> toastHost.showSnackbar(message, "撤销") { viewModel.setThemeBlocked(action.theme, false) }
+                null -> toastHost.showToast(message)
+            }
             viewModel.clearToastMessage()
         }
     }

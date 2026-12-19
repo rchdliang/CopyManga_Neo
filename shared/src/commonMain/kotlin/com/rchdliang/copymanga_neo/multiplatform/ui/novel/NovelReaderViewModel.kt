@@ -60,12 +60,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal sealed interface NovelReaderNoticeAction {
+    data class OpenDownloads(val path: String) : NovelReaderNoticeAction
+    data class UndoDeleteAnnotation(val annotation: NovelAnnotation) : NovelReaderNoticeAction
+    data class UndoDeleteBookmark(val record: LocalReadingRecord) : NovelReaderNoticeAction
+}
+
 internal data class NovelReaderState(
     val owner: String? = null,
     val mode: RequestMode = RequestMode.WEB,
     val busy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val noticeAction: NovelReaderNoticeAction? = null,
     val caching: Boolean = false,
     val cachingBookText: Boolean = false,
     val cachingTextVolumeId: String? = null,
@@ -792,7 +799,12 @@ internal class NovelReaderViewModel(
             annotationStore.remove(annotation).fold(
                 onSuccess = {
                     if (annotation.owner == sessionOwner)
-                        mutable.update { it.copy(notice = "标注已删除") }
+                        mutable.update {
+                            it.copy(
+                                notice = "标注已删除",
+                                noticeAction = NovelReaderNoticeAction.UndoDeleteAnnotation(annotation)
+                            )
+                        }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
@@ -801,6 +813,13 @@ internal class NovelReaderViewModel(
                 }
             )
         }
+    }
+
+    fun restoreAnnotation(annotation: NovelAnnotation) {
+        if (annotation.owner != sessionOwner ||
+            !current(annotation.owner, mutable.value.mode)
+        ) return
+        writeAnnotation(annotation) {}
     }
 
     fun jumpToAnnotation(annotation: NovelAnnotation) {
@@ -847,13 +866,25 @@ internal class NovelReaderViewModel(
         if (record.owner != owner || !current(owner, mutable.value.mode)) return
         viewModelScope.launch(errors) {
             reading.removeBookmark(record).fold(
-                onSuccess = { mutable.update { it.copy(notice = "书签已删除") } },
+                onSuccess = {
+                    mutable.update {
+                        it.copy(
+                            notice = "书签已删除",
+                            noticeAction = NovelReaderNoticeAction.UndoDeleteBookmark(record)
+                        )
+                    }
+                },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     mutable.update { it.copy(notice = userFacingError(error, "书签删除失败")) }
                 }
             )
         }
+    }
+
+    fun restoreBookmark(record: LocalReadingRecord) {
+        if (record.owner != sessionOwner || !current(record.owner, mutable.value.mode)) return
+        saveBookmark(BookmarkChange(record, present = true))
     }
 
     fun flushPosition() = reading.flushAsync()
@@ -1027,7 +1058,12 @@ internal class NovelReaderViewModel(
                     book,
                     volumes.map { NovelDownloadItem(it) })
             )
-            mutable.update { it.copy(notice = "已加入下载队列，可在下载页管理") }
+            mutable.update {
+                it.copy(
+                    notice = "已加入下载队列",
+                    noticeAction = NovelReaderNoticeAction.OpenDownloads(book.path)
+                )
+            }
         }
     }
 
@@ -1047,7 +1083,7 @@ internal class NovelReaderViewModel(
     }
 
     fun clearNotice() {
-        mutable.update { it.copy(notice = null) }
+        mutable.update { it.copy(notice = null, noticeAction = null) }
     }
 
 

@@ -69,12 +69,24 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
 internal fun NovelDetailScreen(
     viewModel: NovelDetailViewModel, comments: CommentsViewModel,
     onVolume: (String, LocalReadingRecord?, NovelReaderSeed) -> Unit, onAuthor: (NovelTag) -> Unit, onTheme: (NovelTag) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToFavorites: (String) -> Unit = {},
+    onNavigateToDownloads: (String) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToastHost.current
     ActiveRouteLaunchedEffect(viewModel) { viewModel.start() }
-    ActiveRouteLaunchedEffect(state.notice) { state.notice?.let { toast.showToast(it); viewModel.clearNotice() } }
+    ActiveRouteLaunchedEffect(state.notice, state.noticeAction) {
+        state.notice?.let { message ->
+            when (val action = state.noticeAction) {
+                is NovelDetailNoticeAction.OpenNovelShelf -> toast.showSnackbar(message, "查看") { onNavigateToFavorites(action.path) }
+                NovelDetailNoticeAction.UndoRemoveFromShelf -> toast.showSnackbar(message, "撤销", viewModel::toggleShelf)
+                is NovelDetailNoticeAction.OpenDownloads -> toast.showSnackbar(message, "查看") { onNavigateToDownloads(action.path) }
+                null -> toast.showToast(message)
+            }
+            viewModel.clearNotice()
+        }
+    }
     val local by viewModel.localData.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshShelfState() }
     NovelPageBody(state.error, state.busy, viewModel::retry) {

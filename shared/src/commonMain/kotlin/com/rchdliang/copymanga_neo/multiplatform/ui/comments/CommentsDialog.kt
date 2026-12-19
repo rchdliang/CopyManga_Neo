@@ -275,7 +275,14 @@ internal fun CommentsPanel(
         val toast = LocalToastHost.current
         ActiveRouteLaunchedEffect(state.message) {
             state.message?.takeIf { it.contains("举报") || it.contains("删除") }?.let {
-                toast.showToast(it)
+                if (!state.loggedIn && onLogin != null && it.contains("登录")) {
+                    toast.showSnackbar(it, "去登录") {
+                        onDismiss()
+                        onLogin()
+                    }
+                } else {
+                    toast.showToast(it)
+                }
                 viewModel.clearMessage()
             }
         }

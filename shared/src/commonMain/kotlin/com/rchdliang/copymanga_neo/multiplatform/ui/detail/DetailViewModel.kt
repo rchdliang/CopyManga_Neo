@@ -58,6 +58,12 @@ data class ChapterBatchSelectionState(
         visitedChapters + currentChapters.associateBy { it.uuid }
 }
 
+sealed interface DetailToastAction {
+    data class OpenComicShelf(val pathWord: String) : DetailToastAction
+    data object UndoRemoveFromShelf : DetailToastAction
+    data class UndoBlockTheme(val theme: Theme) : DetailToastAction
+}
+
 data class DetailUiState(
     val comicDetail: ComicInfo? = null,
     val chapters: ImmutableList<ChapterInfo> = persistentListOf(),
@@ -79,6 +85,7 @@ data class DetailUiState(
     val isProgressLoading: Boolean = true,
     val isShelfLoading: Boolean = false,
     val toastMessage: String? = null,
+    val toastAction: DetailToastAction? = null,
     val batchSelection: ChapterBatchSelectionState? = null,
     val downloadedChapterUuids: Set<String> = emptySet(),
     val chapterDownloadStatuses: Map<String, ChapterDownloadStatus> = emptyMap(),
@@ -234,7 +241,8 @@ class DetailViewModel(
                     _uiState.update {
                         it.copy(
                             isSavingBlacklist = false,
-                            toastMessage = if (blocked) "已屏蔽「${theme.name}」" else "已取消屏蔽「${theme.name}」"
+                            toastMessage = if (blocked) "已屏蔽「${theme.name}」" else "已取消屏蔽「${theme.name}」",
+                            toastAction = if (blocked) DetailToastAction.UndoBlockTheme(theme) else null
                         )
                     }
                 },
@@ -599,17 +607,20 @@ class DetailViewModel(
                     return@fold
                 }
                 _uiState.update { it.copy(isInShelf = added && (status == null || status.collect != null), shelfCollectId = status?.collect,
-                    isShelfLoading = false, toastMessage = if (added) "已添加到书架" else "已从书架中删除") }
+                    isShelfLoading = false,
+                    toastMessage = if (added) "已添加到书架" else "已从书架中删除",
+                    toastAction = if (added) DetailToastAction.OpenComicShelf(pathWord) else DetailToastAction.UndoRemoveFromShelf) }
             }, onFailure = { error ->
                 if (error is CancellationException) throw error
                 _uiState.update { it.copy(isShelfLoading = false,
-                    toastMessage = error.message ?: if (added) "添加失败" else "删除失败") }
+                    toastMessage = error.message ?: if (added) "添加失败" else "删除失败",
+                    toastAction = null) }
             })
         }
     }
 
     fun clearToastMessage() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastAction = null) }
     }
 
     fun getStartChapter(): StartChapterInfo? = resolveStartChapter(uiState.value)

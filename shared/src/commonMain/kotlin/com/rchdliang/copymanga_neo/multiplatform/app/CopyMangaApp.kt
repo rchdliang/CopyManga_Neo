@@ -116,6 +116,10 @@ private class RouteModels(private val savedState: SavedStateHandle) : ViewModel(
         }
     }
 
+    fun downloads(r: AppRepositories): DownloadsViewModel = get("tab:${MainTab.DOWNLOADS.name}") {
+        DownloadsViewModel(r.downloads, r.novels, r.sessions)
+    }
+
     fun retain(keys: Set<String>) {
         (stores.keys - keys).forEach { route ->
             stores.remove(route)?.viewModelStore?.clear()
@@ -626,6 +630,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
             } },
             commentsDialog = { target, title, allowed, dismiss, login -> CommentsDialog(target, title, dismiss, allowed, login, route.path, comments(target.toString())) },
             onChapterClick = { chapter, path, name, group -> nav.reader(path, chapter, name, group) }, onNavigateBack = back, onNavigateToProfile = profile,
+            onNavigateToFavorites = { path -> favorites.focusBook(FavoritesKind.COMIC, path); nav.select(MainTab.FAVORITES) },
             onStartChapterClick = { chapter, path, name, group, page -> nav.reader(path, chapter, name, group, page = page) },
             onThemeClick = { theme -> nav.open(AppRoute("search", arguments = mapOf(
                 "themePathWord" to theme.pathWord.orEmpty(), "themeName" to theme.name))) },
@@ -662,13 +667,15 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 nav.open(target)
                 novelReaderModel(target, reader, seed)
             }, onAuthor = { nav.open(NovelEntry.Discovery(entry.ordering, authorName = it.name).toAppRoute()) },
-                onTheme = { nav.open(NovelEntry.Discovery(entry.ordering, tag = it).toAppRoute()) }, onBack = back)
+                onTheme = { nav.open(NovelEntry.Discovery(entry.ordering, tag = it).toAppRoute()) }, onBack = back,
+                onNavigateToFavorites = { path -> favorites.focusBook(FavoritesKind.NOVEL, path); nav.select(MainTab.FAVORITES) },
+                onNavigateToDownloads = { path -> models.downloads(r).focusBook(path); nav.select(MainTab.DOWNLOADS) })
         }
         NovelReaderRoute -> {
             val entry = route.novelEntry() as NovelEntry.Reader
             NovelReader(novelReaderModel(route, entry), back, models.get(route.id, "novel-illustrations") {
                 NovelIllustrationsViewModel(r.novelPreferences, r.appSettings, r.novelIllustrations, it)
-            }, p.reader)
+            }, p.reader, onNavigateToDownloads = { path -> models.downloads(r).focusBook(path); nav.select(MainTab.DOWNLOADS) })
         }
         "reader" -> ReaderScreen(chapterPathWord = route.chapter, comicPathWord = route.path, chapterName = route.chapterName,
             groupPathWord = route.group, onNavigateBack = back, initialPage = route.page, initialFraction = route.fraction,
@@ -687,7 +694,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 onNavigateToNovel = { nav.novel(it) })
             MainTab.FAVORITES -> FavoritesScreen(favorites, nav::comic, profile, onDiscover = { if (favorites.uiState.value.selectedKind == FavoritesKind.NOVEL) nav.novel() else nav.open(AppRoute("search")) }) { nav.novel(it) }
             MainTab.DOWNLOADS -> DownloadsScreen(onComicClick = nav::comic, onDiscover = { nav.open(AppRoute("search")) },
-                viewModel = models.get(route.id) { DownloadsViewModel(r.downloads, r.novels, r.sessions) }, exportViewModel = export(),
+                viewModel = models.downloads(r), exportViewModel = export(),
                 onExportChapters = { comics -> nav.open(AppRoute("export-chapters", arguments = mapOf("comics" to Json.encodeToString(comics)))) },
                 onNovelClick = { nav.novel(it) })
             MainTab.PROFILE -> ProfileScreen(

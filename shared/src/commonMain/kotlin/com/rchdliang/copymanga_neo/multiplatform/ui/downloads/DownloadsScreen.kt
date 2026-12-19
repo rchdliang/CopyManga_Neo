@@ -134,6 +134,7 @@ fun DownloadsScreen(
                 onExportChapters(comics)
             },
             exportingComics = exportingComics,
+            onConsumePendingScroll = viewModel::clearPendingScroll,
             modifier = Modifier.weight(1f)
         )
     }
@@ -161,7 +162,8 @@ internal fun DownloadsContent(
     onExportSelected: () -> Unit = {},
     exportingComics: Set<String> = emptySet(),
     onDiscover: () -> Unit = {},
-    onNovelClick: (String) -> Unit = {}
+    onNovelClick: (String) -> Unit = {},
+    onConsumePendingScroll: () -> Unit = {}
 ) {
     val activeDownloads = uiState.activeDownloads
     val downloadedCount = uiState.downloadedBooks.size
@@ -169,6 +171,35 @@ internal fun DownloadsContent(
     val hasActive = activeDownloads.isNotEmpty()
     val hasDownloaded = downloadedCount > 0
     val gridState = rememberLazyGridState()
+    LaunchedEffect(
+        uiState.pendingScrollPath,
+        activeDownloads,
+        uiState.downloadedBooks,
+        uiState.isSelectionMode,
+        uiState.isLoading
+    ) {
+        val target = uiState.pendingScrollPath ?: return@LaunchedEffect
+        val selectionOffset = if (uiState.isSelectionMode) 1 else 0
+        val activeIndex = activeDownloads.entries.indexOfFirst { (key, info) ->
+            info.comicPathWord == target || key == target
+        }
+        if (activeIndex >= 0) {
+            gridState.animateScrollToItem(selectionOffset + 1 + activeIndex)
+            onConsumePendingScroll()
+            return@LaunchedEffect
+        }
+        val bookIndex = uiState.downloadedBooks.indexOfFirst { item ->
+            when (item) {
+                is DownloadedBookItem.Comic -> item.info.pathWord == target
+                is DownloadedBookItem.Novel -> item.info.book.path == target
+            }
+        }
+        if (bookIndex >= 0) {
+            val activeBlock = if (hasActive) 1 + activeDownloads.size else 0
+            gridState.animateScrollToItem(selectionOffset + activeBlock + 1 + bookIndex)
+            onConsumePendingScroll()
+        }
+    }
     if (uiState.loadError != null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyContent(
