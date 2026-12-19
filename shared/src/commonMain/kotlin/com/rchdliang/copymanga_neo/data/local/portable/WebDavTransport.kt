@@ -9,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.utils.io.charsets.Charsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -340,12 +341,12 @@ internal class WebDavTransport(
     }
 }
 
-private val davResponseRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?response\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?response>",
-    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-private val davHrefRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?href\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?href>",
-    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-private val davEtagRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?getetag\\b[^>]*>(.*?)</(?:[A-Za-z0-9_.-]+:)?getetag>",
-    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+private val davResponseRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?response\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?response>",
+    RegexOption.IGNORE_CASE)
+private val davHrefRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?href\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?href>",
+    RegexOption.IGNORE_CASE)
+private val davEtagRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?getetag\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z0-9_.-]+:)?getetag>",
+    RegexOption.IGNORE_CASE)
 private val davCollectionRegex = Regex("<(?:[A-Za-z0-9_.-]+:)?collection\\b", RegexOption.IGNORE_CASE)
 
 internal fun parseWebDavPropfind(xml: String, directoryUrl: String): List<WebDavEntry> {
