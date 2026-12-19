@@ -7,6 +7,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,6 +78,7 @@ internal fun ProfileListItem(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
     badge: String? = null,
+    badgeContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val outer = MaterialTheme.shapes.extraLarge
@@ -123,8 +125,17 @@ internal fun ProfileListItem(
             )
         }
     ) {
-        if (badge == null) Text(label, style = MaterialTheme.typography.bodyLarge, color = LocalContentColor.current)
-        else LabelWithPill(label, badge, style = MaterialTheme.typography.bodyLarge, compact = true)
+        when {
+            badgeContent != null -> FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(label, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyLarge, color = LocalContentColor.current)
+                Box(Modifier.align(Alignment.CenterVertically)) { badgeContent() }
+            }
+            badge != null -> LabelWithPill(label, badge, style = MaterialTheme.typography.bodyLarge, compact = true)
+            else -> Text(label, style = MaterialTheme.typography.bodyLarge, color = LocalContentColor.current)
+        }
     }
 }
 

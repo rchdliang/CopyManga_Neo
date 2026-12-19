@@ -30,6 +30,7 @@ import com.rchdliang.copymanga_neo.multiplatform.app.AppPlatforms
 import com.rchdliang.copymanga_neo.multiplatform.app.CopyMangaApp
 import com.rchdliang.copymanga_neo.multiplatform.app.portableReleaseBuildInfo
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
+import com.rchdliang.copymanga_neo.multiplatform.app.storageMigrationStatus
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackEvent
@@ -76,6 +77,7 @@ class AndroidSharedActivity : ComponentActivity() {
         decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 val ready = sharedContainer.startupSettings.value != null ||
+                    storageMigrationStatus.value != null ||
                     sharedContainer.startup.value?.isFailure == true
                 if (ready) decor.viewTreeObserver.removeOnPreDrawListener(this)
                 return ready
@@ -113,7 +115,8 @@ class AndroidSharedActivity : ComponentActivity() {
             val startupSettings by sharedContainer.startupSettings.collectAsStateWithLifecycle()
             val graph = startup?.getOrNull()
             if (graph == null) {
-                val preferences = startupSettings ?: if (startup?.isFailure == true) AppSettings() else return@setContent
+                val migration by storageMigrationStatus.collectAsStateWithLifecycle()
+                val preferences = startupSettings ?: if (startup?.isFailure == true || migration != null) AppSettings() else return@setContent
                 val dark = when (preferences.themeMode) {
                     AppThemeMode.DARK -> true
                     AppThemeMode.LIGHT -> false
@@ -123,7 +126,7 @@ class AndroidSharedActivity : ComponentActivity() {
                     val style = if (dark) SystemBarStyle.dark(Color.Transparent.toArgb())
                     else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                    if (startup?.isFailure == true) firstDestinationDrawn.complete(Unit)
+                    if (startup?.isFailure == true || migration != null) firstDestinationDrawn.complete(Unit)
                 }
                 CompositionLocalProvider(LocalUiPlatform provides host) {
                     CopyManga_NeoTheme(darkTheme = dark) {

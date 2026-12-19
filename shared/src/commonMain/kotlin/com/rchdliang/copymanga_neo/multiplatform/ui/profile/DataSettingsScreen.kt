@@ -59,6 +59,7 @@ internal fun DataSettingsScreen(
         onOpenBackup = { showBackup = true }, backupPending = backupState.pending,
         onCredentialExportPasswordChange = settings::setCredentialExportPassword,
         onClearNovelCache = settings::clearNovelCache, onOpenLogs = onOpenLogs,
+        directories = settings.directories,
         webDavSection = { WebDavSettingsSection(webDav) }
     )
 }
@@ -77,6 +78,7 @@ internal fun DataSettingsPage(
     onClearNovelCache: () -> Unit = {},
     onCredentialExportPasswordChange: (Boolean) -> Unit = {},
     backupPending: BackupPending = BackupPending.NONE,
+    directories: com.rchdliang.copymanga_neo.domain.repository.StorageDirectories? = null,
     onOpenLogs: () -> Unit = {},
     webDavSection: @Composable () -> Unit = {}
 ) {
@@ -120,6 +122,7 @@ internal fun DataSettingsPage(
                 modifier = Modifier.padding(8.dp)
             )
         }
+        directories?.let { StorageDirectorySection(it) }
         webDavSection()
         ProfileSectionTitle("数据迁移")
         ProfileListItem(Icons.Outlined.FileDownload, "备份与恢复", when (backupPending) {

@@ -6,7 +6,7 @@ import coil3.disk.DiskCache
 import com.rchdliang.copymanga_neo.data.download.portable.DownloadRuntime
 import com.rchdliang.copymanga_neo.data.download.portable.androidDownloadServices
 import com.rchdliang.copymanga_neo.data.local.portable.AppDocumentStorage
-import com.rchdliang.copymanga_neo.data.storage.platformCacheStorage
+import com.rchdliang.copymanga_neo.data.storage.LocalDirectories
 import com.rchdliang.copymanga_neo.data.remote.portable.*
 import com.rchdliang.copymanga_neo.data.repository.portable.AndroidSecureCredentialStorage
 import com.rchdliang.copymanga_neo.data.image.portable.AndroidReaderImageIo
@@ -25,15 +25,19 @@ suspend fun createAndroidAppGraph(
     val app = context.applicationContext
     val root = app.filesDir.resolve("shared-data")
     val documents = AppDocumentStorage(root.absolutePath)
-    val cache = platformCacheStorage(root.resolve("content").absolutePath, app.applicationInfo.dataDir)
+    val folders = LocalDirectories.open(app.noBackupFilesDir.resolve("storage.properties"),
+        root.resolve("content"), app.cacheDir.resolve("shared-images"),
+        app.getExternalFilesDirs(null).filterNotNull())
+    val cache = folders.storage(app.applicationInfo.dataDir)
     val credentials = AndroidSecureCredentialStorage(app)
     val warnings = reconcileAndroidBackup(root, app.noBackupFilesDir, documents, cache, credentials)
     val disk =
-        DiskCache.Builder().directory(app.cacheDir.resolve("shared-images").absolutePath.toPath())
+        DiskCache.Builder().directory((folders.imageDirectoryOrNull() ?: app.cacheDir.resolve("temporary-images")).path.toPath())
             .maxSizeBytes(256L * 1024 * 1024).build()
     return PortableAppGraph.create(
         PortableAppServices(
-            dataDirectory = root.absolutePath, documents = documents, cache = cache, startupWarnings = warnings,
+            dataDirectory = root.absolutePath, documents = documents, cache = cache, directories = folders,
+            startupWarnings = warnings + folders.warnings,
         secureCredentials = credentials,
         deviceName = Build.ID, deviceModel = "${Build.MODEL}-${Build.DEVICE}",
         createHttpClient = { settings, timeout -> createAndroidHttpClient(settings, timeout) },
@@ -48,7 +52,7 @@ suspend fun createAndroidAppGraph(
                 client
             )
         },
-        comicExportIo = AndroidComicExportIo(app, root.resolve("content/downloads")),
+        comicExportIo = AndroidComicExportIo(app, folders.downloadDirectory),
         readerImageIo = AndroidReaderImageIo(app, disk),
         imageContext = app, imageDiskCache = disk, tapString = tapString, debugBuild = debug,
         beforeExport = beforeExport, startupTrace = startupTrace, onAppSettingsReady = onAppSettingsReady,

@@ -43,6 +43,7 @@ data class PortableAppServices(
     val readerImageIo: ReaderImageIo,
     val imageContext: PlatformContext,
     val imageDiskCache: DiskCache? = null,
+    val directories: com.rchdliang.copymanga_neo.domain.repository.StorageDirectories? = null,
     val tapString: String = "",
     val startupWarnings: List<String> = emptyList(),
     val debugBuild: Boolean = false,
@@ -300,6 +301,7 @@ class PortableAppGraph private constructor(
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { Result.failure(failure) }
                 val storage = object : StorageRepository by storageBase {
+                    override val directories = services.directories
                     override suspend fun getUsage(): Result<StorageUsage> = storageBase.getUsage().map { usage ->
                         usage.copy(imageCacheBytes = services.imageDiskCache?.size ?: usage.imageCacheBytes)
                     }

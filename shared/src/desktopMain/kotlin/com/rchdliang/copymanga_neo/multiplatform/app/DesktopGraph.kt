@@ -6,7 +6,7 @@ import com.rchdliang.copymanga_neo.data.repository.portable.MemorySecureCredenti
 import com.rchdliang.copymanga_neo.data.download.portable.desktopDownloadServices
 import com.rchdliang.copymanga_neo.data.export.portable.FileComicExportIo
 import com.rchdliang.copymanga_neo.data.image.portable.FileReaderImageIo
-import com.rchdliang.copymanga_neo.data.storage.platformCacheStorage
+import com.rchdliang.copymanga_neo.data.storage.LocalDirectories
 import com.rchdliang.copymanga_neo.multiplatform.platform.*
 import kotlinx.coroutines.CoroutineScope
 import okio.Path.Companion.toPath
@@ -26,13 +26,15 @@ class DesktopGraph private constructor(
     companion object {
         suspend fun create(directory: Path, parentScope: CoroutineScope, tapString: String = OfficialAppBuildConfig.TAP_STRING): DesktopGraph {
             val buildInfo = desktopBuildInfo()
-            val cacheDirectory = directory.resolve("cache")
+            val folders = LocalDirectories.open(directory.resolve("storage.properties").toFile(),
+                directory.resolve("cache").toFile())
             val secure = DesktopSecureCredentialStorage(directory.resolve("credentials"))
-            val disk = DiskCache.Builder().directory(cacheDirectory.resolve("images").toString().toPath())
+            val images = folders.imageDirectoryOrNull() ?: directory.resolve("temporary-images").toFile()
+            val disk = DiskCache.Builder().directory(images.path.toPath())
                 .maxSizeBytes(256L * 1024 * 1024).build()
             val services = PortableAppServices(
                 dataDirectory = directory.toString(),
-                cache = platformCacheStorage(cacheDirectory.toString(), directory.toString()),
+                cache = folders.storage(directory.toString()), directories = folders,
                 secureCredentials = if (secure.persistent) secure else MemorySecureCredentialStorage(),
                 deviceName = System.getProperty("os.name"), deviceModel = "Desktop-${System.getProperty("os.arch")}",
                 createHttpClient = { settings, timeout -> createDesktopHttpClient(settings, timeout) },
@@ -42,10 +44,10 @@ class DesktopGraph private constructor(
                         AppDownloadServices(it.runtime, it.networkPolicy, it.clientProvider)
                     }
                 },
-                comicExportIo = FileComicExportIo(cacheDirectory.resolve("downloads").toString(), directory.resolve("export-ownership").toString()),
+                comicExportIo = FileComicExportIo(folders.downloadDirectory.path, directory.resolve("export-ownership").toString()),
                 readerImageIo = FileReaderImageIo(directory.resolve("image-exports").toString(), disk),
                 imageContext = PlatformContext.INSTANCE, imageDiskCache = disk, tapString = tapString, debugBuild = buildInfo.debug,
-                startupWarnings = if (secure.persistent) emptyList() else listOf(
+                startupWarnings = folders.warnings + if (secure.persistent) emptyList() else listOf(
                     "系统安全密钥环不可用，本次登录仅保留到应用关闭；不会明文保存密码或令牌。")
             )
             return DesktopGraph(PortableAppGraph.create(services, parentScope), buildInfo)

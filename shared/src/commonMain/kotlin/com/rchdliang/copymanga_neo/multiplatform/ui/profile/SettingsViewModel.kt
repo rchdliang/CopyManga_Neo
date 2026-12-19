@@ -46,6 +46,7 @@ class SettingsViewModel(
     private val chineseDictionary: com.rchdliang.copymanga_neo.domain.repository.ChineseDictionaryRepository
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SettingsUiState())
+    val directories get() = storage.directories
     val uiState = mutableState.asStateFlow()
     private val errors = CoroutineExceptionHandler { _, error ->
         UiLog.e("SettingsViewModel", "设置读取失败", error)
