@@ -15,7 +15,7 @@ import kotlin.time.Clock
 
 /** Account-isolated, app-scope persistence; deletion cutoffs also fence in-flight position writes. */
 class PortableLocalReading(storage: DocumentStorage, private val scope: CoroutineScope, initializeImmediately: Boolean = true,
-    private val onSyncBoundary: () -> Unit = {}) : LocalReadingRepository {
+    private val onSyncBoundary: () -> Unit = {}, private val onChapterSwitch: () -> Unit = onSyncBoundary) : LocalReadingRepository {
     private val document = DocumentStore(storage, "reading-library.json", LocalReadingSnapshot.serializer(), LocalReadingSnapshot(),
         validate = PortableBackupCodec::validateReading, maximumBytes = PortableBackupCodec.MAX_READING_BYTES)
     override val snapshot = document.state
@@ -55,8 +55,15 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
     }
     override suspend fun retryRead(): Result<Unit> = operations.withLock { loadLocked() }
     suspend fun awaitReady(): Result<Unit> = operations.withLock { initializeLocked() }
-    internal val webDav = WebDavSection(document, prepare = { flush().getOrThrow() }, update = ::mutate,
-        captureValidated = WebDavRows::captureLibrary, mergeValues = ::mergeWebDavReading)
+    internal val webDav = WebDavSection(
+        document,
+        prepare = { flush().getOrThrow() },
+        update = ::mutate,
+        portable = ::portableReadingSnapshot,
+        restoreLocal = ::restoreLocalReadingMetadata,
+        captureValidated = WebDavRows::captureLibrary,
+        mergeValues = ::mergeWebDavReading
+    )
     private suspend fun mutate(transform: (LocalReadingSnapshot) -> LocalReadingSnapshot): Result<Unit> = operations.withLock {
         initializeLocked().exceptionOrNull()?.let { return@withLock Result.failure(it) }
         document.update(transform).onSuccess { observeVersions(snapshot.value) }
@@ -130,7 +137,7 @@ class PortableLocalReading(storage: DocumentStorage, private val scope: Coroutin
         }
         writes.trySend(Unit)
         val previous = activeReadingKey.getAndUpdate { record.key }
-        if (previous != null && previous != record.key) onSyncBoundary()
+        if (previous != null && previous != record.key) onChapterSwitch()
     }
     override fun flushAsync() {
         val wasReading = activeReadingKey.getAndUpdate { null } != null

@@ -16,6 +16,7 @@ data class LocalReadingRecord(
     val line: Int = 0,
     val character: Int = 0,
     val completed: Boolean = false,
+    @kotlinx.serialization.EncodeDefault
     val updatedAt: Long = kotlin.time.Clock.System.now().toEpochMilliseconds(),
     val cover: String = "",
     val authors: String = "",

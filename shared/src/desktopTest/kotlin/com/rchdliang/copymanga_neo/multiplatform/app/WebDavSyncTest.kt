@@ -15,6 +15,12 @@ import com.rchdliang.copymanga_neo.data.local.portable.WebDavRead
 import com.rchdliang.copymanga_neo.data.local.portable.WebDavTransport
 import com.rchdliang.copymanga_neo.data.local.portable.parseWebDavPropfind
 import com.rchdliang.copymanga_neo.data.local.portable.webDavRetryDelayMillis
+import com.rchdliang.copymanga_neo.data.local.portable.gzipCompress
+import com.rchdliang.copymanga_neo.data.local.portable.gzipDecompress
+import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_CHAPTER_SWITCH_DEBOUNCE_MILLIS
+import com.rchdliang.copymanga_neo.data.local.portable.WEB_DAV_IMMEDIATE_DEBOUNCE_MILLIS
+import com.rchdliang.copymanga_neo.data.local.portable.PortableShelfReading
+import com.rchdliang.copymanga_neo.data.local.portable.DocumentStore
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkDiagnostic
 import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
 import com.rchdliang.copymanga_neo.data.logging.ErrorLogStore
@@ -53,7 +59,7 @@ class WebDavSyncTest {
     private val baseFile = "copymanga-neo-base-v1.json"
     private enum class MoveFailure { BEFORE_STORE, AFTER_STORE }
     private val temporaryName = Regex("copymanga-neo-[0-9a-f]{32}\\.tmp")
-    private val deviceName = Regex("copymanga-neo-device-[0-9a-f]{32}\\.json")
+    private val deviceName = Regex("copymanga-neo-device-[0-9a-f]{32}\\.json\\.gz")
     private val password = "synthetic-webdav-password"
     private val sample = LocalReadingRecord("guest", "comic", "comic", "one", "第一话", page = 2, updatedAt = 10)
     private val note = NovelAnnotation("id", "user:alice", RequestMode.WEB.name, "novel", "vol", "卷", "正文",
@@ -72,16 +78,22 @@ class WebDavSyncTest {
         val puts = AtomicInteger()
         val gets = AtomicInteger()
         val propfinds = AtomicInteger()
-        private val files = mutableMapOf<String, String>()
+        private val files = mutableMapOf<String, ByteArray>()
         private val nextTag = AtomicInteger()
         private val revisions = mutableMapOf<String, Int>()
         private val written = mutableListOf<Pair<String, Int>>()
         private val downloaded = mutableListOf<Pair<String, Int>>()
+        private fun decodeBody(name: String, bytes: ByteArray): String =
+            if (name.endsWith(".gz")) {
+                try { gzipDecompress(bytes, 48 * 1024 * 1024).decodeToString() }
+                catch (_: Exception) { bytes.decodeToString() }
+            } else bytes.decodeToString()
         val content: String? get() = synchronized(this) {
-            files.entries.filter { deviceName.matches(it.key) }.joinToString("\n") { it.value }.ifEmpty { null }
+            files.entries.filter { deviceName.matches(it.key) }.joinToString("\n") { decodeBody(it.key, it.value) }.ifEmpty { null }
         }
         fun deviceNames(): List<String> = synchronized(this) { files.keys.filter(deviceName::matches).sorted() }
-        fun body(name: String): String? = synchronized(this) { files[name] }
+        fun body(name: String): String? = synchronized(this) { files[name]?.let { decodeBody(name, it) } }
+        fun rawBytes(name: String): ByteArray? = synchronized(this) { files[name]?.copyOf() }
         fun writes() = synchronized(this) { written.toList() }
         fun reads() = synchronized(this) { downloaded.toList() }
         fun requests() = synchronized(this) { requested.toList() }
@@ -158,7 +170,7 @@ class WebDavSyncTest {
                 when (request.requestMethod) {
                     "GET" -> {
                         gets.incrementAndGet()
-                        val bytes = files[filename]?.toByteArray()
+                        val bytes = files[filename]
                         if (bytes == null) request.sendResponseHeaders(404, -1)
                         else if (request.requestHeaders.getFirst("If-None-Match") == tag(filename)) request.sendResponseHeaders(304, -1)
                         else {
@@ -174,7 +186,7 @@ class WebDavSyncTest {
                             return
                         }
                         val bytes = request.requestBody.readAllBytes()
-                        replace(if (corruptUpload && bytes.size > 2) "" else bytes.decodeToString(), filename)
+                        replace(if (corruptUpload && bytes.size > 2) ByteArray(0) else bytes, filename)
                         request.responseHeaders.set("ETag", tag(filename))
                         request.sendResponseHeaders(201, -1)
                     }
@@ -209,7 +221,7 @@ class WebDavSyncTest {
                         val value = files.remove(filename) ?: return request.sendResponseHeaders(404, -1)
                         replace(value, target)
                         if (publish) {
-                            written += target to value.toByteArray().size
+                            written += target to value.size
                             puts.incrementAndGet()
                         }
                         if (failure == MoveFailure.AFTER_STORE) {
@@ -222,11 +234,12 @@ class WebDavSyncTest {
                 }
             }
         }
-        fun replace(text: String, name: String = index) = synchronized(this) {
+        fun replace(bytes: ByteArray, name: String = index) = synchronized(this) {
             collectionExists = true
-            files[name] = text
+            files[name] = bytes
             revisions[name] = nextTag.incrementAndGet()
         }
+        fun replace(text: String, name: String = index) = replace(text.encodeToByteArray(), name)
         override fun close() { server.stop(0); executor.shutdownNow() }
     }
 
@@ -519,7 +532,7 @@ class WebDavSyncTest {
             assertTrue(transport.read(directory, "sync", password, targetName, null) is WebDavRead.File)
             dav.beforeMove = { Thread.sleep(1600) }
             val error = assertFailsWith<WebDavFailure> {
-                transport.writeAtomic(directory, "sync", password, targetName, previous)
+                transport.writeAtomic(directory, "sync", password, targetName, previous.encodeToByteArray())
             }
             assertEquals("publish_timeout", error.reason)
             assertTrue(events.any { it.method == "MOVE" && it.phase == "failure" && it.outcomeUnknown })
@@ -620,7 +633,7 @@ class WebDavSyncTest {
         dav.replace("", peerFile)
         assertContains(a.webDav.sync().exceptionOrNull()?.message.orEmpty(), "0 字节")
         assertEquals(putsBefore, dav.puts.get())
-        dav.replace(original.replace("\"version\":2", "\"version\":99"), peerFile)
+        dav.replace(gzipCompress(original.replace("\"version\":2", "\"version\":99").encodeToByteArray()), peerFile)
         assertTrue(a.webDav.sync().isFailure)
         dav.replace("<html>private-content</html>", peerFile)
         assertTrue(a.webDav.sync().isFailure)
@@ -653,7 +666,7 @@ class WebDavSyncTest {
         assertEquals("response", response.getValue("phase").jsonPrimitive.content)
         assertEquals("manual", response.getValue("trigger").jsonPrimitive.content)
         assertEquals("GET", response.getValue("method").jsonPrimitive.content)
-        assertEquals("/device.json", response.getValue("endpoint").jsonPrimitive.content)
+        assertEquals("/device.json.gz", response.getValue("endpoint").jsonPrimitive.content)
         assertEquals(200, response.getValue("status").jsonPrimitive.int)
         assertContains(empty, "operationId=" + response.getValue("operationId").jsonPrimitive.content)
         assertEquals(2, events.count { it.getValue("requestId") == response.getValue("requestId") })
@@ -676,7 +689,7 @@ class WebDavSyncTest {
         a.webDav.sync().getOrThrow()
         b.webDav.sync().getOrThrow()
         val peerFile = dav.deviceNames().single { it != dav.writes().first().first }
-        val valid = requireNotNull(dav.body(peerFile))
+        val valid = requireNotNull(dav.rawBytes(peerFile))
         a.localReading.record(sample)
         dav.weakTag = true
         a.webDav.sync().getOrThrow()
@@ -779,9 +792,9 @@ class WebDavSyncTest {
         val b = open("b")
         connect(a)
         connect(b)
-        val title = "t".repeat(8000)
+        val chapterName = "n".repeat(8000)
         suspend fun addLibrary(app: AppRepositories, prefix: String) {
-            val records = (0 until 550).map { sample.copy(path = "$prefix-$it", title = title) }
+            val records = (0 until 550).map { sample.copy(path = "$prefix-$it", name = chapterName) }
             (app.localReading as PortableLocalReading).merge(LocalReadingSnapshot(records = records)).getOrThrow()
         }
         addLibrary(a, "a")
@@ -828,6 +841,21 @@ class WebDavSyncTest {
         assertEquals(listOf(note), a.annotations.annotations.first())
     }
 
+    @Test fun upgradesLegacyV1CheckpointFileCleanly() = exercise {
+        val storage = AppDocumentStorage(root.resolve("legacy").toString())
+        val legacyWriter = "0123456789abcdef0123456789abcdef"
+        storage.write(
+            WEB_DAV_CHECKPOINT,
+            """{"format":"copymanga.document/$WEB_DAV_CHECKPOINT","schemaVersion":1,"payload":{"directory":"${dav.directory}CopyManga%20Neo/","username":"sync","etag":"\"old\"","pendingBase":null,"writer":"$legacyWriter","uploading":null,"head":{"format":"copymanga-neo-webdav","version":1,"revision":"$legacyWriter","base":null,"changes":{},"receipts":{},"compacting":false,"snapshot":null},"baseSlot":0}}"""
+        )
+        val app = open("legacy")
+        connect(app)
+        app.annotations.save(note).getOrThrow()
+        app.webDav.sync().getOrThrow()
+        assertEquals(listOf("copymanga-neo-device-$legacyWriter.json.gz"), dav.deviceNames())
+        assertEquals(listOf(note), app.annotations.annotations.first())
+    }
+
     @Test fun propfindXmlParserHandlesDifferentNamespacesAndDecodedPaths() {
         val xml = """
             <?xml version="1.0" encoding="utf-8"?>
@@ -837,7 +865,7 @@ class WebDavSyncTest {
                 <propstat><prop><resourcetype><collection/></resourcetype></prop></propstat>
               </response>
               <response>
-                <href>/dav/Koofr/CopyManga Neo/copymanga-neo-device-0123456789abcdef0123456789abcdef.json</href>
+                <href>/dav/Koofr/CopyManga Neo/copymanga-neo-device-0123456789abcdef0123456789abcdef.json.gz</href>
                 <propstat><prop><getetag>&quot;abc123&quot;</getetag><resourcetype/></prop></propstat>
               </response>
               <response>
@@ -848,7 +876,7 @@ class WebDavSyncTest {
         """.trimIndent()
         val entries = parseWebDavPropfind(xml, "https://app.koofr.net/dav/Koofr/CopyManga%20Neo/")
         assertEquals(2, entries.size)
-        assertEquals("copymanga-neo-device-0123456789abcdef0123456789abcdef.json", entries[0].name)
+        assertEquals("copymanga-neo-device-0123456789abcdef0123456789abcdef.json.gz", entries[0].name)
         assertEquals("\"abc123\"", entries[0].etag)
         assertEquals("copymanga-neo-sync-v1.json", entries[1].name)
         assertEquals("\"def456\"", entries[1].etag)
@@ -868,15 +896,19 @@ class WebDavSyncTest {
             a.localReading.flush().getOrThrow()
             a.novelPreferences.update(NovelReaderPreferences(fontSize = 27f, lineHeight = 2f)).getOrThrow()
             a.blacklist.setEnabled(false).getOrThrow()
-            delay(3500)
+            delay(2000)
             assertEquals(initialGets, dav.gets.get())
             assertEquals(7, a.localReading.latest("guest", "comic", "comic")?.page)
+            // 切章使用 5 分钟防抖，短时间内不会立即上传。
             a.localReading.record(sample.copy(chapter = "two", page = 0))
-            val chapterSync = a.webDav.state.first { it.lastSuccessAt > first && !it.syncing }.lastSuccessAt
+            delay(2000)
+            assertEquals(first, a.webDav.state.value.lastSuccessAt)
             a.localReading.record(sample.copy(chapter = "two", page = 14))
+            // 退出阅读器（flushAsync）属于立即边界，会打断 5 分钟切章防抖并尽快上传。
             a.localReading.flushAsync()
-            a.webDav.state.first { it.lastSuccessAt > chapterSync && !it.syncing }
+            a.webDav.state.first { it.lastSuccessAt > first && !it.syncing }
             b.webDav.sync().getOrThrow()
+            assertEquals(setOf("one", "two"), b.localReading.snapshot.value.records.map { it.chapter }.toSet())
             assertEquals(14, b.localReading.latest("guest", "comic", "comic")?.page)
             assertEquals(18f, b.novelPreferences.settings.first().fontSize)
             assertTrue(b.blacklist.isEnabled.first())
@@ -1022,5 +1054,86 @@ class WebDavSyncTest {
                 "reason=$reason"
             )
         }
+    }
+
+    @Test fun stripsDisplayMetadataAndShelfCatalogFromWirePayloadAndPreservesLocalCopies() = exercise {
+        val shelfKey = ShelfReadingKey("guest", RequestMode.WEB, "comic", "frieren")
+        val catalog = (1..20).map { ShelfChapter("ch-$it", "第${it}话") }
+        val shelfRecord = ShelfReadingRecord(
+            key = shelfKey,
+            chapter = "ch-20",
+            chapterName = "第20话",
+            completed = true,
+            readAt = 200L
+        ).observeCatalog(catalog)
+        val storageA = AppDocumentStorage(root.resolve("a").toString())
+        DocumentStore(
+            storageA, "shelf-reading.json", ShelfReadingSnapshot.serializer(), ShelfReadingSnapshot(),
+            schemaVersion = PortableShelfReading.SCHEMA_VERSION, migrations = PortableShelfReading.migrations
+        ).update { ShelfReadingSnapshot(mapOf(shelfKey.id to shelfRecord)) }.getOrThrow()
+
+        val a = open("a")
+        val b = open("b")
+        connect(a)
+        connect(b)
+        for (index in 1..10) {
+            a.localReading.record(
+                LocalReadingRecord(
+                    owner = "guest",
+                    kind = "comic",
+                    path = "frieren",
+                    chapter = "ch-$index",
+                    name = "第${index}话",
+                    title = "葬送的芙莉莲",
+                    cover = "https://example.invalid/covers/frieren-very-long-cover-url.webp",
+                    authors = "山田钟人 / 阿部司",
+                    page = index,
+                    completed = index < 10,
+                    updatedAt = 100L + index
+                )
+            )
+        }
+        a.localReading.flush().getOrThrow()
+
+        a.webDav.sync().getOrThrow()
+        val deviceFile = dav.deviceNames().single()
+        val compressed = assertNotNull(dav.rawBytes(deviceFile))
+        assertTrue(compressed.size >= 2 && compressed[0] == 0x1f.toByte() && compressed[1] == 0x8b.toByte(), "device file must be gzip compressed")
+        val wireJson = assertNotNull(dav.body(deviceFile))
+        assertTrue(compressed.size < wireJson.encodeToByteArray().size, "gzip payload should be smaller than raw json")
+        assertFalse("葬送的芙莉莲" in wireJson)
+        assertFalse("frieren-very-long-cover-url" in wireJson)
+        assertFalse("山田钟人" in wireJson)
+        assertFalse("\"knownWhenCaughtUp\"" in wireJson)
+        assertFalse("\"catalog\"" in wireJson)
+        // 所有已读章节 UUID 完整保留在远端载荷中。
+        for (index in 1..10) assertTrue("ch-$index" in wireJson)
+
+        // 本机 A 合并后仍保留本地作品元数据与目录缓存。
+        val localOnA = a.localReading.latest("guest", "comic", "frieren")
+        assertEquals("葬送的芙莉莲", localOnA?.title)
+        assertEquals("https://example.invalid/covers/frieren-very-long-cover-url.webp", localOnA?.cover)
+        assertEquals("山田钟人 / 阿部司", localOnA?.authors)
+        assertEquals(20, a.shelfReading.snapshot.value.records[shelfKey.id]?.catalog?.size)
+        assertEquals(20, a.shelfReading.snapshot.value.records[shelfKey.id]?.knownWhenCaughtUp?.size)
+
+        // 设备 B 同步后拿到全部 10 个已读章节记录及追平状态，且不含冗余元数据。
+        b.webDav.sync().getOrThrow()
+        assertEquals((1..10).map { "ch-$it" }.toSet(), b.localReading.snapshot.value.records.map { it.chapter }.toSet())
+        assertEquals("", b.localReading.latest("guest", "comic", "frieren")?.title)
+        val shelfOnB = b.shelfReading.snapshot.value.records[shelfKey.id]
+        assertEquals("ch-20", shelfOnB?.caughtUpChapter)
+        assertEquals(true, shelfOnB?.cloudCatchUpNeedsCatalog)
+        assertTrue(shelfOnB?.catalog.orEmpty().isEmpty())
+        // 设备 B 联网刷新目录后，追平与更新检测恢复正常。
+        val updatedCatalog = catalog + ShelfChapter("ch-21", "第21话")
+        val refreshed = assertNotNull(shelfOnB).observeCatalog(updatedCatalog)
+        assertEquals(ShelfReadingStatus.UPDATED, refreshed.status)
+        assertFalse(refreshed.cloudCatchUpNeedsCatalog)
+    }
+
+    @Test fun chapterSwitchDebounceDefaultsToFiveMinutes() {
+        assertEquals(1_000L, WEB_DAV_IMMEDIATE_DEBOUNCE_MILLIS)
+        assertEquals(5 * 60_000L, WEB_DAV_CHAPTER_SWITCH_DEBOUNCE_MILLIS)
     }
 }

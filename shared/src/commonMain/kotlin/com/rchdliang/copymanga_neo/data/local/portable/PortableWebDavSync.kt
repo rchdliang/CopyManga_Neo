@@ -56,6 +56,14 @@ internal val webDavBaseSlots = listOf("webdav-base-0.json", "webdav-base-1.json"
 // let the synchronizer trim an unfinished local replay without losing its remote ancestor.
 internal const val WEB_DAV_RESTORED_GROUPS = "webdav-restored-groups.json"
 
+internal enum class WebDavSyncTrigger {
+    IMMEDIATE,
+    CHAPTER_SWITCH
+}
+
+internal const val WEB_DAV_IMMEDIATE_DEBOUNCE_MILLIS = 1_000L
+internal const val WEB_DAV_CHAPTER_SWITCH_DEBOUNCE_MILLIS = 5 * 60_000L
+
 internal class PortableWebDavSync(
     private val storage: DocumentStorage,
     private val secureStorage: ProtectedStringStorage?,
@@ -63,11 +71,20 @@ internal class PortableWebDavSync(
     private val transport: WebDavTransport,
     private val restorePending: suspend () -> Boolean,
     private val mutex: Mutex,
-    private val syncEvents: Flow<Unit>
+    private val syncEvents: Flow<WebDavSyncTrigger>,
+    private val immediateDebounceMillis: Long = WEB_DAV_IMMEDIATE_DEBOUNCE_MILLIS,
+    private val chapterSwitchDebounceMillis: Long = WEB_DAV_CHAPTER_SWITCH_DEBOUNCE_MILLIS
 ) : WebDavSyncRepository {
     private val device = DocumentStore(storage, "webdav-settings.json", WebDavDeviceState.serializer(), WebDavDeviceState())
-    private val checkpoint = DocumentStore(storage, WEB_DAV_CHECKPOINT, WebDavCheckpoint.serializer(), WebDavCheckpoint(),
-        maximumBytes = 3 * UserDataRestore.MAX_ARCHIVE_BYTES + 16 * 1024)
+    private val checkpoint = DocumentStore(
+        storage,
+        WEB_DAV_CHECKPOINT,
+        WebDavCheckpoint.serializer(),
+        WebDavCheckpoint(),
+        maximumBytes = 3 * UserDataRestore.MAX_ARCHIVE_BYTES + 16 * 1024,
+        schemaVersion = 2,
+        migrations = mapOf(1 to ::migrateWebDavCheckpointV1ToV2)
+    )
     private val activeSync = MutableStateFlow<NetworkTrace?>(null)
     private val configurationVersion = MutableStateFlow(0L)
     private val mutable = MutableStateFlow(WebDavSyncState())
@@ -390,7 +407,14 @@ internal class PortableWebDavSync(
             }
             coroutineScope {
                 val changes = Channel<Unit>(Channel.CONFLATED)
-                launch(start = CoroutineStart.UNDISPATCHED) { syncEvents.debounce(1_000).collect { changes.trySend(Unit) } }
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    syncEvents.debounce { trigger ->
+                        when (trigger) {
+                            WebDavSyncTrigger.IMMEDIATE -> immediateDebounceMillis
+                            WebDavSyncTrigger.CHAPTER_SWITCH -> chapterSwitchDebounceMillis
+                        }
+                    }.collect { changes.trySend(Unit) }
+                }
                 var consecutiveFailures = 0
                 while (isActive) {
                     val result = sync(version)
@@ -426,6 +450,16 @@ internal class PortableWebDavSync(
                 }
             }
         }
+    }
+}
+
+internal fun migrateWebDavCheckpointV1ToV2(payload: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement {
+    val old = payload as? JsonObject ?: return JsonObject(emptyMap())
+    return kotlinx.serialization.json.buildJsonObject {
+        old["directory"]?.let { put("directory", it) }
+        old["username"]?.let { put("username", it) }
+        old["writer"]?.let { put("writer", it) }
+        old["baseSlot"]?.let { put("baseSlot", it) }
     }
 }
 

@@ -58,8 +58,19 @@ internal object WebDavRows {
     private fun identity(record: JsonObject, vararg fields: String) =
         ReadingMergePolicy.key(*fields.map { record.getValue(it).jsonPrimitive.content }.toTypedArray())
     private fun position(value: JsonElement) = identity(value.jsonObject, "owner", "kind", "path", "chapter")
-    private fun bookmark(value: JsonElement) = identity(value.jsonObject,
-        "owner", "kind", "path", "chapter", "page", "section", "line", "character")
+    private fun bookmark(value: JsonElement): String {
+        val record = value.jsonObject
+        return ReadingMergePolicy.key(
+            record.getValue("owner").jsonPrimitive.content,
+            record.getValue("kind").jsonPrimitive.content,
+            record.getValue("path").jsonPrimitive.content,
+            record.getValue("chapter").jsonPrimitive.content,
+            record["page"]?.jsonPrimitive?.content ?: "0",
+            record["section"]?.jsonPrimitive?.content ?: "",
+            record["line"]?.jsonPrimitive?.content ?: "0",
+            record["character"]?.jsonPrimitive?.content ?: "0"
+        )
+    }
     private fun annotation(value: JsonElement) = identity(value.jsonObject, "owner", "mode", "path", "volume", "id")
     private fun index(list: JsonArray, key: (JsonElement) -> String) =
         JsonObject(list.associateBy(key)).also { require(it.size == list.size) }
@@ -76,9 +87,10 @@ internal object WebDavRows {
             val prior = previous?.associateBy(key)
             return buildJsonObject {
                 for (record in next) {
-                    val id = key(record)
-                    val existing = rows?.get(id)?.takeIf { prior?.get(id) == record }
-                    put(id, existing ?: webDavJson.encodeToJsonElement(record))
+                    val slim = portableReadingRecord(record)
+                    val id = key(slim)
+                    val existing = rows?.get(id)?.takeIf { prior?.get(id)?.let(::portableReadingRecord) == slim }
+                    put(id, existing ?: webDavJson.encodeToJsonElement(slim))
                 }
             }
         }
@@ -96,20 +108,33 @@ internal object WebDavRows {
     }
 
     fun index(section: String, value: JsonElement): JsonObject = when (section) {
-        LIBRARY -> JsonObject(value.jsonObject + mapOf(
-            "records" to index(value.jsonObject.getValue("records").jsonArray, ::position),
-            "bookmarks" to index(value.jsonObject.getValue("bookmarks").jsonArray, ::bookmark)))
-        NOTES -> buildJsonObject { put("annotations", index(value.jsonArray, ::annotation)) }
-        PROGRESS -> buildJsonObject {
-            put("cleared", value.jsonObject.getValue("cleared"))
-            put("positions", buildJsonObject {
-                for ((owner, books) in value.jsonObject.getValue("owners").jsonObject) {
-                    for ((path, record) in books.jsonObject) put(ReadingMergePolicy.key(owner, path),
-                        buildJsonArray { add(owner); add(path); add(record) })
-                }
-            })
+        LIBRARY -> {
+            val obj = value.jsonObject
+            buildJsonObject {
+                put("records", index(obj["records"]?.jsonArray ?: JsonArray(emptyList()), ::position))
+                put("bookmarks", index(obj["bookmarks"]?.jsonArray ?: JsonArray(emptyList()), ::bookmark))
+                put("deleted", obj["deleted"]?.jsonObject ?: JsonObject(emptyMap()))
+                put("deletedBooks", obj["deletedBooks"]?.jsonObject ?: JsonObject(emptyMap()))
+                put("clearedOwners", obj["clearedOwners"]?.jsonObject ?: JsonObject(emptyMap()))
+            }
         }
-        SHELF -> value.jsonObject
+        NOTES -> buildJsonObject { put("annotations", index(value.jsonArray, ::annotation)) }
+        PROGRESS -> {
+            val obj = value.jsonObject
+            buildJsonObject {
+                put("cleared", obj["cleared"]?.jsonObject ?: JsonObject(emptyMap()))
+                put("positions", buildJsonObject {
+                    for ((owner, books) in (obj["owners"]?.jsonObject ?: JsonObject(emptyMap()))) {
+                        for ((path, record) in books.jsonObject) put(ReadingMergePolicy.key(owner, path),
+                            buildJsonArray { add(owner); add(path); add(record) })
+                    }
+                })
+            }
+        }
+        SHELF -> {
+            val obj = value.jsonObject
+            buildJsonObject { put("records", obj["records"]?.jsonObject ?: JsonObject(emptyMap())) }
+        }
         else -> error("未知同步分区")
     }
 

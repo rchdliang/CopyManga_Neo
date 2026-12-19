@@ -22,6 +22,8 @@ data class NovelAnnotation(
     val volume: String, val volumeName: String,
     val text: String, val range: NovelTextRange,
     val style: String = "PRIMARY", val note: String = "",
+    @kotlinx.serialization.EncodeDefault
     val createdAt: Long = kotlin.time.Clock.System.now().toEpochMilliseconds(),
+    @kotlinx.serialization.EncodeDefault
     val updatedAt: Long = createdAt
 )

@@ -30,15 +30,21 @@ class PortableShelfReading(
     override val snapshot = document.state
     override val error = document.error
     private val operations = Mutex()
-    internal val webDav = WebDavSection(document, prepare = {
-        document.ensureLoaded().getOrThrow()
-        pruneDeleted().getOrThrow()
-    }, mergeValues = { base, local, remote ->
-        mergeWebDavShelf(afterHistory(base), afterHistory(local), afterHistory(remote))
-    },
+    internal val webDav = WebDavSection(
+        document,
+        prepare = {
+            document.ensureLoaded().getOrThrow()
+            pruneDeleted().getOrThrow()
+        },
+        portable = ::portableShelfReadingSnapshot,
+        restoreLocal = ::restoreLocalShelfCatalog,
+        mergeValues = { base, local, remote ->
+            mergeWebDavShelf(afterHistory(base), afterHistory(local), afterHistory(remote))
+        },
         update = { transform -> operations.withLock { document.update { data ->
             afterHistory(transform(data))
-        } } })
+        } } }
+    )
     private val requests = mutableSetOf<String>()
     private val checked = mutableSetOf<Pair<Long, String>>()
     private val slots = Semaphore(2)

@@ -137,10 +137,14 @@ class PortableAppGraph private constructor(
                 services.onAppSettingsReady(initialSettings)
                 val readerPreferences = PortableReaderPreferences(documents)
                 val readerTools = PortableReaderTools(documents)
-                val syncEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
-                val localReading = PortableLocalReading(documents, appScope, initializeImmediately = false) { syncEvents.tryEmit(Unit) }
+                val syncEvents = MutableSharedFlow<WebDavSyncTrigger>(extraBufferCapacity = 2, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+                val localReading = PortableLocalReading(
+                    documents, appScope, initializeImmediately = false,
+                    onSyncBoundary = { syncEvents.tryEmit(WebDavSyncTrigger.IMMEDIATE) },
+                    onChapterSwitch = { syncEvents.tryEmit(WebDavSyncTrigger.CHAPTER_SWITCH) }
+                )
                 val novelPreferences = PortableNovelPreferences(documents)
-                val annotations = PortableNovelAnnotations(documents) { syncEvents.tryEmit(Unit) }
+                val annotations = PortableNovelAnnotations(documents) { syncEvents.tryEmit(WebDavSyncTrigger.IMMEDIATE) }
                 val blacklist = PortableThemeBlacklist(documents)
                 val logs = PortableNetworkLog(documents, appScope, services.dataDirectory)
                 val reads: List<suspend () -> Unit> = listOf(

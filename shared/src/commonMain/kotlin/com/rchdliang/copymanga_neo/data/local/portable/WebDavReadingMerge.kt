@@ -23,6 +23,67 @@ private fun <K, V : Any> mergeEntries(
 private fun latestTimes(a: Map<String, Long>, b: Map<String, Long>) =
     (a.keys + b.keys).associateWith { maxOf(a[it] ?: -1L, b[it] ?: -1L) }
 
+/** WebDAV 载荷不携带可联网重建的展示元数据，仅同步 pathword/章节等核心标识与进度。 */
+internal fun portableReadingRecord(record: LocalReadingRecord): LocalReadingRecord =
+    if (record.title.isEmpty() && record.cover.isEmpty() && record.authors.isEmpty()) record
+    else record.copy(title = "", cover = "", authors = "")
+
+internal fun portableReadingSnapshot(snapshot: LocalReadingSnapshot): LocalReadingSnapshot = snapshot.copy(
+    records = snapshot.records.map(::portableReadingRecord),
+    bookmarks = snapshot.bookmarks.map(::portableReadingRecord)
+)
+
+internal fun restoreLocalReadingMetadata(current: LocalReadingSnapshot, merged: LocalReadingSnapshot): LocalReadingSnapshot {
+    val titles = mutableMapOf<String, String>()
+    val covers = mutableMapOf<String, String>()
+    val authors = mutableMapOf<String, String>()
+    fun collect(record: LocalReadingRecord) {
+        val book = record.bookKey
+        if (record.title.isNotBlank() && book !in titles) titles[book] = record.title
+        if (record.cover.isNotBlank() && book !in covers) covers[book] = record.cover
+        if (record.authors.isNotBlank() && book !in authors) authors[book] = record.authors
+    }
+    current.records.forEach(::collect)
+    current.bookmarks.forEach(::collect)
+    if (titles.isEmpty() && covers.isEmpty() && authors.isEmpty()) return merged
+    fun enrich(record: LocalReadingRecord): LocalReadingRecord {
+        val book = record.bookKey
+        val title = record.title.ifBlank { titles[book].orEmpty() }
+        val cover = record.cover.ifBlank { covers[book].orEmpty() }
+        val author = record.authors.ifBlank { authors[book].orEmpty() }
+        return if (title == record.title && cover == record.cover && author == record.authors) record
+        else record.copy(title = title, cover = cover, authors = author)
+    }
+    return merged.copy(records = merged.records.map(::enrich), bookmarks = merged.bookmarks.map(::enrich))
+}
+
+/** 剥离可由在线目录重建的全量章节 UUID 列表；保留追平边界并标记待目录补齐。 */
+internal fun portableShelfReadingSnapshot(snapshot: ShelfReadingSnapshot): ShelfReadingSnapshot = snapshot.copy(
+    records = snapshot.records.mapValues { (_, record) ->
+        record.copy(
+            catalog = emptyList(),
+            knownWhenCaughtUp = emptySet(),
+            knownWhenAcknowledged = emptySet(),
+            cloudCatchUpNeedsCatalog = record.caughtUpChapter != null
+        )
+    }
+)
+
+internal fun restoreLocalShelfCatalog(current: ShelfReadingSnapshot, merged: ShelfReadingSnapshot): ShelfReadingSnapshot =
+    merged.copy(records = merged.records.mapValues { (id, record) ->
+        val local = current.records[id]
+        if (local != null && local.catalog.isNotEmpty() && local.caughtUpChapter == record.caughtUpChapter) {
+            record.copy(
+                catalog = local.catalog,
+                knownWhenCaughtUp = local.knownWhenCaughtUp,
+                knownWhenAcknowledged = local.knownWhenAcknowledged,
+                cloudCatchUpNeedsCatalog = local.cloudCatchUpNeedsCatalog,
+                latestChapterId = record.latestChapterId.ifBlank { local.latestChapterId },
+                latestName = record.latestName.ifBlank { local.latestName }
+            )
+        } else record
+    })
+
 internal fun mergeWebDavReading(base: LocalReadingSnapshot, local: LocalReadingSnapshot, remote: LocalReadingSnapshot): LocalReadingSnapshot {
     val deleted = latestTimes(local.deleted, remote.deleted)
     val books = latestTimes(local.deletedBooks, remote.deletedBooks)

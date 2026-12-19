@@ -8,8 +8,8 @@ import kotlinx.serialization.json.JsonObject
 import okio.utf8Size
 
 private val idPattern = Regex("[0-9a-f]{32}")
-private val deviceFilenamePattern = Regex("copymanga-neo-device-([0-9a-f]{32})\\.json")
-private val peerJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+private val deviceFilenamePattern = Regex("copymanga-neo-device-([0-9a-f]{32})\\.json\\.gz")
+private val peerJson = Json { encodeDefaults = false; ignoreUnknownKeys = true }
 
 // JSON 异常消息可能含有原文，只保留可安全导出的失败类别。
 private inline fun <T> decodeWebDavFile(text: String, name: String, decode: () -> T): T {
@@ -28,6 +28,23 @@ private inline fun <T> decodeWebDavFile(text: String, name: String, decode: () -
     }
 }
 
+private inline fun <T> decodeWebDavGzipFile(bytes: ByteArray, name: String, decode: (String) -> T): T {
+    if (bytes.isEmpty()) throw WebDavFailure("WebDAV ${name}为空（0 字节），请检查文件或恢复历史版本", "empty_file")
+    val text = try {
+        gzipDecompress(bytes, UserDataRestore.MAX_ARCHIVE_BYTES).decodeToString(throwOnInvalidSequence = true)
+    } catch (error: WebDavFailure) {
+        throw error
+    } catch (_: Exception) {
+        val reason = when (bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }?.toInt()?.toChar()) {
+            null -> "blank_file"
+            '<' -> "markup_response"
+            else -> "invalid_gzip"
+        }
+        throw WebDavFailure("WebDAV ${name}内容无效，请检查同步目录", reason)
+    }
+    return decodeWebDavFile(text, name) { decode(text) }
+}
+
 internal fun parseWebDavDeviceWriter(filename: String): String? =
     deviceFilenamePattern.matchEntire(filename)?.groupValues?.get(1)
 
@@ -42,9 +59,10 @@ internal data class WebDavDeviceFile(
     val encoding: String = "documents",
     val seen: Map<String, String> = emptyMap()
 ) {
-    fun encode(documents: WebDavDocuments): String {
+    fun encode(documents: WebDavDocuments): ByteArray {
         val packed = documents.pack(data)
-        return checkedWebDavBody(Json.encodeToString(copy(data = packed, encoding = "documents")))
+        val json = checkedWebDavBody(webDavJson.encodeToString(copy(data = packed, encoding = "documents")))
+        return gzipCompress(json.encodeToByteArray())
     }
 
     companion object {
@@ -56,8 +74,8 @@ internal data class WebDavDeviceFile(
             seen: Map<String, String> = emptyMap()
         ) = WebDavDeviceFile("copymanga-neo-webdav-device", WEB_DAV_VERSION, writer, revision, updatedAt, data, "documents", seen)
 
-        fun decode(text: String, expectedWriter: String, documents: WebDavDocuments): WebDavDeviceFile =
-            decodeWebDavFile(text, "设备同步文件") {
+        fun decode(bytes: ByteArray, expectedWriter: String, documents: WebDavDocuments): WebDavDeviceFile =
+            decodeWebDavGzipFile(bytes, "设备同步文件") { text ->
                 val wire = peerJson.decodeFromString<WebDavDeviceFile>(text)
                 fun invalid(reason: String): Nothing = throw WebDavFailure("WebDAV 设备同步文件损坏或版本不受支持", reason)
                 if (wire.format != "copymanga-neo-webdav-device") invalid("invalid_format")
@@ -86,7 +104,7 @@ internal data class WebDavLocalState(
         val packedLocal = documents.pack(local)
         val packedPeers = peers.mapValues { (_, rows) -> documents.pack(rows) }
         val packedUploading = uploading?.let(documents::pack)
-        return checkedWebDavBody(Json.encodeToString(copy(
+        return checkedWebDavBody(webDavJson.encodeToString(copy(
             local = packedLocal, peers = packedPeers, uploading = packedUploading, encoding = "documents"
         )))
     }
@@ -180,16 +198,16 @@ internal class WebDavRemote(
 
     suspend fun readDevice(writer: String, knownTag: String?): Pair<WebDavDeviceFile, String?>? {
         val filename = webDavDeviceFilename(writer)
-        return when (val result = transport.read(settings.directory, settings.username, password, filename, knownTag, "device.json")) {
+        return when (val result = transport.read(settings.directory, settings.username, password, filename, knownTag, "device.json.gz")) {
             WebDavRead.Missing, WebDavRead.Unchanged -> null
-            is WebDavRead.File -> WebDavDeviceFile.decode(result.text, writer, documents) to result.etag
+            is WebDavRead.File -> WebDavDeviceFile.decode(result.bytes, writer, documents) to result.etag
         }
     }
 
     suspend fun publishDevice(file: WebDavDeviceFile): String? =
         transport.writeAtomic(
             settings.directory, settings.username, password,
-            webDavDeviceFilename(file.writer), file.encode(documents), label = "device.json"
+            webDavDeviceFilename(file.writer), file.encode(documents), label = "device.json.gz"
         )
 
     /** Best-effort one-way read of a valid legacy v1 sync pair; corrupted legacy files never block v2 sync. */
@@ -200,12 +218,12 @@ internal class WebDavRemote(
             else -> return null
         }
         return try {
-            val head = WebDavHead.decode(index.text)
+            val head = WebDavHead.decode(index.text())
             val base = head.base?.let { expected ->
                 val baseRead = transport.read(settings.directory, settings.username, password,
                     WebDavFile.LEGACY_BASE.filename, null, WebDavFile.LEGACY_BASE.filename) as? WebDavRead.File
                     ?: return null
-                WebDavBase.decode(baseRead.text, documents).takeIf { it.revision == expected } ?: return null
+                WebDavBase.decode(baseRead.text(), documents).takeIf { it.revision == expected } ?: return null
             }
             val data = head.snapshot?.let(documents::unpack)
                 ?: WebDavRows.apply(base?.data ?: WebDavRows.empty, head.changes).also(documents::validate)

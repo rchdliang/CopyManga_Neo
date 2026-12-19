@@ -16,7 +16,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import okio.utf8Size
 import kotlin.time.TimeSource
 
 internal class WebDavFailure(message: String, val reason: String? = null) : Exception(message)
@@ -30,7 +29,7 @@ internal enum class WebDavFile(val filename: String) {
     LEGACY_BASE("copymanga-neo-base-v${WEB_DAV_LEGACY_VERSION}.json")
 }
 
-internal fun webDavDeviceFilename(writer: String) = "copymanga-neo-device-$writer.json"
+internal fun webDavDeviceFilename(writer: String) = "copymanga-neo-device-$writer.json.gz"
 
 internal fun webDavDirectory(input: String): String {
     val text = input.trim()
@@ -53,7 +52,9 @@ internal fun webDavSyncDirectory(input: String): String {
 internal sealed interface WebDavRead {
     data object Missing : WebDavRead
     data object Unchanged : WebDavRead
-    data class File(val text: String, val etag: String?) : WebDavRead
+    class File(val bytes: ByteArray, val etag: String?) : WebDavRead {
+        fun text(): String = bytes.decodeToString(throwOnInvalidSequence = true)
+    }
 }
 
 internal data class WebDavEntry(val name: String, val etag: String?)
@@ -124,7 +125,7 @@ internal class WebDavTransport(
             when (received(response)) {
                 200 -> WebDavRead.File(
                     readBounded(response, UserDataRestore.MAX_ARCHIVE_BYTES).also { bytes = it.size }
-                        .decodeToString(throwOnInvalidSequence = true),
+                        ,
                     strongWebDavTag(response.headers[HttpHeaders.ETag])
                 )
                 304 -> if (knownTag != null) WebDavRead.Unchanged else fail(304)
@@ -139,8 +140,15 @@ internal class WebDavTransport(
 
     private data class PublishResult(val etag: String?)
 
-    suspend fun writeAtomic(directory: String, user: String, password: String, filename: String, text: String,
-        label: String = "device.json"): String? {
+    suspend fun writeAtomic(
+        directory: String,
+        user: String,
+        password: String,
+        filename: String,
+        payload: ByteArray,
+        contentType: ContentType = ContentType.Application.GZip,
+        label: String = "device.json.gz"
+    ): String? {
         currentCoroutineContext().ensureActive()
         val publisher = Publisher(webDavDirectory(directory), user, password)
         val target = directory to user
@@ -152,7 +160,7 @@ internal class WebDavTransport(
         // Keep the mutex and trace until this one publication finishes. Never shield the polling loop.
         return withContext(NonCancellable) {
             val result = withTimeoutOrNull(publicationTimeoutMillis) {
-                PublishResult(publisher.publish(filename, label, text))
+                PublishResult(publisher.publish(filename, label, payload, contentType))
             } ?: throw WebDavFailure("WebDAV 发布超时，下次同步将重新核对云端状态", "publish_timeout")
             result.etag
         }
@@ -168,14 +176,14 @@ internal class WebDavTransport(
             val name = "copymanga-neo-${Uuid.random().toHexString()}.tmp"
             var cleanup = false
 
-            suspend fun upload(text: String): String? {
-                network("PUT", label, text.utf8Size().toInt()) {
+            suspend fun upload(payload: ByteArray, contentType: ContentType): String? {
+                network("PUT", label, payload.size) {
                     cleanup = true
                     client().preparePut(directory + name) {
                         authenticate()
                         header(HttpHeaders.IfNoneMatch, "*")
-                        contentType(ContentType.Application.Json)
-                        setBody(text)
+                        contentType(contentType)
+                        setBody(payload)
                     }.execute { response ->
                         when (received(response)) {
                             200, 201, 204 -> Unit
@@ -189,7 +197,7 @@ internal class WebDavTransport(
                 }
                 // A successful PUT alone does not prove that the server stored all the bytes.
                 val staged = fetch(name, label)
-                if (staged.text != text) throw WebDavFailure("WebDAV 临时文件校验失败，未替换原文件", "stage_mismatch")
+                if (!staged.bytes.contentEquals(payload)) throw WebDavFailure("WebDAV 临时文件校验失败，未替换原文件", "stage_mismatch")
                 return staged.etag
             }
 
@@ -236,25 +244,27 @@ internal class WebDavTransport(
             val source = Temporary("probe.tmp")
             val target = Temporary("probe.tmp")
             try {
-                source.upload("1")
-                target.upload("22")
+                val first = byteArrayOf('1'.code.toByte())
+                val second = byteArrayOf('2'.code.toByte(), '2'.code.toByte())
+                source.upload(first, ContentType.Application.OctetStream)
+                target.upload(second, ContentType.Application.OctetStream)
                 source.move(target.name)
-                if (fetch(target.name, target.label).text != "1") unsupported()
+                if (!fetch(target.name, target.label).bytes.contentEquals(first)) unsupported()
             } finally {
                 source.discard()
                 target.discard()
             }
         }
 
-        suspend fun publish(filename: String, label: String, text: String): String? {
+        suspend fun publish(filename: String, label: String, payload: ByteArray, contentType: ContentType): String? {
             val stage = Temporary("$label.tmp")
             try {
-                val sourceTag = stage.upload(text)
+                val sourceTag = stage.upload(payload, contentType)
                 stage.move(filename)
                 if (sourceTag == null) return null
                 return when (val result = read(directory, user, password, filename, sourceTag, label)) {
                     WebDavRead.Unchanged -> sourceTag
-                    is WebDavRead.File -> result.etag.takeIf { result.text == text }
+                    is WebDavRead.File -> result.etag.takeIf { result.bytes.contentEquals(payload) }
                     WebDavRead.Missing -> throw WebDavFailure("WebDAV 发布后文件缺失", "published_missing")
                 }
             } finally {

@@ -3,7 +3,7 @@ package com.rchdliang.copymanga_neo.data.local.portable
 import kotlinx.serialization.json.*
 import okio.utf8Size
 
-internal val webDavJson = Json { encodeDefaults = true }
+internal val webDavJson = Json { encodeDefaults = false }
 
 /** These caches are confined to the synchroniser's mutex. Repeated foreground checks reuse the live store's immutable state. */
 internal class WebDavSection<T : Any>(
