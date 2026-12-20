@@ -116,6 +116,33 @@ class FavoritesSortUiTest {
         }
     }
 
+    @Test fun delayedShelfSelectionDoesNotInterruptReverseSwipe() = runSkikoComposeUiTest(size = Size(360f, 640f)) {
+        var shelf by mutableStateOf(FavoritesUiState(isLoggedIn = true))
+        val changes = mutableListOf<FavoritesKind>()
+        setShelfContent {
+            FavoritesContent(
+                uiState = shelf, onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
+                onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
+                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {},
+                onKindSelected = { changes += it }
+            )
+        }
+        onRoot().performTouchInput { swipeLeft() }
+        runOnIdle { assertEquals(listOf(FavoritesKind.NOVEL), changes) }
+        onRoot().performTouchInput {
+            down(Offset(30f, 300f))
+            moveBy(Offset(120f, 0f))
+            moveBy(Offset(150f, 0f))
+        }
+        onNodeWithText("漫画").assertIsSelected()
+        // 第一次切页的状态在回滑途中才传回界面。
+        runOnIdle { shelf = shelf.copy(selectedKind = changes.single()) }
+        onNodeWithText("漫画").assertIsSelected()
+        onRoot().performTouchInput { up() }
+        onNodeWithText("漫画").assertIsSelected()
+        runOnIdle { assertEquals(listOf(FavoritesKind.NOVEL, FavoritesKind.COMIC), changes) }
+    }
+
     @Test fun swipingSwitchesShelvesAndPreservesGridPosition() = runSkikoComposeUiTest(size = Size(360f, 640f)) {
         var shelf by mutableStateOf(FavoritesUiState(isLoggedIn = true, favorites = favorites))
         val changes = mutableListOf<FavoritesKind>()

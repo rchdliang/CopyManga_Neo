@@ -220,9 +220,9 @@ fun FavoritesContent(
     val canSwitchKind = !uiState.isSelectionMode && !uiState.isDeleting
     val selectKind by rememberUpdatedState(onKindSelected)
     LaunchedEffect(pager, uiState.selectedKind, canSwitchKind) {
-        // 先对齐点击或恢复的标签，再把手势最终停留的页面写回书架。
         val selectedPage = uiState.selectedKind.ordinal
-        if (pager.currentPage != selectedPage || pager.currentPageOffsetFraction != 0f) {
+        // 上次滑动的选中状态可能在回滑途中才送达，此时不能重置正在拖动的页面。
+        if (pager.settledPage != selectedPage || (!canSwitchKind && pager.currentPageOffsetFraction != 0f)) {
             pager.scrollToPage(selectedPage)
         }
         if (canSwitchKind) {
