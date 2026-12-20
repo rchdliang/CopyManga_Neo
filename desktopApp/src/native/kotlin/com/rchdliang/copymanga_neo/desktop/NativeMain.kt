@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 private fun dataDirectory(): Path = desktopDataDirectory()
 
 private val isMacOS = System.getProperty("os.name").startsWith("Mac", true)
+private val isWindows = System.getProperty("os.name").startsWith("Windows", true)
 
 @OptIn(ExperimentalFoundationApi::class)
 fun main(args: Array<String>) {
@@ -212,7 +213,13 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                     backDispatcher::dispatchTransientBack, ::exitFullscreen)
             },
             // Removing the app is phase one; persistence runs only after that disposal commit.
-            onCloseRequest = { if (!phase.flushing) phase = desktopCloseRequest(activeTransfers()) }
+            onCloseRequest = {
+                if (!phase.flushing) {
+                    phase = desktopCloseRequest(activeTransfers())
+                    // Windows 最小化时 Tao 暂停绘帧，恢复后才能显示传输确认或卸载阅读页并保存。
+                    if (isWindows && windowState.isMinimized) windowState.isMinimized = false
+                }
+            }
         ) {
             val window = nucleusWindow
             escapeKeys.WindowNavigationEffect()
