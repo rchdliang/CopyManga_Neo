@@ -194,17 +194,14 @@ fun FavoritesContent(
     onNovelClick: (String) -> Unit = {},
     onMoreNovels: () -> Unit = {},
     onRetryMoreNovels: () -> Unit = {},
-    onSortSelected: (FavoritesSort) -> Unit = {},
-    onFilterToggled: (FavoritesFilter) -> Unit = {},
+    onSortSelected: (FavoritesSort, FavoritesKind) -> Unit = { _, _ -> },
+    onFilterToggled: (FavoritesFilter, FavoritesKind) -> Unit = { _, _ -> },
     onConsumePendingScroll: () -> Unit = {}
 ) {
-    val activeFilters = remember(uiState.filters) {
-        FavoritesFilter.statusFilters.filter { it in uiState.filters }
-    }
-    val visibleComics = remember(uiState.favorites, uiState.comicReadingStates, uiState.filters) {
+    val visibleComics = remember(uiState.favorites, uiState.comicReadingStates, uiState.comicFilters) {
         uiState.visibleFavorites
     }
-    val visibleNovels = remember(uiState.novels, uiState.novelReadingStates, uiState.novelReadingProgress, uiState.filters) {
+    val visibleNovels = remember(uiState.novels, uiState.novelReadingStates, uiState.novelReadingProgress, uiState.novelFilters) {
         uiState.visibleNovels
     }
     val comicCounts = remember(uiState.favorites, uiState.comicReadingStates) {
@@ -234,10 +231,10 @@ fun FavoritesContent(
             }
         }
     }
-    val comicGrid = key(uiState.sort) { rememberLazyGridState() }
-    val novelGrid = key(uiState.sort) { rememberLazyGridState() }
-    val comicSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.favorites.isEmpty()) { rememberTopAppBarState() }
-    val novelSortBar = key(uiState.sort, uiState.isLoggedIn, uiState.novels.isEmpty()) { rememberTopAppBarState() }
+    val comicGrid = key(uiState.comicSort) { rememberLazyGridState() }
+    val novelGrid = key(uiState.novelSort) { rememberLazyGridState() }
+    val comicSortBar = key(uiState.comicSort, uiState.isLoggedIn, uiState.favorites.isEmpty()) { rememberTopAppBarState() }
+    val novelSortBar = key(uiState.novelSort, uiState.isLoggedIn, uiState.novels.isEmpty()) { rememberTopAppBarState() }
     val scrollScope = rememberCoroutineScope()
     LaunchedEffect(
         uiState.pendingScrollKind,
@@ -327,6 +324,9 @@ fun FavoritesContent(
         ) { page ->
             val kind = FavoritesKind.entries[page]
             val showingNovels = kind == FavoritesKind.NOVEL
+            val pageSort = uiState.sortFor(kind)
+            val pageFilters = uiState.filtersFor(kind)
+            val activePageFilters = FavoritesFilter.statusFilters.filter { it in pageFilters }
             val isLoading = if (showingNovels) uiState.novelsLoading else uiState.isLoading
             val error = if (showingNovels) uiState.novelsError else uiState.error
             val isEmpty = if (showingNovels) uiState.novels.isEmpty() else uiState.favorites.isEmpty()
@@ -340,13 +340,13 @@ fun FavoritesContent(
                 sortBarState = sortBarState,
                 sortBar = {
                     FavoritesSortControl(
-                        sort = uiState.sort,
+                        sort = pageSort,
                         enabled = !uiState.isDeleting,
-                        onSortSelected = onSortSelected,
-                        filters = uiState.filters,
+                        onSortSelected = { onSortSelected(it, kind) },
+                        filters = pageFilters,
                         filterCounts = if (showingNovels) novelCounts else comicCounts,
                         filterEnabled = !uiState.isDeleting && !uiState.isSelectionMode,
-                        onFilterToggled = onFilterToggled
+                        onFilterToggled = { onFilterToggled(it, kind) }
                     )
                 },
                 modifier = Modifier.fillMaxSize()
@@ -378,11 +378,11 @@ fun FavoritesContent(
                         }
                     }
 
-                    visibleEmpty && activeFilters.isNotEmpty() -> {
+                    visibleEmpty && activePageFilters.isNotEmpty() -> {
                         val canLoadMoreNovels = showingNovels && uiState.novelsHaveMore
                         EmptyContent(
                             icon = Icons.Default.FilterList,
-                            title = favoritesFilterEmptyTitle(uiState.filters, kind.label),
+                            title = favoritesFilterEmptyTitle(pageFilters, kind.label),
                             description = if (canLoadMoreNovels) "书架还有未加载的作品" else "换个筛选条件看看",
                             modifier = Modifier.align(Alignment.Center)
                         ) {
@@ -395,7 +395,7 @@ fun FavoritesContent(
                                     }
                                 }
                             } else {
-                                FilledTonalButton(onClick = { onFilterToggled(FavoritesFilter.ALL) }) {
+                                FilledTonalButton(onClick = { onFilterToggled(FavoritesFilter.ALL, kind) }) {
                                     Text("显示全部", color = MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                             }

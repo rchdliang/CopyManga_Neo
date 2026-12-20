@@ -70,11 +70,11 @@ class FavoritesSortUiTest {
                 CopyManga_NeoTheme(darkTheme = dark) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         FavoritesContent(
-                            uiState = FavoritesUiState(isLoggedIn = loggedIn, sort = sort, favorites = favorites),
+                            uiState = FavoritesUiState(isLoggedIn = loggedIn, comicSort = sort, favorites = favorites),
                             onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
                             onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
                             onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {},
-                            onSortSelected = { sort = it }
+                            onSortSelected = { newSort, _ -> sort = newSort }
                         )
                     }
                 }
@@ -315,7 +315,14 @@ class FavoritesSortUiTest {
             FavoritesContent(
                 uiState = shelf,
                 onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
-                onFilterToggled = { shelf = shelf.copy(filters = toggleFavoritesFilter(shelf.filters, it)) },
+                onFilterToggled = { filter, kind ->
+                    shelf = if (kind == FavoritesKind.NOVEL) {
+                        shelf.copy(novelFilters = toggleFavoritesFilter(shelf.novelFilters, filter))
+                    } else {
+                        shelf.copy(comicFilters = toggleFavoritesFilter(shelf.comicFilters, filter))
+                    }
+                },
+                onKindSelected = { shelf = shelf.copy(selectedKind = it) },
                 onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
                 onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
             )
@@ -363,14 +370,14 @@ class FavoritesSortUiTest {
 
         runOnIdle {
             shelf = shelf.copy(
-                filters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD, FavoritesFilter.READING),
+                comicFilters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD, FavoritesFilter.READING),
                 favorites = listOf(caughtUp)
             )
         }
         onNodeWithText("没有未读完的漫画").assertIsDisplayed()
         runOnIdle {
             shelf = shelf.copy(
-                filters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD),
+                comicFilters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD),
                 favorites = listOf(reading, caughtUp)
             )
         }
@@ -378,6 +385,23 @@ class FavoritesSortUiTest {
         onNodeWithText("显示全部").performClick()
         onNodeWithText("在读作品").assertIsDisplayed()
         onNodeWithText("追平作品").assertIsDisplayed()
+
+        runOnIdle {
+            shelf = shelf.copy(
+                comicFilters = setOf(FavoritesFilter.UNREAD),
+                novels = listOf(
+                    com.rchdliang.copymanga_neo.domain.model.NovelShelfEntry(
+                        1,
+                        com.rchdliang.copymanga_neo.domain.model.NovelBook("novel-1", "轻小说作品", "", emptyList()),
+                        "two",
+                        "第二卷"
+                    )
+                )
+            )
+        }
+        onNodeWithText("轻小说").performClick()
+        onNodeWithText("轻小说作品").assertIsDisplayed()
+        onNodeWithText("筛选").assertIsDisplayed()
     }
 
     private fun ComposeUiTest.saveRender(name: String) {

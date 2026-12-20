@@ -99,9 +99,7 @@ class PortableUserDataBackup(private val storage: DocumentStorage) {
             if (raw != null) {
                 val limit = if (key == "reading-library.json") PortableBackupCodec.MAX_READING_BYTES else 16 * 1024 * 1024
                 require(raw.encodeToByteArray().size <= limit) { "单项用户数据过大" }
-                val decoded = DocumentEnvelope.decode(raw, "copymanga.document/$key",
-                    if (key == "shelf-reading.json") PortableShelfReading.SCHEMA_VERSION else 1,
-                    if (key == "shelf-reading.json") PortableShelfReading.migrations else emptyMap())
+                val decoded = decodeBackupEnvelope(key, raw)
                 val model = strict.decodeFromJsonElement(serializers.getValue(key), decoded.payload)
                 validateUserDataValue(key, model)
             }

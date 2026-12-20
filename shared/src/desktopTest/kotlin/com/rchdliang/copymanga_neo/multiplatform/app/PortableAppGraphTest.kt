@@ -195,7 +195,8 @@ class PortableAppGraphTest {
         val calls = AtomicInteger()
         val requested = CompletableDeferred<Unit>()
         val novelOffsets = mutableListOf<Int>()
-        graph.repositories.appSettings.setFavoritesSort(FavoritesSort.UPDATED).getOrThrow()
+        graph.repositories.appSettings.setFavoritesSort(FavoritesSort.UPDATED, novel = false).getOrThrow()
+        graph.repositories.appSettings.setFavoritesSort(FavoritesSort.UPDATED, novel = true).getOrThrow()
         val novelSorts = mutableListOf<FavoritesSort>()
         val comicSorts = java.util.Collections.synchronizedList(mutableListOf<FavoritesSort>())
         var failSecondPage = true
@@ -254,10 +255,13 @@ class PortableAppGraphTest {
         }
         val settings = graph.repositories.appSettings
         val savedSort = MutableStateFlow<FavoritesSort?>(null)
+        val savedNovelSort = MutableStateFlow<FavoritesSort?>(null)
         val savedKind = MutableStateFlow<Boolean?>(null)
         val observedSettings = object : com.rchdliang.copymanga_neo.domain.repository.AppSettingsRepository by settings {
-            override suspend fun setFavoritesSort(sort: FavoritesSort) =
-                settings.setFavoritesSort(sort).onSuccess { savedSort.value = sort }
+            override suspend fun setFavoritesSort(sort: FavoritesSort, novel: Boolean) =
+                settings.setFavoritesSort(sort, novel).onSuccess {
+                    if (novel) savedNovelSort.value = sort else savedSort.value = sort
+                }
             override suspend fun setFavoritesNovelSelected(selected: Boolean) =
                 settings.setFavoritesNovelSelected(selected).onSuccess { savedKind.value = selected }
         }
@@ -292,7 +296,7 @@ class PortableAppGraphTest {
             model.retryMoreNovels(); runCurrent()
             assertEquals(listOf(0, 1, 1, 2), novelOffsets)
             assertEquals(3, model.uiState.value.novels.size)
-            assertEquals(listOf(3, 2, 1), model.uiState.value.novels.map { it.collectId })
+            assertEquals(listOf(1, 2, 3), model.uiState.value.novels.map { it.collectId })
             assertEquals(listOf(3, 2, 1), model.uiState.value.favorites.map { it.uuid })
             model.selectSort(FavoritesSort.UPDATED)
             runCurrent()
@@ -324,38 +328,40 @@ class PortableAppGraphTest {
             model.enterSelectionMode(1)
             model.selectSort(FavoritesSort.READ)
             runCurrent()
-            model.uiState.first { !it.isLoading && it.favorites.isNotEmpty() }
-            assertEquals(FavoritesSort.READ, model.uiState.value.sort)
+            model.uiState.first { !it.novelsLoading && it.novels.isNotEmpty() }
+            assertEquals(FavoritesSort.READ, model.uiState.value.novelSort)
+            assertEquals(FavoritesSort.UPDATED, model.uiState.value.comicSort)
             assertFalse(model.uiState.value.isSelectionMode)
             assertTrue(model.uiState.value.selectedIds.isEmpty())
             assertEquals(listOf(0, 1, 1, 2, 0, 1, 2), novelOffsets)
             assertEquals(List(3) { FavoritesSort.READ }, novelSorts.takeLast(3))
-            assertEquals(listOf(FavoritesSort.UPDATED, FavoritesSort.READ), comicSorts.toList())
-            savedSort.first { it == FavoritesSort.READ }
-            assertEquals(FavoritesSort.READ, settings.getFavoritesSort().getOrThrow())
+            assertEquals(listOf(FavoritesSort.UPDATED), comicSorts.toList())
+            savedNovelSort.first { it == FavoritesSort.READ }
+            assertEquals(FavoritesSort.READ, settings.getFavoritesSort(novel = true).getOrThrow())
+            assertEquals(FavoritesSort.UPDATED, settings.getFavoritesSort(novel = false).getOrThrow())
             val completeComicRequests = calls.get()
             val completeNovelRequests = novelOffsets.size
             model.selectSort(FavoritesSort.READ_ASC)
             runCurrent()
-            assertEquals(listOf(3, 2, 1), model.uiState.value.favorites.map { it.uuid })
+            assertEquals(listOf(1, 2, 3), model.uiState.value.favorites.map { it.uuid })
             assertEquals(listOf(3, 2, 1), model.uiState.value.novels.map { it.collectId })
             assertEquals(completeComicRequests, calls.get())
             assertEquals(completeNovelRequests, novelOffsets.size)
-            savedSort.first { it == FavoritesSort.READ_ASC }
-            assertEquals(FavoritesSort.READ_ASC, settings.getFavoritesSort().getOrThrow())
+            savedNovelSort.first { it == FavoritesSort.READ_ASC }
+            assertEquals(FavoritesSort.READ_ASC, settings.getFavoritesSort(novel = true).getOrThrow())
             delayOldPage = true
             model.selectSort(FavoritesSort.UPDATED)
             runCurrent()
             oldPageWaiting.await()
             model.selectSort(FavoritesSort.ADDED)
             runCurrent()
-            model.uiState.first { !it.isLoading && it.favorites.isNotEmpty() }
+            model.uiState.first { !it.novelsLoading && it.novels.isNotEmpty() }
             val requestsBeforeOldResponse = novelOffsets.size
             releaseOldPage.complete(Unit)
             runCurrent()
             assertEquals(requestsBeforeOldResponse, novelOffsets.size)
             assertEquals(List(3) { FavoritesSort.ADDED }, novelSorts.takeLast(3))
-            assertEquals(FavoritesSort.ADDED, model.uiState.value.sort)
+            assertEquals(FavoritesSort.ADDED, model.uiState.value.novelSort)
             assertEquals(3, model.uiState.value.novels.size)
             assertFalse(model.uiState.value.novelsHaveMore)
             oldPageWaiting = CompletableDeferred()
@@ -376,12 +382,15 @@ class PortableAppGraphTest {
             assertEquals(listOf(3, 2, 1), model.uiState.value.novels.map { it.collectId })
             assertFalse(model.uiState.value.novelsHaveMore)
             assertEquals(FavoritesSort.UPDATED, novelSorts.last())
+            model.selectSort(FavoritesSort.UPDATED_ASC, com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesKind.COMIC)
+            runCurrent()
+            assertEquals(listOf(3, 2, 1), model.uiState.value.favorites.map { it.uuid })
             delayComicReply = true
             model.loadFavorites()
             runCurrent()
             comicReplyWaiting.await()
             val requestsDuringRefresh = calls.get()
-            model.selectSort(FavoritesSort.UPDATED)
+            model.selectSort(FavoritesSort.UPDATED, com.rchdliang.copymanga_neo.multiplatform.ui.favorites.FavoritesKind.COMIC)
             runCurrent()
             assertEquals(listOf(1, 2, 3), model.uiState.value.favorites.map { it.uuid })
             assertEquals(requestsDuringRefresh, calls.get())

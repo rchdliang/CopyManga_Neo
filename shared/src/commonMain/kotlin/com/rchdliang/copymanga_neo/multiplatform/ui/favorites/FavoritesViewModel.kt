@@ -52,8 +52,10 @@ data class FavoritesUiState(
     val selectedIds: Set<Int> = emptySet(),
     val isDeleting: Boolean = false,
     val selectedKind: FavoritesKind = FavoritesKind.COMIC,
-    val sort: FavoritesSort = FavoritesSort.ADDED,
-    val filters: Set<FavoritesFilter> = emptySet(),
+    val comicSort: FavoritesSort = FavoritesSort.ADDED,
+    val novelSort: FavoritesSort = FavoritesSort.ADDED,
+    val comicFilters: Set<FavoritesFilter> = emptySet(),
+    val novelFilters: Set<FavoritesFilter> = emptySet(),
     val novels: List<NovelShelfEntry> = emptyList(),
     val novelsLoading: Boolean = false,
     val novelsLoadingMore: Boolean = false,
@@ -78,11 +80,23 @@ data class FavoritesUiState(
     fun novelStatus(entry: NovelShelfEntry): ShelfReadingStatus =
         favoritesShelfStatus(novelReadingStates[entry.book.path], novelReadingProgress[entry.book.path]?.chapter.orEmpty())
 
+    val sort: FavoritesSort
+        get() = sortFor(selectedKind)
+
+    val filters: Set<FavoritesFilter>
+        get() = filtersFor(selectedKind)
+
+    fun sortFor(kind: FavoritesKind): FavoritesSort =
+        if (kind == FavoritesKind.NOVEL) novelSort else comicSort
+
+    fun filtersFor(kind: FavoritesKind): Set<FavoritesFilter> =
+        if (kind == FavoritesKind.NOVEL) novelFilters else comicFilters
+
     val visibleFavorites: List<FavoriteItem>
-        get() = if (filters.isEmpty()) favorites else favorites.filter { filters.matches(comicStatus(it)) }
+        get() = if (comicFilters.isEmpty()) favorites else favorites.filter { comicFilters.matches(comicStatus(it)) }
 
     val visibleNovels: List<NovelShelfEntry>
-        get() = if (filters.isEmpty()) novels else novels.filter { filters.matches(novelStatus(it)) }
+        get() = if (novelFilters.isEmpty()) novels else novels.filter { novelFilters.matches(novelStatus(it)) }
 }
 
 class FavoritesViewModel(
@@ -145,9 +159,11 @@ class FavoritesViewModel(
     private var refreshOnSelect: FavoritesKind? = null
     private var kindSelectedByUser = false
     private val kindWrites = Channel<FavoritesKind>(Channel.CONFLATED)
-    private val sortWrites = Channel<FavoritesSort>(Channel.CONFLATED)
+    private val comicSortWrites = Channel<FavoritesSort>(Channel.CONFLATED)
+    private val novelSortWrites = Channel<FavoritesSort>(Channel.CONFLATED)
     private val sortReady = CompletableDeferred<Unit>()
-    private var sortSelectedByUser = false
+    private var comicSortSelectedByUser = false
+    private var novelSortSelectedByUser = false
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         UiLog.e("FavoritesViewModel", "Unhandled coroutine exception", throwable)
@@ -196,18 +212,39 @@ class FavoritesViewModel(
     private var started = false
     init {
         viewModelScope.launch {
-            appSettings.getFavoritesSort().fold(
-                onSuccess = { sort ->
-                    if (!sortSelectedByUser) _uiState.update { it.copy(sort = sort) }
-                },
+            val loadedComic = appSettings.getFavoritesSort(novel = false).fold(
+                onSuccess = { it },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    UiLog.w("FavoritesViewModel", "读取书架排序失败", error)
+                    UiLog.w("FavoritesViewModel", "读取漫画书架排序失败", error)
+                    null
                 }
             )
+            val loadedNovel = appSettings.getFavoritesSort(novel = true).fold(
+                onSuccess = { it },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    UiLog.w("FavoritesViewModel", "读取轻小说书架排序失败", error)
+                    null
+                }
+            )
+            _uiState.update { state ->
+                state.copy(
+                    comicSort = if (!comicSortSelectedByUser && loadedComic != null) loadedComic else state.comicSort,
+                    novelSort = if (!novelSortSelectedByUser && loadedNovel != null) loadedNovel else state.novelSort
+                )
+            }
             sortReady.complete(Unit)
-            for (sort in sortWrites) {
-                appSettings.setFavoritesSort(sort).onFailure { error ->
+            launch {
+                for (sort in comicSortWrites) {
+                    appSettings.setFavoritesSort(sort, novel = false).onFailure { error ->
+                        if (error is CancellationException) throw error
+                        _uiState.update { it.copy(toastMessage = "书架排序保存失败") }
+                    }
+                }
+            }
+            for (sort in novelSortWrites) {
+                appSettings.setFavoritesSort(sort, novel = true).onFailure { error ->
                     if (error is CancellationException) throw error
                     _uiState.update { it.copy(toastMessage = "书架排序保存失败") }
                 }
@@ -253,7 +290,7 @@ class FavoritesViewModel(
                 refreshOnSelect = null
                 _uiState.value = FavoritesUiState(
                     isLoggedIn = loggedIn, isLoading = loggedIn, selectedKind = _uiState.value.selectedKind,
-                    sort = _uiState.value.sort
+                    comicSort = _uiState.value.comicSort, novelSort = _uiState.value.novelSort
                 )
                 if (loggedIn) {
                     refreshFavorites(showError = false)
@@ -289,46 +326,85 @@ class FavoritesViewModel(
         else loadFavorites()
     }
 
-    fun toggleFilter(filter: FavoritesFilter) {
+    fun toggleFilter(filter: FavoritesFilter, kind: FavoritesKind = _uiState.value.selectedKind) {
         val state = _uiState.value
         if (state.isSelectionMode || state.isDeleting) return
-        val next = toggleFavoritesFilter(state.filters, filter)
-        if (state.filters == next) return
-        _uiState.update { it.copy(filters = next) }
+        val current = state.filtersFor(kind)
+        val next = toggleFavoritesFilter(current, filter)
+        if (current == next) return
+        _uiState.update {
+            if (kind == FavoritesKind.NOVEL) it.copy(novelFilters = next)
+            else it.copy(comicFilters = next)
+        }
     }
 
-    /** 同一字段只反转本地列表；切换字段才重新请求云端顺序。 */
-    fun selectSort(sort: FavoritesSort) {
+    /** 同一字段只反转对应书架本地列表；切换字段只重新请求该类书架的云端顺序。 */
+    fun selectSort(sort: FavoritesSort, kind: FavoritesKind = _uiState.value.selectedKind) {
         val state = _uiState.value
-        if (state.isDeleting || state.sort == sort) return
-        sortSelectedByUser = true
-        sortWrites.trySend(sort)
-        if (state.sort.withDescending(sort.descending) == sort) {
+        if (state.isDeleting) return
+        if (kind == FavoritesKind.NOVEL) {
+            if (state.novelSort == sort) return
+            novelSortSelectedByUser = true
+            novelSortWrites.trySend(sort)
+            val clearSelection = state.selectedKind == FavoritesKind.NOVEL
+            if (state.novelSort.withDescending(sort.descending) == sort) {
+                _uiState.update {
+                    it.copy(
+                        novelSort = sort,
+                        novels = it.novels.reversed(),
+                        isSelectionMode = if (clearSelection) false else it.isSelectionMode,
+                        selectedIds = if (clearSelection) emptySet() else it.selectedIds
+                    )
+                }
+                return
+            }
+            novelLoadJob?.cancel()
+            novelLoadJob = null
+            novelOffset = 0
+            novelsLoaded = false
             _uiState.update {
                 it.copy(
-                    sort = sort, favorites = it.favorites.reversed(), novels = it.novels.reversed(),
-                    isSelectionMode = false, selectedIds = emptySet()
+                    novelSort = sort,
+                    novels = emptyList(),
+                    isSelectionMode = if (clearSelection) false else it.isSelectionMode,
+                    selectedIds = if (clearSelection) emptySet() else it.selectedIds,
+                    novelsLoading = false,
+                    novelsLoadingMore = false,
+                    novelsHaveMore = false,
+                    novelsError = null,
+                    novelLoadMoreError = null
                 )
             }
-            return
-        }
-        loadJob?.cancel()
-        novelLoadJob?.cancel()
-        loadJob = null
-        novelLoadJob = null
-        novelOffset = 0
-        novelsLoaded = false
-        _uiState.update {
-            it.copy(
-                sort = sort, favorites = emptyList(), novels = emptyList(),
-                isSelectionMode = false, selectedIds = emptySet(),
-                isLoading = false, novelsLoading = false, novelsLoadingMore = false,
-                novelsHaveMore = false, error = null, novelsError = null, novelLoadMoreError = null
-            )
-        }
-        if (started) {
-            loadFavorites()
-            loadNovels()
+            if (started) loadNovels()
+        } else {
+            if (state.comicSort == sort) return
+            comicSortSelectedByUser = true
+            comicSortWrites.trySend(sort)
+            val clearSelection = state.selectedKind == FavoritesKind.COMIC
+            if (state.comicSort.withDescending(sort.descending) == sort) {
+                _uiState.update {
+                    it.copy(
+                        comicSort = sort,
+                        favorites = it.favorites.reversed(),
+                        isSelectionMode = if (clearSelection) false else it.isSelectionMode,
+                        selectedIds = if (clearSelection) emptySet() else it.selectedIds
+                    )
+                }
+                return
+            }
+            loadJob?.cancel()
+            loadJob = null
+            _uiState.update {
+                it.copy(
+                    comicSort = sort,
+                    favorites = emptyList(),
+                    isSelectionMode = if (clearSelection) false else it.isSelectionMode,
+                    selectedIds = if (clearSelection) emptySet() else it.selectedIds,
+                    isLoading = false,
+                    error = null
+                )
+            }
+            if (started) loadFavorites()
         }
     }
 
@@ -345,7 +421,7 @@ class FavoritesViewModel(
     /** 顺序读取所有分页以统计完整角标；保留已显示作品，追加失败只重试失败页。 */
     private fun loadNovels(append: Boolean = false) {
         if (!_uiState.value.isLoggedIn || _uiState.value.isDeleting || novelLoadJob?.isActive == true) return
-        if (!append) novelPaginationSort = _uiState.value.sort
+        if (!append) novelPaginationSort = _uiState.value.novelSort
         val sort = novelPaginationSort
         _uiState.update {
             it.copy(
@@ -377,7 +453,7 @@ class FavoritesViewModel(
                 novelsLoaded = true
                 val hasMore = page.hasMore && page.nextOffset > requestedOffset
                 _uiState.update {
-                    val reversed = it.sort.descending != sort.descending
+                    val reversed = it.novelSort.descending != sort.descending
                     val entries = if (reversed) page.entries.reversed() else page.entries
                     it.copy(
                         novelsLoading = false, novelsLoadingMore = hasMore,
@@ -436,7 +512,7 @@ class FavoritesViewModel(
 
     private fun refreshFavorites(showError: Boolean) {
         if (!_uiState.value.isLoggedIn || loadJob?.isActive == true) return
-        val sort = _uiState.value.sort
+        val sort = _uiState.value.comicSort
 
         loadJob = viewModelScope.launch(exceptionHandler) {
             val session = sessions.getReadingSessionSync()
@@ -458,7 +534,7 @@ class FavoritesViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            favorites = if (it.sort.descending == sort.descending) favorites else favorites.reversed(),
+                            favorites = if (it.comicSort.descending == sort.descending) favorites else favorites.reversed(),
                             // 空收藏不是错误，不设置 error 以避免显示重试按钮
                             error = null
                         )

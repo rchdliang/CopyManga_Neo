@@ -69,17 +69,22 @@ class FavoritesReadingStateTest {
         val caughtUpRecord = ShelfReadingRecord(ShelfReadingKey("owner", RequestMode.WEB, "comic", "caught-up"))
             .read("two", "第二章", true, 1).observeCatalog(chapters)
 
+        val novel = NovelShelfEntry(1, NovelBook("novel", "Novel", "", emptyList()), "two", "第二卷")
         val base = FavoritesUiState(
             isLoggedIn = true,
             favorites = listOf(unread, reading, updated, caughtUp),
+            novels = listOf(novel),
             comicReadingStates = mapOf("updated" to updatedRecord, "caught-up" to caughtUpRecord)
         )
-        assertEquals(listOf("unread", "reading", "updated", "caught-up"), base.copy(filters = emptySet()).visibleFavorites.map { it.comic.pathWord })
-        assertEquals(listOf("unread"), base.copy(filters = setOf(FavoritesFilter.UNREAD)).visibleFavorites.map { it.comic.pathWord })
-        assertEquals(listOf("reading"), base.copy(filters = setOf(FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
-        assertEquals(listOf("updated"), base.copy(filters = setOf(FavoritesFilter.UPDATED)).visibleFavorites.map { it.comic.pathWord })
-        assertEquals(listOf("caught-up"), base.copy(filters = setOf(FavoritesFilter.CAUGHT_UP)).visibleFavorites.map { it.comic.pathWord })
-        assertEquals(listOf("unread", "reading"), base.copy(filters = setOf(FavoritesFilter.UNREAD, FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("unread", "reading", "updated", "caught-up"), base.copy(comicFilters = emptySet()).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("unread"), base.copy(comicFilters = setOf(FavoritesFilter.UNREAD)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("reading"), base.copy(comicFilters = setOf(FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("updated"), base.copy(comicFilters = setOf(FavoritesFilter.UPDATED)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("caught-up"), base.copy(comicFilters = setOf(FavoritesFilter.CAUGHT_UP)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("unread", "reading"), base.copy(comicFilters = setOf(FavoritesFilter.UNREAD, FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("novel"), base.copy(comicFilters = setOf(FavoritesFilter.UNREAD)).visibleNovels.map { it.book.path })
+        assertEquals(emptyList(), base.copy(novelFilters = setOf(FavoritesFilter.UPDATED)).visibleNovels)
+        assertEquals(listOf("unread", "reading", "updated", "caught-up"), base.copy(novelFilters = setOf(FavoritesFilter.UPDATED)).visibleFavorites.map { it.comic.pathWord })
 
         var toggled = emptySet<FavoritesFilter>()
         toggled = toggleFavoritesFilter(toggled, FavoritesFilter.UPDATED)

@@ -34,7 +34,8 @@ interface AppSettingsRepository {
     suspend fun setSearchCompactLayout(keywordSearch: Boolean, compact: Boolean): Result<Unit>
     suspend fun getFavoritesNovelSelected(): Result<Boolean>
     suspend fun setFavoritesNovelSelected(selected: Boolean): Result<Unit>
-    suspend fun getFavoritesSort(): Result<FavoritesSort>
-    suspend fun setFavoritesSort(sort: FavoritesSort): Result<Unit>
+    /** 漫画与轻小说书架分别保存排序偏好。 */
+    suspend fun getFavoritesSort(novel: Boolean = false): Result<FavoritesSort>
+    suspend fun setFavoritesSort(sort: FavoritesSort, novel: Boolean = false): Result<Unit>
     suspend fun resetDefaults(): Result<Unit>
 }

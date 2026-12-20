@@ -59,17 +59,47 @@ class PortableAppSettingsTest {
         val documents = Documents()
         for (stored in listOf("{}", """{"favoritesOrdering":"unknown"}""")) {
             documents.values["app-settings.json"] = stored
+            val loaded = PortableAppSettings(documents)
             assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.ADDED,
-                PortableAppSettings(documents).getFavoritesSort().getOrThrow())
+                loaded.getFavoritesSort(novel = false).getOrThrow())
+            assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.ADDED,
+                loaded.getFavoritesSort(novel = true).getOrThrow())
         }
+        val key = "app-settings.json"
+        val original = """{"format":"copymanga.document/app-settings.json","schemaVersion":1,"payload":{"favoritesOrdering":"-datetime_updated"}}"""
+        documents.values[key] = original
+        val theme = PortableAppSettings.readStartupThemeMode(documents)
+        assertEquals(original, documents.values[key])
+        val legacy = PortableAppSettings(documents)
+        assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.UPDATED,
+            legacy.getFavoritesSort(novel = false).getOrThrow())
+        assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.UPDATED,
+            legacy.getFavoritesSort(novel = true).getOrThrow())
+        val migrated = documents.values.getValue(key)
+        assertFalse("\"favoritesOrdering\"" in migrated)
+        assertEquals(original, documents.values["$key.before-v2"])
+        assertEquals(theme, PortableAppSettings.readStartupThemeMode(documents))
+        val backup = readBackupDocument<AppPreferenceDocument>(key, original)
+        assertEquals("-datetime_updated", backup.comicFavoritesOrdering)
+        assertEquals("-datetime_updated", backup.novelFavoritesOrdering)
+        assertEquals(backup, readBackupDocument<AppPreferenceDocument>(key, migrated))
+
         val settings = PortableAppSettings(documents)
         for (sort in com.rchdliang.copymanga_neo.domain.model.FavoritesSort.entries) {
-            settings.setFavoritesSort(sort).getOrThrow()
-            assertEquals(sort, PortableAppSettings(documents).getFavoritesSort().getOrThrow())
+            settings.setFavoritesSort(sort, novel = false).getOrThrow()
+            assertEquals(sort, PortableAppSettings(documents).getFavoritesSort(novel = false).getOrThrow())
         }
+        settings.setFavoritesSort(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.READ, novel = false).getOrThrow()
+        settings.setFavoritesSort(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.UPDATED_ASC, novel = true).getOrThrow()
+        val restored = PortableAppSettings(documents)
+        assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.READ, restored.getFavoritesSort(novel = false).getOrThrow())
+        assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.UPDATED_ASC, restored.getFavoritesSort(novel = true).getOrThrow())
+
         settings.resetDefaults().getOrThrow()
         assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.ADDED,
-            PortableAppSettings(documents).getFavoritesSort().getOrThrow())
+            PortableAppSettings(documents).getFavoritesSort(novel = false).getOrThrow())
+        assertEquals(com.rchdliang.copymanga_neo.domain.model.FavoritesSort.ADDED,
+            PortableAppSettings(documents).getFavoritesSort(novel = true).getOrThrow())
     }
 
     @Test fun bookshelfTabSurvivesRestartAndDefaultsToComicsForExistingSettings() = runTest {

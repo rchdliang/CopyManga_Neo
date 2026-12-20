@@ -6,6 +6,9 @@ import com.rchdliang.copymanga_neo.domain.reading.ImportRollbackPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -19,21 +22,37 @@ internal data class AppPreferenceDocument(
     val compactSearch: Boolean = false,
     val compactDiscovery: Boolean = false,
     val favoritesNovelSelected: Boolean = false,
-    val favoritesOrdering: String = FavoritesSort.ADDED.ordering,
+    val comicFavoritesOrdering: String = FavoritesSort.ADDED.ordering,
+    val novelFavoritesOrdering: String = FavoritesSort.ADDED.ordering,
     val chineseDefaultInitialized: Boolean = false
 )
 
 class PortableAppSettings(private val storage: DocumentStorage) : AppSettingsRepository {
     companion object {
+        internal const val SCHEMA_VERSION = 2
+        internal val migrations: Map<Int, (JsonElement) -> JsonElement> = mapOf(
+            1 to { payload ->
+                val fields = payload.jsonObject.toMutableMap()
+                fields.remove("favoritesOrdering")?.let { ordering ->
+                    fields["comicFavoritesOrdering"] = ordering
+                    fields["novelFavoritesOrdering"] = ordering
+                }
+                JsonObject(fields)
+            }
+        )
+
         /** Read only the startup palette; graph creation owns recovery, migration and errors. */
         suspend fun readStartupThemeMode(storage: DocumentStorage): AppThemeMode {
             val raw = storage.read("app-settings.json") ?: return AppThemeMode.SYSTEM
-            val payload = DocumentEnvelope.decode(raw, "copymanga.document/app-settings.json", 1, emptyMap()).payload
+            val payload = DocumentEnvelope.decode(raw, "copymanga.document/app-settings.json", SCHEMA_VERSION, migrations).payload
             return storageJson.decodeFromJsonElement(AppPreferenceDocument.serializer(), payload).app.themeMode
         }
     }
 
-    private val document = DocumentStore(storage, "app-settings.json", AppPreferenceDocument.serializer(), AppPreferenceDocument())
+    private val document = DocumentStore(
+        storage, "app-settings.json", AppPreferenceDocument.serializer(), AppPreferenceDocument(),
+        schemaVersion = SCHEMA_VERSION, migrations = migrations
+    )
     override val settings: Flow<AppSettings> = document.state.map { it.app.copy(comicImageConcurrency = it.app.comicImageConcurrency.coerceIn(1, 10), comicDownloadLimitKiB = it.app.comicDownloadLimitKiB.coerceAtLeast(0)) }
     suspend fun initialize() = document.ensureLoaded()
     override suspend fun setAutoCheckUpdates(enabled: Boolean) = document.update { it.copy(app = it.app.copy(autoCheckUpdates = enabled)) }
@@ -91,11 +110,13 @@ class PortableAppSettings(private val storage: DocumentStorage) : AppSettingsRep
     override suspend fun setFavoritesNovelSelected(selected: Boolean) = document.update {
         it.copy(favoritesNovelSelected = selected)
     }
-    override suspend fun getFavoritesSort(): Result<FavoritesSort> = document.ensureLoaded().map {
-        FavoritesSort.fromOrdering(document.state.value.favoritesOrdering)
+    override suspend fun getFavoritesSort(novel: Boolean): Result<FavoritesSort> = document.ensureLoaded().map {
+        val state = document.state.value
+        FavoritesSort.fromOrdering(if (novel) state.novelFavoritesOrdering else state.comicFavoritesOrdering)
     }
-    override suspend fun setFavoritesSort(sort: FavoritesSort) = document.update {
-        it.copy(favoritesOrdering = sort.ordering)
+    override suspend fun setFavoritesSort(sort: FavoritesSort, novel: Boolean) = document.update {
+        if (novel) it.copy(novelFavoritesOrdering = sort.ordering)
+        else it.copy(comicFavoritesOrdering = sort.ordering)
     }
     override suspend fun resetDefaults() = document.update { AppPreferenceDocument(chineseDefaultInitialized = true) }
 }

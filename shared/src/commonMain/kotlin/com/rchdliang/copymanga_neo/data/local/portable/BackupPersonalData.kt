@@ -24,14 +24,27 @@ internal val personalKeys = mapOf(
     BackupScope.HISTORY to setOf(libraryFile, progressFile, shelfFile)
 )
 
+private fun backupSchemaVersion(key: String) = when (key) {
+    shelfFile -> PortableShelfReading.SCHEMA_VERSION
+    appFile -> PortableAppSettings.SCHEMA_VERSION
+    else -> 1
+}
+
+internal fun decodeBackupEnvelope(key: String, raw: String): DocumentEnvelope.Decoded {
+    val migrations = when (key) {
+        shelfFile -> PortableShelfReading.migrations
+        appFile -> PortableAppSettings.migrations
+        else -> emptyMap()
+    }
+    return DocumentEnvelope.decode(raw, "copymanga.document/$key", backupSchemaVersion(key), migrations)
+}
+
 internal inline fun <reified T> readBackupDocument(key: String, raw: String): T {
-    val version = if (key == shelfFile) PortableShelfReading.SCHEMA_VERSION else 1
-    val migrations = if (key == shelfFile) PortableShelfReading.migrations else emptyMap()
-    val payload = DocumentEnvelope.decode(raw, "copymanga.document/$key", version, migrations).payload
+    val payload = decodeBackupEnvelope(key, raw).payload
     return backupJson.decodeFromJsonElement(payload)
 }
 internal inline fun <reified T> backupDocument(key: String, value: T): String = DocumentEnvelope.encode(
-    "copymanga.document/$key", if (key == shelfFile) PortableShelfReading.SCHEMA_VERSION else 1,
+    "copymanga.document/$key", backupSchemaVersion(key),
     backupJson.encodeToJsonElement(value)
 )
 
