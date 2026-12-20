@@ -349,7 +349,7 @@ fun FavoritesContent(
                             val compactCard = ShelfGrid.usesCompactOverlay(maxWidth)
                             MouseDragLazyVerticalGrid(
                                 state = activeGrid,
-                                columns = GridCells.Adaptive(ShelfGrid.minWidth),
+                                columns = GridCells.Adaptive(ShelfGrid.minWidth(maxWidth)),
                                 contentPadding = PaddingValues(
                                     start = ShelfGrid.sidePadding,
                                     end = ShelfGrid.sidePadding,

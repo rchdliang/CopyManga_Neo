@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -47,7 +48,9 @@ internal data class ComicExpansion(
     val subtitle: String?, val status: String?, val bounds: Rect, val onClick: () -> Unit,
     val novel: NovelBook? = null, val rank: Int? = null, val coverKind: DownloadKind? = null,
     val showCoverLabels: Boolean = true,
-    val compactOverlay: Boolean = false
+    val compactOverlay: Boolean = false,
+    val statusColor: Color = Color.Unspecified,
+    val statusContainerColor: Color = Color.Unspecified
 )
 
 internal data class ComicPresentationContext(
@@ -185,6 +188,9 @@ internal fun BookPresentationHost(
                         },
                         subtitle = selected.subtitle,
                         statusText = selected.status,
+                        statusColor = if (selected.statusColor != Color.Unspecified) selected.statusColor
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        statusContainerColor = selected.statusContainerColor,
                         rank = selected.rank,
                         coverKind = selected.coverKind,
                         comicPathWord = selected.path,

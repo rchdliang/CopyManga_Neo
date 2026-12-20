@@ -23,6 +23,7 @@ fun NovelTransitionCard(
     selectionMode: Boolean = false,
     statusText: String? = null,
     statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    statusContainerColor: Color = Color.Unspecified,
     showExpandedCoverLabels: Boolean = true,
     compactOverlay: Boolean = false
 ) {
@@ -32,6 +33,7 @@ fun NovelTransitionCard(
         subtitle = book.authors.joinToString(" / ") { it.name }.ifBlank { "作者信息暂缺" },
         statusText = statusText,
         statusColor = statusColor,
+        statusContainerColor = statusContainerColor,
         sharedTransitionKey = if (selectionMode) null else "novel:$source:${book.path}",
         comicPathWord = novelTransitionPath(book.path),
         enableExpansion = !selectionMode && onLongClick == null,

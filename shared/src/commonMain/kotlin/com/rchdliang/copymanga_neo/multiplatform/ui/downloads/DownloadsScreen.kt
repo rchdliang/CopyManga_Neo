@@ -255,14 +255,15 @@ internal fun DownloadsContent(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        val compactCard = ShelfGrid.usesCompactOverlay(maxWidth.coerceAtMost(1120.dp))
+        val effectiveWidth = maxWidth.coerceAtMost(1120.dp)
+        val compactCard = ShelfGrid.usesCompactOverlay(effectiveWidth)
         BackHandler(enabled = uiState.isSelectionMode, isTransient = true) {
             onExitSelectionMode()
         }
 
         MouseDragLazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(ShelfGrid.minWidth),
+            columns = GridCells.Adaptive(ShelfGrid.minWidth(effectiveWidth)),
             modifier = Modifier
                 .widthIn(max = 1120.dp)
                 .fillMaxSize(),

@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.LocalPlatformContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ fun ComicCard(
     subtitle: String? = null,
     statusText: String? = null,
     statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    statusContainerColor: Color = Color.Unspecified,
     isSelected: Boolean = false,
     sharedTransitionKey: String? = null,
     comicPathWord: String? = sharedTransitionKey,
@@ -149,7 +151,9 @@ fun ComicCard(
                                 instance, comicPathWord, name, cover,
                                 subtitle, statusText, bounds, transitionOnClick, novelPreview, rank, coverKind,
                                 showCoverLabels = showExpandedCoverLabels,
-                                compactOverlay = compactOverlay
+                                compactOverlay = compactOverlay,
+                                statusColor = statusColor,
+                                statusContainerColor = statusContainerColor
                             )
                         )
                     }
@@ -183,12 +187,12 @@ fun ComicCard(
             )
 
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     if (compactOverlay) Modifier.padding(horizontal = 5.dp, vertical = 4.dp)
-                    else Modifier.padding(8.dp)
+                    else Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = metadataText(name),
@@ -200,7 +204,7 @@ fun ComicCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     subtitle?.takeUnless { blocked }?.let { sub ->
-                        Spacer(Modifier.height(if (compactOverlay) 2.dp else 4.dp))
+                        Spacer(Modifier.height(if (compactOverlay) 2.dp else 3.dp))
                         Text(
                             text = sub,
                             maxLines = 1,
@@ -212,14 +216,31 @@ fun ComicCard(
                     }
 
                     statusText?.takeUnless { blocked }?.let { status ->
-                        Spacer(Modifier.height(if (compactOverlay) 1.dp else 2.dp))
-                        Text(
-                            text = metadataText(status),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusColor
-                        )
+                        Spacer(Modifier.height(if (compactOverlay) 2.dp else 3.dp))
+                        if (statusContainerColor != Color.Unspecified) {
+                            Surface(
+                                color = statusContainerColor,
+                                shape = MaterialTheme.shapes.extraSmall
+                            ) {
+                                Text(
+                                    text = metadataText(status),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = statusColor,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = metadataText(status),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor
+                            )
+                        }
                     }
                 }
             }

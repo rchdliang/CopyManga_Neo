@@ -76,6 +76,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelTransitionCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TopicCard
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCardMinWidth
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
@@ -598,8 +599,8 @@ private fun rememberHomeBookCardWidth(
 }
 
 /** 漫画和小说预览使用相同的封面尺寸与列数。 */
-private fun homeBookColumns(width: Dp, spacing: Dp = 8.dp): Int =
-    floor(((width + spacing) / (120.dp + spacing)).toDouble()).toInt().coerceAtLeast(3)
+private fun homeBookColumns(width: Dp, spacing: Dp = 8.dp, compact: Boolean = false): Int =
+    floor(((width + spacing) / (comicCardMinWidth(compact) + spacing)).toDouble()).toInt().coerceAtLeast(3)
 
 /** 完成且无内容、无后续页的分区不保留空骨架；分页对象存在本身不代表还有内容。 */
 private fun showHomeSection(
@@ -653,7 +654,7 @@ private fun HomeComicSection(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
             val cardSpacing = homeSectionCardSpacing(compact)
-            val visibleCards = homeBookColumns(contentWidth, cardSpacing)
+            val visibleCards = homeBookColumns(contentWidth, cardSpacing, compact)
             val cardWidth = rememberHomeBookCardWidth(
                 constraints.maxWidth,
                 sectionHorizontalPadding,
@@ -1260,7 +1261,7 @@ private fun HomeNovelSection(
             state.books.isNotEmpty() || state.loading -> BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
                 val cardSpacing = homeSectionCardSpacing(compact)
-                val count = homeBookColumns(contentWidth, cardSpacing)
+                val count = homeBookColumns(contentWidth, cardSpacing, compact)
                 val width = rememberHomeBookCardWidth(
                     constraints.maxWidth,
                     sectionHorizontalPadding,

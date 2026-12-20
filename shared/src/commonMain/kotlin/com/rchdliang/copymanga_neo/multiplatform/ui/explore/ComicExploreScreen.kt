@@ -198,7 +198,7 @@ fun ComicExploreContent(
                 val columns = if (topicsOnly) ((maxWidth - 32.dp) / 360.dp).toInt().coerceAtLeast(1)
                 else if (state.topic != null) ((maxWidth - 16.dp) / 152.dp).toInt().coerceAtLeast(2)
                 else if (horizontalCards) ((maxWidth - 32.dp) / 340.dp).toInt().coerceAtLeast(1)
-                else comicGridColumns(maxWidth - horizontalPadding * 2, horizontalSpacing)
+                else comicGridColumns(maxWidth - horizontalPadding * 2, horizontalSpacing, compactWindow)
                 val cardWidth = (maxWidth - horizontalPadding * 2 - horizontalSpacing * (columns - 1)) / columns
                 val compactCard = isCompactComicCard(cardWidth, compactWindow)
                 ActiveRouteLaunchedEffect(

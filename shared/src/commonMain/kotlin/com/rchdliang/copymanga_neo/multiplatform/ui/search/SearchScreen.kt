@@ -483,7 +483,7 @@ internal fun ComicResultsGrid(
         val compactWindow = isCompactComicWindow(maxWidth)
         val horizontalPadding = if (state.compactLayout && compactWindow) 10.dp else 16.dp
         val gridSpacing = if (state.compactLayout && compactWindow) 6.dp else 12.dp
-        val columnCount = if (state.compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing) else 1
+        val columnCount = if (state.compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing, compactWindow) else 1
         val cardWidth = (maxWidth - horizontalPadding * 2 - gridSpacing * (columnCount - 1)) / columnCount
         val compactCard = isCompactComicCard(cardWidth, compactWindow)
         val columns = if (state.compactLayout) GridCells.Fixed(columnCount)

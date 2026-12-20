@@ -126,7 +126,7 @@ private fun NovelDiscovery(
             val compactWindow = isCompactComicWindow(maxWidth)
             val horizontalPadding = if (compactLayout && compactWindow) 10.dp else 16.dp
             val gridSpacing = if (compactLayout && compactWindow) 6.dp else 12.dp
-            val columnCount = if (compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing) else 1
+            val columnCount = if (compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing, compactWindow) else 1
             val cardWidth = (maxWidth - horizontalPadding * 2 - gridSpacing * (columnCount - 1)) / columnCount
             val compactCard = isCompactComicCard(cardWidth, compactWindow)
             MouseDragLazyVerticalGrid(
