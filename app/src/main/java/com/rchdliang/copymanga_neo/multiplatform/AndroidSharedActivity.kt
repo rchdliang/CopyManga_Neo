@@ -28,6 +28,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import com.rchdliang.copymanga_neo.multiplatform.app.AppPlatforms
 import com.rchdliang.copymanga_neo.multiplatform.app.CopyMangaApp
+import com.rchdliang.copymanga_neo.multiplatform.app.ExternalLink
 import com.rchdliang.copymanga_neo.multiplatform.app.portableReleaseBuildInfo
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
 import com.rchdliang.copymanga_neo.multiplatform.app.storageMigrationStatus
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 class AndroidSharedActivity : ComponentActivity() {
     private lateinit var host: AndroidPlatformHost
     private var openDownloads by mutableStateOf(false)
+    private var externalLink by mutableStateOf<ExternalLink?>(null)
     private var retryExportId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +69,14 @@ class AndroidSharedActivity : ComponentActivity() {
         host.attach(this)
         openDownloads = savedInstanceState?.getBoolean("openDownloads")
             ?: (intent.action == DownloadNotifications.OPEN_DOWNLOADS)
+        externalLink = if (savedInstanceState != null) {
+            ExternalLink.of(
+                savedInstanceState.getString("linkKind"),
+                savedInstanceState.getString("linkPath")
+            )
+        } else {
+            intent.externalLink()
+        }
         retryExportId =
             if (savedInstanceState != null) savedInstanceState.getString("retryExportId")
             else intent.takeIf { it.action == ComicExportService.RETRY }
@@ -196,6 +206,7 @@ class AndroidSharedActivity : ComponentActivity() {
             CopyMangaApp(
                 graph.repositories, platforms, viewModelStoreOwner = this,
                 openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false },
+                externalLink = externalLink, onExternalLinkConsumed = { externalLink = null },
                 retryExportId = retryExportId, onExportRetryConsumed = { retryExportId = null },
                 preloadHomeOnLaunch = savedInstanceState == null && intent.action == Intent.ACTION_MAIN,
                 onFirstDestinationDrawn = { firstDestinationDrawn.complete(Unit) }
@@ -208,13 +219,24 @@ class AndroidSharedActivity : ComponentActivity() {
         setIntent(intent)
         when (intent.action) {
             DownloadNotifications.OPEN_DOWNLOADS -> openDownloads = true
+            ExternalLinkActivity.OPEN_LINK -> externalLink = intent.externalLink()
             ComicExportService.RETRY -> retryExportId =
                 intent.getStringExtra(ComicExportService.TASK_ID)
         }
     }
 
+    private fun Intent.externalLink(): ExternalLink? =
+        if (action == ExternalLinkActivity.OPEN_LINK) {
+            ExternalLink.of(
+                getStringExtra(ExternalLinkActivity.EXTRA_KIND),
+                getStringExtra(ExternalLinkActivity.EXTRA_PATH)
+            )
+        } else null
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("openDownloads", openDownloads)
+        outState.putString("linkKind", externalLink?.kind)
+        outState.putString("linkPath", externalLink?.path)
         outState.putString("retryExportId", retryExportId)
         super.onSaveInstanceState(outState)
     }

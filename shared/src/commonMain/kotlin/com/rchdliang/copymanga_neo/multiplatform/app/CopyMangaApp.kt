@@ -199,6 +199,8 @@ fun CopyMangaApp(
     viewModelStoreOwner: ViewModelStoreOwner? = LocalViewModelStoreOwner.current,
     openDownloads: Boolean = false,
     onDownloadsOpened: () -> Unit = {},
+    externalLink: ExternalLink? = null,
+    onExternalLinkConsumed: () -> Unit = {},
     retryExportId: String? = null,
     onExportRetryConsumed: () -> Unit = {},
     preloadHomeOnLaunch: Boolean = false,
@@ -272,6 +274,15 @@ fun CopyMangaApp(
     platforms.notifications?.let { DownloadNotificationPermission(downloads.isNotEmpty() || exportState.running, it) }
     LaunchedEffect(openDownloads, navigation.ready) {
         if (openDownloads && navigation.ready) { navigation.select(MainTab.DOWNLOADS); onDownloadsOpened() }
+    }
+    LaunchedEffect(externalLink, navigation.ready) {
+        val link = externalLink ?: return@LaunchedEffect
+        if (!navigation.ready) return@LaunchedEffect
+        when (link) {
+            is ExternalLink.Comic -> navigation.comic(link.path)
+            is ExternalLink.Novel -> navigation.novel(link.path)
+        }
+        onExternalLinkConsumed()
     }
     LaunchedEffect(retryExportId) {
         retryExportId?.let { exports.retry(it); onExportRetryConsumed() }

@@ -48,6 +48,66 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.CopyManga_Neo" />
+        <activity
+            android:name=".multiplatform.ExternalLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="copy3000.com" />
+                <data android:host="*.copy3000.com" />
+                <data android:host="copy4000.com" />
+                <data android:host="*.copy4000.com" />
+                <data android:host="copy2000.com" />
+                <data android:host="*.copy2000.com" />
+                <data android:host="copy20.com" />
+                <data android:host="*.copy20.com" />
+                <data android:host="2024copy.com" />
+                <data android:host="*.2024copy.com" />
+                <data android:host="2025copy.com" />
+                <data android:host="*.2025copy.com" />
+                <data android:host="2026copy.com" />
+                <data android:host="*.2026copy.com" />
+                <data android:host="mangacopy.com" />
+                <data android:host="*.mangacopy.com" />
+                <data android:host="copymanga.com" />
+                <data android:host="*.copymanga.com" />
+                <data android:host="copymanga.org" />
+                <data android:host="*.copymanga.org" />
+                <data android:host="copymanga.net" />
+                <data android:host="*.copymanga.net" />
+                <data android:host="copymanga.info" />
+                <data android:host="*.copymanga.info" />
+                <data android:host="copymanga.site" />
+                <data android:host="*.copymanga.site" />
+                <data android:host="copymanga.tv" />
+                <data android:host="*.copymanga.tv" />
+                <data android:pathPrefix="/comic/" />
+                <data android:pathPrefix="/book/" />
+                <data android:pathPrefix="/h5/details/comic/" />
+                <data android:pathPrefix="/h5/details/book/" />
+                <data android:pathPrefix="/h5/comicContent/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="copymanganeo" android:host="comic" />
+                <data android:scheme="copymanganeo" android:host="book" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- Preserve the original launcher component, including existing pinned shortcuts. -->
         <activity-alias
             android:name=".MainActivity"
