@@ -1,4 +1,6 @@
+from contextlib import redirect_stdout
 import importlib.util
+from io import StringIO
 from pathlib import Path
 import plistlib
 import tempfile
@@ -47,7 +49,10 @@ class AppConfigTests(unittest.TestCase):
 
     def test_web_only_build_still_requires_an_artifact(self):
         apk = self.archive("web.apk", "classes.dex", b"web-only")
-        config.verify("android", apk, "")
+        # Keep this simulated warning out of the runner's workflow command stream.
+        with redirect_stdout(StringIO()) as output:
+            config.verify("android", apk, "")
+        self.assertEqual(output.getvalue(), "::warning::Web-only build, skipping App mode configuration check\n")
         with self.assertRaises(ValueError):
             config.verify("android", apk, "invalid")
 
