@@ -4,6 +4,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.app.LocalRailTransition
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
 import com.rchdliang.copymanga_neo.multiplatform.app.startupLayout
@@ -65,7 +66,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.Author
@@ -229,7 +232,7 @@ fun HomeContent(
     val awaitingComics = uiState.error == null && (uiState.isLoading || !uiState.filterReady)
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val compact = isCompactComicWindow(windowWidth)
-    val outerHorizontalPadding = if (compact) 8.dp else 16.dp
+    val outerHorizontalPadding = homeOuterPadding(compact)
 
     Column(modifier = modifier.fillMaxSize().startupLayout(trace, "home")) {
         SearchEntryBar(
@@ -579,23 +582,59 @@ private fun HomeSectionContainer(
     }
 }
 
+private fun homeOuterPadding(compact: Boolean) = if (compact) 8.dp else 16.dp
+
 private fun homeSectionHorizontalPadding(compact: Boolean): Dp =
     if (compact) 8.dp else 12.dp
 
 private fun homeSectionCardSpacing(compact: Boolean): Dp =
     if (compact) 8.dp else 12.dp
 
+private data class HomeRowLayout(val count: Int, val width: Dp)
+
 @Composable
-private fun rememberHomeBookCardWidth(
+private fun homeRowLayout(
+    sectionPx: Int,
+    horizontalPadding: Dp,
+    cardSpacing: Dp,
+    compact: Boolean,
+    topicCount: Int? = null
+): HomeRowLayout {
+    val density = LocalDensity.current
+    val rail = LocalRailTransition.current
+    fun layout(px: Int) = with(density) {
+        val content = (px.toDp() - horizontalPadding * 2).coerceAtLeast(0.dp)
+        val count = if (topicCount == null) homeBookColumns(content, cardSpacing, compact)
+            else ((content + cardSpacing) / 280.dp).toInt().coerceAtLeast(1)
+        val width = if (count == 1 && topicCount != null && topicCount > 1)
+            (content * 0.9f).coerceAtMost(360.dp)
+        else homeBookCardWidth(px, horizontalPadding, cardSpacing, count)
+        HomeRowLayout(count, width)
+    }
+    if (rail == null) return layout(sectionPx)
+    return with(density) {
+        val total = rail.availablePx - 2 * homeOuterPadding(compact).roundToPx()
+        val startPx = total - rail.collapsed.roundToPx()
+        val endPx = total - rail.expanded.roundToPx()
+        val (start, end) = remember(startPx, endPx, density, compact, topicCount) {
+            layout(startPx) to layout(endPx)
+        }
+        // LazyRow 可能晚一帧获得新约束，以实际让出的像素作为同一动画的进度。
+        val fraction = ((startPx - sectionPx).toFloat() / (startPx - endPx)).coerceIn(0f, 1f)
+        HomeRowLayout(if (rail.expanding) end.count else start.count, lerp(start.width, end.width, fraction))
+    }
+}
+
+private fun Density.homeBookCardWidth(
     containerMaxWidthPx: Int,
     horizontalPadding: Dp,
     cardSpacing: Dp,
     visibleCards: Int
-): Dp = with(LocalDensity.current) {
+): Dp {
     val padPx = horizontalPadding.roundToPx()
     val gapPx = cardSpacing.roundToPx()
     val availablePx = (containerMaxWidthPx - padPx * 2 - gapPx * (visibleCards - 1)).coerceAtLeast(0)
-    ((availablePx + visibleCards - 1) / visibleCards).toDp()
+    return ((availablePx + visibleCards - 1) / visibleCards).toDp()
 }
 
 /** 漫画和小说预览使用相同的封面尺寸与列数。 */
@@ -652,14 +691,9 @@ private fun HomeComicSection(
             Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
             val cardSpacing = homeSectionCardSpacing(compact)
-            val visibleCards = homeBookColumns(contentWidth, cardSpacing, compact)
-            val cardWidth = rememberHomeBookCardWidth(
-                constraints.maxWidth,
-                sectionHorizontalPadding,
-                cardSpacing,
-                visibleCards
+            val (visibleCards, cardWidth) = homeRowLayout(
+                constraints.maxWidth, sectionHorizontalPadding, cardSpacing, compact
             )
             val compactCard = isCompactComicCard(cardWidth, compact)
             ActiveRouteLaunchedEffect(shelf, visibleCards) {
@@ -833,15 +867,8 @@ private fun HomeTopicsSection(
         )
         Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
-            val visibleCards = ((contentWidth + 12.dp) / 280.dp).toInt().coerceAtLeast(1)
-            val cardWidth = if (visibleCards == 1 && topics.size > 1)
-                (contentWidth * 0.9f).coerceAtMost(360.dp)
-            else rememberHomeBookCardWidth(
-                constraints.maxWidth,
-                sectionHorizontalPadding,
-                12.dp,
-                visibleCards
+            val (visibleCards, cardWidth) = homeRowLayout(
+                constraints.maxWidth, sectionHorizontalPadding, 12.dp, compact, topics.size
             )
             ActiveRouteLaunchedEffect(
                 topics.size,
@@ -1259,14 +1286,9 @@ private fun HomeNovelSection(
         Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         when {
             state.books.isNotEmpty() || state.loading -> BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val contentWidth = (maxWidth - sectionHorizontalPadding * 2).coerceAtLeast(0.dp)
                 val cardSpacing = homeSectionCardSpacing(compact)
-                val count = homeBookColumns(contentWidth, cardSpacing, compact)
-                val width = rememberHomeBookCardWidth(
-                    constraints.maxWidth,
-                    sectionHorizontalPadding,
-                    cardSpacing,
-                    count
+                val (count, width) = homeRowLayout(
+                    constraints.maxWidth, sectionHorizontalPadding, cardSpacing, compact
                 )
                 val compactCard = isCompactComicCard(width, compact)
                 if (state.books.isEmpty()) HomePlaceholderRow(

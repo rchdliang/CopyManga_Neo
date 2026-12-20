@@ -7,7 +7,8 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -437,6 +440,16 @@ internal fun MainTabContent(navigation: NavHostNavigation, content: @Composable 
     }
 }
 
+internal class RailTransition(
+    val collapsed: Dp,
+    val expanded: Dp,
+    val expanding: Boolean,
+    val availablePx: Int,
+    val width: Dp
+)
+
+internal val LocalRailTransition = compositionLocalOf<RailTransition?> { null }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MainNavigationShell(
@@ -459,10 +472,24 @@ internal fun MainNavigationShell(
         } else {
             bottomNavigationInsets
         }
+        val rail = if (expanded) rememberWideNavigationRailState(WideNavigationRailValue.Collapsed) else null
+        val transition = if (rail != null) {
+            val collapsedWidth = if (landscapePhone) 80.dp else 96.dp
+            val expandedWidth = 220.dp
+            val expanding = rail.targetValue == WideNavigationRailValue.Expanded
+            val progress by animateFloatAsState(
+                if (expanding) 1f else 0f,
+                animationSpec = tween(280), label = "navigation rail width"
+            )
+            val startPadding = railWindowInsets.asPaddingValues()
+                .calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
+            val availablePx = constraints.maxWidth - with(LocalDensity.current) { startPadding.roundToPx() }
+            RailTransition(collapsedWidth, expandedWidth, expanding, availablePx, lerp(collapsedWidth, expandedWidth, progress))
+        } else null
         // A tab's saveable keys must keep the same composition position on both sides of the breakpoint.
         Row(Modifier.fillMaxSize()) {
-            if (expanded) {
-                MainNavigationRail(current, onSelect, loggedIn, avatar, updates, landscapePhone, railWindowInsets)
+            if (rail != null && transition != null) {
+                MainNavigationRail(current, onSelect, loggedIn, avatar, updates, landscapePhone, railWindowInsets, rail, transition)
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val contentInsets = if (expanded) Modifier
@@ -471,7 +498,9 @@ internal fun MainNavigationShell(
                     Modifier.weight(1f).fillMaxWidth().then(contentInsets)
                         .clip(if (expanded) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall)
                         .background(MaterialTheme.colorScheme.surface)
-                ) { content() }
+                ) {
+                    CompositionLocalProvider(LocalRailTransition provides transition) { content() }
+                }
                 if (!expanded) {
                     NavigationBar(windowInsets = navigationBarInsets, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         MainTab.entries.forEach { tab ->
@@ -492,9 +521,9 @@ internal fun MainNavigationShell(
 private fun MainNavigationRail(
     current: MainTab, onSelect: (MainTab) -> Unit,
     loggedIn: Boolean, avatar: String?, updates: Int,
-    landscapePhone: Boolean, windowInsets: WindowInsets
+    landscapePhone: Boolean, windowInsets: WindowInsets,
+    rail: WideNavigationRailState, transition: RailTransition
 ) {
-    val rail = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Collapsed)
     val scope = rememberCoroutineScope()
     // 在系统安全区以内测量，祖先已避让的状态栏不会再次扣减可用高度。
     BoxWithConstraints(
@@ -515,15 +544,8 @@ private fun MainNavigationRail(
         val visibleTabs = MainTab.entries.take(visibleCount)
         val overflowTabs = MainTab.entries.drop(visibleCount)
         var overflowOpen by remember(overflowTabs) { mutableStateOf(false) }
-        val railExpanded = rail.targetValue == WideNavigationRailValue.Expanded
-        val railModifier = if (landscapePhone) {
-            val widthLimit by animateDpAsState(
-                if (railExpanded) maxWidth else 80.dp,
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                label = "phone navigation rail width"
-            )
-            Modifier.widthIn(max = widthLimit)
-        } else Modifier
+        val railExpanded = transition.expanding
+        val railModifier = Modifier.width(transition.width)
         // 宽导航项按 96 dp 排列图标、文字和指示器，在手机 80 dp 的触区内居中显示。
         val itemModifier = if (landscapePhone) {
             Modifier.clipToBounds().layout { measurable, constraints ->
