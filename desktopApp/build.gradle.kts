@@ -1,5 +1,10 @@
 import dev.nucleusframework.desktop.application.dsl.NativeImageMarch
 import dev.nucleusframework.desktop.application.dsl.TargetFormat
+import dev.nucleusframework.desktop.application.tasks.AbstractUnpackNucleusNativesTask
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.nio.file.FileSystems
+import java.nio.file.Files
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -20,7 +25,7 @@ kotlin {
 dependencies {
     testImplementation(kotlin("test"))
     implementation(project(":shared"))
-    implementation(compose.desktop.currentOs)
+    implementation(libs.compose.multiplatform.desktop)
     implementation(libs.compose.multiplatform.material3)
     implementation(libs.multiplatform.lifecycle.viewmodel)
     implementation(libs.kotlinx.coroutines.swing)
@@ -86,6 +91,49 @@ tasks.matching { it.name == "run" }.configureEach {
     description = "Run the Nucleus/Tao desktop app on the JVM (no Native Image build)"
 }
 if (!hostIsMacOS) {
+    // 只调整 Native Image 的输入副本，保留 JVM 分发包和依赖缓存原样。
+    tasks.withType<AbstractUnpackNucleusNativesTask>().configureEach {
+        val imageJar = strippedJar
+        doLast {
+            FileSystems.newFileSystem(imageJar.get().asFile.toPath()).use { jar ->
+                val metadata = jar.getPath("/META-INF/native-image/dev.nucleusframework")
+                val tray = metadata.resolve("composenativetray")
+                val legacy = tray.resolve("native-image.properties")
+                val config = tray.resolve("reachability-metadata.json")
+                // Tray 2.1.7 已在 JSON 中注册同一目录，旧实验参数不再需要。
+                if (Files.exists(legacy) && Files.exists(config) &&
+                    Files.readString(legacy).trim() == "Args = -H:IncludeResources=composetray/native/.*"
+                ) {
+                    val data = JsonSlurper().parseText(Files.readString(config)) as Map<*, *>
+                    val resources = data["resources"] as? List<*>
+                    if (resources?.contains(mapOf("glob" to "composetray/native/**")) == true) {
+                        Files.delete(legacy)
+                    }
+                }
+
+                // 用实际入包的资源路径替换全类路径扫描，包含依赖提供的字体和图标。
+                val runtime = metadata.resolve("nucleus.graalvm-runtime/reachability-metadata.json")
+                if (Files.exists(runtime)) {
+                    val data = JsonSlurper().parseText(Files.readString(runtime)) as Map<*, *>
+                    val resources = data["resources"] as? List<*> ?: return@use
+                    val extensions = listOf("svg", "ttf", "otf").filter {
+                        mapOf("glob" to "**/*.$it") in resources
+                    }
+                    if (extensions.isEmpty()) return@use
+                    val broad = extensions.map { mapOf("glob" to "**/*.$it") }
+                    val paths = Files.walk(jar.getPath("/")).use { files ->
+                        files.filter { Files.isRegularFile(it) }
+                            .map { it.toString().removePrefix("/") }
+                            .filter { it.substringAfterLast('.', "") in extensions }
+                            .sorted().toList()
+                    }
+                    val precise = resources.filterNot { it in broad } + paths.map { mapOf("glob" to it) }
+                    Files.writeString(runtime, JsonOutput.toJson(data + ("resources" to precise)))
+                }
+            }
+        }
+    }
+
     tasks.register<Exec>("packageInnoSetup") {
         group = "distribution"
         description = "Build the Windows x64 Native Image installer"

@@ -1,5 +1,7 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 package com.rchdliang.copymanga_neo.data.image.portable
+
+import com.rchdliang.copymanga_neo.util.bestEffort
 
 import coil3.disk.DiskCache
 import com.rchdliang.copymanga_neo.data.export.portable.IosExportDestinations
@@ -86,7 +88,7 @@ class IosReaderImageIo(cacheDirectory: String, private val diskCache: DiskCache?
             // Roll back only this picker's still-empty device/inode. A successful replacement or
             // another writer's file has a different identity/content and must be left untouched.
             coordinator.coordinateWritingItemAtURL(lease.url, NSFileCoordinatorWritingForDeleting, null) { coordinated ->
-                runCatching { coordinated?.absoluteString?.let { reservation.removeIfStillEmpty(it) } }
+                bestEffort { coordinated?.absoluteString?.let { reservation.removeIfStillEmpty(it) } }
             }
             throw error
         } finally { lease.close() }

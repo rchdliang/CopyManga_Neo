@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,11 +30,11 @@ class ReaderSpreadInputUiTest {
             var blocked by mutableStateOf(false)
             var page = 0
             setContent {
-                var text by remember { mutableStateOf("") }
+                val text = rememberTextFieldState()
                 Box(Modifier.fillMaxSize().testTag("reader").onSizeChanged(zoom::updateViewport)
                     .focusRequester(focus)
                     .readerSpreadKeyboard(true, blocked, rtl, zoom, {}, { page++ }, { page-- }).focusable()) {
-                    BasicTextField(text, { text = it }, Modifier.testTag("editor"))
+                    BasicTextField(text, Modifier.testTag("editor"))
                 }
                 LaunchedEffect(Unit) { focus.requestFocus() }
             }

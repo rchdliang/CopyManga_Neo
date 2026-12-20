@@ -18,7 +18,7 @@ internal data class BackupManifest(
 ) {
     fun preview(): BackupPreview {
         require(format == "copymanga-neo-backup" && version == 1 && scopes.isNotEmpty()) { "不支持的备份版本" }
-        Uuid.parse(id)
+        requireNotNull(Uuid.parseOrNull(id)) { "无效的备份 ID" }
         return BackupPreview(id, scopes)
     }
 }

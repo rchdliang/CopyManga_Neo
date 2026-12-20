@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.restore
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import androidx.compose.ui.graphics.ImageBitmap
 import coil3.Image
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.*
@@ -132,7 +134,7 @@ internal abstract class JvmVulkanRestoreEngine : ReaderRestoreEngine {
         output = null
         val old = handle
         handle = 0
-        if (old != 0L) runCatching { VulkanRestoreBridge.destroy(old) }
+        if (old != 0L) bestEffort { VulkanRestoreBridge.destroy(old) }
     }
 
     override fun clear() {

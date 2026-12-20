@@ -69,7 +69,7 @@ class DesktopWindowLifecyclePolicyTest {
         assertEquals(listOf("flush", "shutdown"), events)
         assertFalse(transition.isCompleted)
         drained.complete(Unit)
-        transition.await().getOrThrow()
+        assertNull(transition.await().exceptionOrNull())
         assertEquals(listOf("flush", "shutdown", "exit"), events)
     }
     @Test fun failedQuitNeverDiscardsWithoutExplicitChoice() = runTest {

@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberControlledSliderState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -183,12 +184,12 @@ internal fun ReaderRestoreControls(
         Text(selection.level.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
     }
     Slider(
-        value = selection.level.ordinal.toFloat(),
+        state = rememberControlledSliderState(selection.level.ordinal.toFloat(), 0f..4f, steps = 3),
         onValueChange = {
             val level = ReaderRestoreLevel.entries[it.roundToInt().coerceIn(0, 4)]
             if (level != selection.level) onLevel(level)
         },
-        valueRange = 0f..4f, steps = 3, enabled = canAdjust,
+        enabled = canAdjust,
         modifier = Modifier.fillMaxWidth().testTag("reader-restore-level")
     )
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {

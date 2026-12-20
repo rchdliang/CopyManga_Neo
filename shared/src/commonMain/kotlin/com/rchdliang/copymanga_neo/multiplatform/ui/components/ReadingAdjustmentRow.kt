@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,6 +18,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun rememberControlledSliderState(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0
+): SliderState {
+    val state = remember(range, steps) { SliderState(value, steps = steps, trackRange = range) }
+    state.value = value
+    return state
+}
 
 @Composable
 internal fun ReadingAdjustmentRow(
@@ -53,12 +66,10 @@ internal fun ReadingAdjustmentRow(
                 }
             }
             Slider(
-                value = value,
+                state = rememberControlledSliderState(value, range, steps),
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 enabled = enabled,
-                valueRange = range,
-                steps = steps,
                 modifier = sliderModifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
                     contentDescription = label
                     stateDescription = valueLabel

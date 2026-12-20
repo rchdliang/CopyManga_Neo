@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberControlledSliderState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +65,12 @@ internal fun ReaderSharpnessControls(available: Boolean, strength: Float, restor
     }
     if (available && strength > 0f) {
         Text("强度 ${(strength / READER_SHARPNESS_MAX * 100).roundToInt()}%", color = labelColor)
-        androidx.compose.material3.Slider(value = strength, onValueChange = { onChange(normalizedReaderSharpness(it)) }, valueRange = 0f..READER_SHARPNESS_MAX, steps = 19, enabled = interactive, modifier = Modifier.testTag("reader-sharpen-strength"))
+        androidx.compose.material3.Slider(
+            state = rememberControlledSliderState(strength, 0f..READER_SHARPNESS_MAX, steps = 19),
+            onValueChange = { onChange(normalizedReaderSharpness(it)) },
+            enabled = interactive,
+            modifier = Modifier.testTag("reader-sharpen-strength")
+        )
         TextButton(onClick = onReset, enabled = interactive) { Text("恢复默认", color = if (interactive) MaterialTheme.colorScheme.primary else labelColor) }
     }
 }

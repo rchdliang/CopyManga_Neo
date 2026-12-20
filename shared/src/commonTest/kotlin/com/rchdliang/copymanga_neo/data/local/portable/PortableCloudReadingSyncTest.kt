@@ -142,7 +142,7 @@ class PortableCloudReadingSyncTest {
         assertEquals(listOf("new-book"), f.local.snapshot.value.records.map { it.path })
         val cutoff = f.local.snapshot.value.clearedOwners.getValue("user:a")
         val olderOrdinal = deleted.copy(path = "another-new-book", updatedAt = cutoff - 10)
-        f.local.importCloudHistory("user:a", listOf(olderOrdinal), f.local.cloudRequestVersion()) { true }.getOrThrow()
+        assertNull(f.local.importCloudHistory("user:a", listOf(olderOrdinal), f.local.cloudRequestVersion()) { true }.exceptionOrNull())
         assertTrue(f.local.latest("user:a", "comic", "another-new-book")!!.updatedAt > cutoff)
     }
 

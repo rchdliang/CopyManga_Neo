@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.data.remote.portable
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import com.rchdliang.copymanga_neo.data.remote.portable.util.ProtocolCrypto
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
@@ -212,7 +214,7 @@ class CopyMangaClient(
                         if (terminalRecorded) return
                         terminalRecorded = true
                     }
-                    runCatching { diagnostics?.invoke(NetworkDiagnostic(phase,request.method,host,diagnosticEndpoint(path),mode,snapshot.generation,status,code,nowMillis()-started,bytes,failure,request.method!="GET"||path.contains("/chapter2download/"),
+                    bestEffort { diagnostics?.invoke(NetworkDiagnostic(phase,request.method,host,diagnosticEndpoint(path),mode,snapshot.generation,status,code,nowMillis()-started,bytes,failure,request.method!="GET"||path.contains("/chapter2download/"),
                         requestId = requestId, operationId = trace?.operationId ?: requestId,
                         source = trace?.source ?: diagnosticSource(path), trigger = trace?.trigger ?: "unspecified",
                         auth = authKind, query = safeQuery, forceRefresh = trace?.forceRefresh)) }
@@ -336,7 +338,7 @@ class CopyMangaClient(
                 if (terminalRecorded) return
                 terminalRecorded = true
             }
-            runCatching{diagnostics?.invoke(NetworkDiagnostic(phase,"GET",target.host,redactedEndpoint(target.encodedPath),snapshot.settings.requestMode,snapshot.generation,status,elapsedMillis=nowMillis()-requestedAt,bytes=bytes,failureKind=failure,
+            bestEffort {diagnostics?.invoke(NetworkDiagnostic(phase,"GET",target.host,redactedEndpoint(target.encodedPath),snapshot.settings.requestMode,snapshot.generation,status,elapsedMillis=nowMillis()-requestedAt,bytes=bytes,failureKind=failure,
                 requestId = requestId, operationId = trace?.operationId ?: requestId,
                 source = trace?.source ?: "resource", trigger = trace?.trigger ?: "resource_load", auth = "guest"))}
         }

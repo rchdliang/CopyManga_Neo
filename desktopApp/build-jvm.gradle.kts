@@ -18,7 +18,7 @@ kotlin { jvmToolchain(21) }
 dependencies {
     implementation(project(":shared"))
     implementation(when (portableDesktopTarget) {
-                null -> compose.desktop.currentOs
+                null -> libs.compose.multiplatform.desktop.get()
                 "windows-x64" -> libs.compose.multiplatform.windows.x64.get()
                 "windows-arm64" -> libs.compose.multiplatform.windows.arm64.get()
                 else -> error("copymanga.desktopTarget must be windows-x64 or windows-arm64")

@@ -181,7 +181,7 @@ class NovelIllustrationUiTest {
             val grid = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(images.first().name)))
             grid.performScrollToIndex(12)
             val scrolledGrid = onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(images[12].name)))
-            scrolledGrid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 46f) }
+            scrolledGrid.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, 46f)) }
             val caption = onNodeWithText(images[12].name, useUnmergedTree = true)
             val top = caption.getUnclippedBoundsInRoot().top
             closeSheet()
@@ -491,7 +491,12 @@ class NovelIllustrationUiTest {
             waitUntil(timeoutMillis = 10_000) { loads.last().image.width > preview.image.width }
             val fullSize = loads.last()
             val count = loads.size
+            // Click while the controls are visible, before advancing through the close animation.
+            mainClock.autoAdvance = false
+            mainClock.advanceTimeByFrame()
             onNodeWithContentDescription("关闭大图").performClick()
+            mainClock.advanceTimeBy(400)
+            mainClock.autoAdvance = true
             waitUntil(timeoutMillis = 10_000) { loads.size > count }
             val returned = loads.last()
             assertEquals(preview.image.width, returned.image.width, "Gallery width: ${fullSize.image.width}")
@@ -511,8 +516,13 @@ class NovelIllustrationUiTest {
                 }
             }
         }
+        // Inspect the visible toolbar before the gallery's idle timer can hide its actions.
+        onNodeWithContentDescription("另存为当前插图").assertIsDisplayed()
+        mainClock.autoAdvance = false
         onNodeWithContentDescription("另存为当前插图").performClick()
+        mainClock.advanceTimeByFrame()
         assertEquals(image, saved)
+        onNodeWithContentDescription("另存为当前插图").assertIsDisplayed()
         onNodeWithContentDescription("重置缩放").assertDoesNotExist()
     }
 }

@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -102,7 +104,7 @@ class NovelIllustrationsViewModel(
                 onSuccess = ::saveDocument,
                 onFailure = {
                     if (it is kotlinx.coroutines.CancellationException) throw it
-                    runCatching { exports.discard(file) }
+                    bestEffort { exports.discard(file) }
                     launchFailed()
                 })
         }

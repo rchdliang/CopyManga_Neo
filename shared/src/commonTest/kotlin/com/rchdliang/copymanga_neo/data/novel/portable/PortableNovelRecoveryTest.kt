@@ -100,7 +100,7 @@ class PortableNovelRecoveryTest {
                 assertEquals(1, repository.cachedVolumes.value.single().chapterCount)
                 assertTrue(requests.isEmpty())
                 assertTrue(repository.cachedVolumes.value.none { it.volume.id == "v2" })
-                repository.volumes(mode, account.owner, "book", guestOnly = true).getOrThrow()
+                assertNull(repository.volumes(mode, account.owner, "book", guestOnly = true).exceptionOrNull())
                 assertTrue(read("locked").isFailure)
                 val volume = read("v2").getOrThrow()
                 assertEquals(listOf("Chapter"), volume.directoryChapters().map { it.name })

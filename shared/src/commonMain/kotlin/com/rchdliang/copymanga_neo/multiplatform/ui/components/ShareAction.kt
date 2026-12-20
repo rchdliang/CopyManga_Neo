@@ -76,15 +76,12 @@ fun ShareAction(target: ShareTarget) {
                 sharing = true
                 scope.launch {
                     try {
-                        viewModel?.link(target)?.fold(
-                            onSuccess = { url ->
-                                requireNotNull(platform).shareText(displayTitle, "$displayTitle\n$url")
-                                    .onFailure {
-                                        shareFailureMessage(it)?.let(toast::showToast)
-                                    }
-                            },
-                            onFailure = { shareFailureMessage(it, "无法生成分享链接")?.let(toast::showToast) }
-                        )
+                        val url = viewModel?.link(target)?.getOrElse {
+                            shareFailureMessage(it, "无法生成分享链接")?.let(toast::showToast)
+                            return@launch
+                        } ?: return@launch
+                        requireNotNull(platform).shareText(displayTitle, "$displayTitle\n$url")
+                            .exceptionOrNull()?.let { shareFailureMessage(it)?.let(toast::showToast) }
                     } finally {
                         sharing = false
                     }

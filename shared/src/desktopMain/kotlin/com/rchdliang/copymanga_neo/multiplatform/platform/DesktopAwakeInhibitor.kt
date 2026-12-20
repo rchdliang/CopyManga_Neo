@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -29,7 +31,7 @@ object DesktopAwakeInhibitor {
         }
         val diagnostics = StringBuffer()
         val errorReader = readerExecutor.submit {
-            runCatching {
+            bestEffort {
                 process.errorStream.reader(Charsets.UTF_8).use { reader ->
                     val buffer = CharArray(1024)
                     while (true) {
@@ -46,10 +48,10 @@ object DesktopAwakeInhibitor {
         }
         fun cleanup() {
             // Also release the native lease if close/startup was interrupted while waiting.
-            if (process.isAlive) runCatching { stop(process) }
-            runCatching { process.inputStream.close() }
-            runCatching { process.errorStream.close() }
-            runCatching { process.outputStream.close() }
+            if (process.isAlive) bestEffort { stop(process) }
+            bestEffort { process.inputStream.close() }
+            bestEffort { process.errorStream.close() }
+            bestEffort { process.outputStream.close() }
             readerExecutor.shutdownNow()
         }
         try {
@@ -61,7 +63,7 @@ object DesktopAwakeInhibitor {
             val interrupted = failure is InterruptedException || Thread.currentThread().isInterrupted
             try {
                 stop(process)
-                runCatching { errorReader.get(1, TimeUnit.SECONDS) }
+                bestEffort { errorReader.get(1, TimeUnit.SECONDS) }
             } finally {
                 cleanup()
                 if (interrupted) Thread.currentThread().interrupt()
@@ -76,7 +78,7 @@ object DesktopAwakeInhibitor {
             if (closed.compareAndSet(false, true)) {
                 var interrupted = false
                 try {
-                    runCatching { process.outputStream.apply { write('\n'.code); flush(); close() } }
+                    bestEffort { process.outputStream.run { write('\n'.code); flush(); close() } }
                     if (!process.waitFor(2, TimeUnit.SECONDS)) stop(process)
                 } catch (failure: InterruptedException) {
                     interrupted = true

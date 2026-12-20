@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 package com.rchdliang.copymanga_neo.data.storage
 
 import kotlinx.cinterop.addressOf
@@ -92,7 +92,6 @@ class FileCacheStorage(directory: String, appDataDirectory: String = directory) 
         } finally {
             unlink(temporary)
         }
-        Unit
     }
 
     override suspend fun list(prefix: String): List<String> {

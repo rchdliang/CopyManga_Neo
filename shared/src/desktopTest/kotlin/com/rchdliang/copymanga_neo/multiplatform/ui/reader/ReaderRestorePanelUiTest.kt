@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
@@ -44,7 +45,7 @@ class ReaderRestorePanelUiTest {
         runOnIdle { zoom.transform(.4f, zoom.viewportCenter(), Offset(40f, 20f), READER_MAX_SCALE) }
         val observing = zoom.snapshot()
         onNodeWithTag("reader-restore-SOFT").performClick()
-        onNodeWithTag("reader-restore-level").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        onNodeWithTag("reader-restore-level").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(4f)) }
         runOnIdle { assertEquals(observing, zoom.snapshot()) }
         onNodeWithTag("reader-restore-RESTORE").performClick()
         runOnIdle { assertEquals(observing, zoom.snapshot()) }

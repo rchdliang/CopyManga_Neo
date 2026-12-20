@@ -55,13 +55,13 @@ class NovelSystemFontTest {
             }
             onNode(SemanticsMatcher("Weight slider") {
                 it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range == 100f..900f
-            }).performSemanticsAction(SemanticsActions.SetProgress) { it(553f) }
+            }).performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(553f)) }
             runOnIdle { assertEquals(553, preferences.value.fontWeight) }
             onNodeWithText("字体").performClick()
             onAllNodes(hasSetTextAction()).assertCountEquals(0)
             onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertCountEquals(4)
             val layouts = mutableListOf<TextLayoutResult>()
-            onNodeWithText(mono.name).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            onNodeWithText(mono.name).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
             assertEquals(host.systemFontFamily(mono.id, 553), layouts.single().layoutInput.style.fontFamily)
             assertEquals(FontWeight(553), layouts.single().layoutInput.style.fontWeight)
             onNodeWithText(mono.name).performClick()

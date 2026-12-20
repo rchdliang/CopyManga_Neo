@@ -107,10 +107,10 @@ struct Engine::Impl {
         explicit Model(Impl& o):owner(o){}
         ~Model() {
             auto& o=owner;
-            for(auto& p:passes) {
-                if(p.pipeline)o.DestroyPipeline(o.device,p.pipeline,nullptr);
-                if(p.layout)o.DestroyPipelineLayout(o.device,p.layout,nullptr);
-                if(p.setLayout)o.DestroyDescriptorSetLayout(o.device,p.setLayout,nullptr);
+            for(auto& pass:passes) {
+                if(pass.pipeline)o.DestroyPipeline(o.device,pass.pipeline,nullptr);
+                if(pass.layout)o.DestroyPipelineLayout(o.device,pass.layout,nullptr);
+                if(pass.setLayout)o.DestroyDescriptorSetLayout(o.device,pass.setLayout,nullptr);
             }
             if(pool)o.DestroyDescriptorPool(o.device,pool,nullptr);
             for(auto& image:images) {
@@ -166,7 +166,7 @@ struct Engine::Impl {
             bool formats=true;
             for(auto format:{VK_FORMAT_R8G8B8A8_UNORM,VK_FORMAT_R16G16B16A16_SFLOAT}) {
                 VkFormatProperties fp{}; GetPhysicalDeviceFormatProperties(gpu,format,&fp);
-                auto required=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+                const VkFormatFeatureFlags required=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
                 if((fp.optimalTilingFeatures&required)!=required)formats=false;
             }
             if(!formats)continue;

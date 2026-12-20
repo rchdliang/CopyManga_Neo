@@ -72,7 +72,7 @@ class ReaderChapterCommentsViewModel(private val repository: CommentRepository) 
                 ensureActive()
                 if (downloaded) {
                     state.value = ReaderChapterCommentsUiState(
-                        page = CommentPage(cached?.comments.orEmpty(), cached?.total ?: 0, null),
+                        page = CommentPage(cached.comments.orEmpty(), cached.total, null),
                         localOnly = true
                     )
                     return@launch

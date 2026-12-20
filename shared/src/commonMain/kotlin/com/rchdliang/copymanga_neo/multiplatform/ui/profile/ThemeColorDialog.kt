@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DialogActionRole
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GroupedListDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberControlledSliderState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.themeSeedColor
 import kotlin.math.roundToInt
@@ -59,8 +60,7 @@ internal fun ThemeColorDialog(initial: Int?, onDismiss: () -> Unit, onApply: (In
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(name)
                         Slider(
-                            value = channel.toFloat(),
-                            valueRange = 0f..255f,
+                            state = rememberControlledSliderState(channel.toFloat(), 0f..255f),
                             modifier = Modifier.weight(1f).semantics { contentDescription = name },
                             onValueChange = { value ->
                                 rgb = (rgb and (255 shl shift).inv()) or (value.roundToInt() shl shift)

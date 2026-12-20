@@ -577,10 +577,10 @@ internal class NovelReaderViewModel(
                     ensureActive()
                     if (auth.getReadingSessionSync() != session) return@launch
                     mutable.update { it.copy(cachingTextVolumeId = volume.id) }
-                    readBookText(session, volume.id).fold(
-                        onSuccess = { cached++ },
-                        onFailure = { if (it is CancellationException) throw it }
-                    )
+                    val result = readBookText(session, volume.id)
+                    val failure = result.exceptionOrNull()
+                    if (failure is CancellationException) throw failure
+                    if (result.isSuccess) cached++
                 }
                 if (cached == volumes.size) "已缓存全书正文，共 ${volumes.size} 卷"
                 else "已缓存 $cached / ${volumes.size} 卷，其余分卷可重试"

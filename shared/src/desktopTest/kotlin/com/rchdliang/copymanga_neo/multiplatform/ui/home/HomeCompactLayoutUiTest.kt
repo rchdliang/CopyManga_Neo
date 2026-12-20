@@ -144,7 +144,7 @@ class HomeCompactLayoutUiTest {
                 val layouts = mutableListOf<TextLayoutResult>()
                 onNodeWithText(comic.name, useUnmergedTree = true)
                     .assertIsDisplayed()
-                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
                 val layout = layouts.single()
                 assertEquals(14.sp, layout.layoutInput.style.fontSize, comic.name)
                 assertFalse(layout.hasVisualOverflow, "Title unexpectedly overflowed: ${comic.name}")
@@ -200,7 +200,7 @@ class HomeCompactLayoutUiTest {
             val layouts = mutableListOf<TextLayoutResult>()
             onNodeWithText(firstTitle, useUnmergedTree = true)
                 .assertIsDisplayed()
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
             val layout = layouts.single()
             assertEquals(16.sp, layout.layoutInput.style.fontSize)
         }

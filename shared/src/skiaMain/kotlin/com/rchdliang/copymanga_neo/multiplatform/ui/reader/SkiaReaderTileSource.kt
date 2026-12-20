@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import kotlinx.coroutines.currentCoroutineContext
@@ -53,7 +55,7 @@ internal fun openSkiaReaderTileSource(
         return null
     }
     if (encoded.width <= 0 || encoded.height <= 0) {
-        runCatching { encoded.close() }
+        bestEffort { encoded.close() }
         return null
     }
     return SkiaReaderTileSource(encoded, maxCachedRasterPixels)
@@ -106,7 +108,7 @@ private class SkiaReaderTileSource(
                     rasterBitmap = bitmap
                     rasterImage = image
                     encodedImage = null
-                    runCatching { encoded.close() }
+                    bestEffort { encoded.close() }
                     return image
                 } else {
                     bitmap.close()
@@ -169,11 +171,11 @@ private class SkiaReaderTileSource(
     override fun close() {
         if (closed) return
         closed = true
-        runCatching { rasterImage?.close() }
+        bestEffort { rasterImage?.close() }
         rasterImage = null
-        runCatching { rasterBitmap?.close() }
+        bestEffort { rasterBitmap?.close() }
         rasterBitmap = null
-        runCatching { encodedImage?.close() }
+        bestEffort { encodedImage?.close() }
         encodedImage = null
     }
 }

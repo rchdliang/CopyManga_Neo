@@ -62,7 +62,7 @@ class PortableLoginRetryTest {
                 assertEquals(existing, repository.isLoggedInSync())
                 val retried = repository.loginWithOptions("dummy-user", "synthetic-correct", true, true, generation)
                 assertEquals(listOf("synthetic-wrong", "synthetic-correct"), sent)
-                retried.getOrThrow()
+                assertNull(retried.exceptionOrNull())
                 assertEquals("密码错误", failed.exceptionOrNull()?.message)
                 assertNull(client.risk.notice.value)
                 assertEquals("synthetic-correct", repository.getSavedPasswordSync())
@@ -107,9 +107,14 @@ class PortableLoginRetryTest {
                 runCatching { repository.login("dummy-user", "synthetic-old-password", generation) }
             }
             automaticStarted.await()
-            repository.loginWithOptions("dummy-user", "synthetic-correct", true, true, generation).getOrThrow()
+            assertNull(repository.loginWithOptions("dummy-user", "synthetic-correct", true, true, generation).exceptionOrNull())
             releaseAutomatic.complete(Unit)
-            runCatching { automatic.await() }
+            try {
+                val obsolete = automatic.await()
+                assertTrue(obsolete.isFailure || obsolete.getOrThrow().isFailure)
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                assertTrue(automatic.isCancelled)
+            }
             assertEquals(listOf("synthetic-old-password", "synthetic-correct"), sent)
             assertTrue(repository.isLoggedInSync())
             assertEquals("synthetic-correct", repository.getSavedPasswordSync())
@@ -153,7 +158,7 @@ class PortableLoginRetryTest {
             assertNull(client.risk.notice.value)
             assertEquals(0, storage.writes)
             releaseManual.complete(Unit)
-            manual.await().getOrThrow()
+            assertNull(manual.await().exceptionOrNull())
             assertEquals("synthetic-correct", repository.getSavedPasswordSync())
             assertEquals(generation + 1, repository.sessionVersionSync())
         } finally {

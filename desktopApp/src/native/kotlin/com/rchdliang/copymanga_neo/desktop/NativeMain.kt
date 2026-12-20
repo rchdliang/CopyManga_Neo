@@ -82,8 +82,10 @@ fun main(args: Array<String>) {
 
 private fun showLaunchFailure(message: String) {
     System.err.println(message)
-    runCatching {
+    try {
         if (isMacOS) showMacLaunchFailure(message) else showWindowsLaunchFailure(message)
+    } catch (_: Throwable) {
+        // The launch error has already been written to stderr.
     }
 }
 

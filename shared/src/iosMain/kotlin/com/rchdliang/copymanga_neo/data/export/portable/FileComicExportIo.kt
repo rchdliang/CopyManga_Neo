@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 package com.rchdliang.copymanga_neo.data.export.portable
 
 import com.rchdliang.copymanga_neo.domain.model.*

@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
@@ -29,7 +30,7 @@ class DownloadSettingsUiTest {
                 )
             }
         }
-        onNodeWithContentDescription("图片并发数").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        onNodeWithContentDescription("图片并发数").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(7f)) }
         val row = onNodeWithText("漫画下载总限速")
         for (label in listOf("0.5 MiB/s", "1 MiB/s", "5 MiB/s", "10 MiB/s", "不限速")) {
             row.performClick()

@@ -310,7 +310,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
                 // A newly created SAF file can receive a media library without first duplicating it on internal storage.
                 try { output().buffered().use { out -> produce { out.write(it) } } }
                 catch (failure: Exception) {
-                    runCatching { output().close() }
+                    try { output().close() } catch (_: Throwable) { /* Preserve the write failure. */ }
                     throw failure
                 }
             } else {

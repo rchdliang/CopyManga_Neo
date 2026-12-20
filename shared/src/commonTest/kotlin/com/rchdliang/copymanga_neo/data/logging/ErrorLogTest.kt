@@ -30,7 +30,7 @@ class ErrorLogTest {
         assertContains(result, "crash marker")
         assertTrue(AppErrorLog.state.value.bytes > 0)
         assertEquals(2, result.lineSequence().filter(String::isNotBlank).count())
-        result.lineSequence().filter(String::isNotBlank).forEach { Json.parseToJsonElement(it).jsonObject }
+        result.lineSequence().filter(String::isNotBlank).forEach { assertIs<JsonObject>(Json.parseToJsonElement(it)) }
         assertTrue(AppErrorLog.clear().isSuccess)
         assertEquals(0, AppErrorLog.state.value.bytes)
         AppErrorLog.record("E", "New", "new error")

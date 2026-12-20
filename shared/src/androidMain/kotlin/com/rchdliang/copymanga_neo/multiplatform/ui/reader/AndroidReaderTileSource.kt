@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
@@ -23,12 +25,12 @@ internal actual fun openReaderTileSource(path: Path): ReaderTileSource? {
     val decoder = try {
         BitmapRegionDecoder.newInstance(pfd)
     } catch (_: Throwable) {
-        runCatching { pfd.close() }
+        bestEffort { pfd.close() }
         return null
     }
     if (decoder.width <= 0 || decoder.height <= 0) {
-        runCatching { decoder.recycle() }
-        runCatching { pfd.close() }
+        bestEffort { decoder.recycle() }
+        bestEffort { pfd.close() }
         return null
     }
     return AndroidReaderTileSource(pfd, decoder)
@@ -105,10 +107,10 @@ private class AndroidReaderTileSource(
         synchronized(lock) {
             if (closed) return
             closed = true
-            runCatching {
+            bestEffort {
                 if (!decoder.isRecycled) decoder.recycle()
             }
-            runCatching { pfd.close() }
+            bestEffort { pfd.close() }
         }
     }
 }

@@ -489,7 +489,7 @@ internal fun NovelReaderDirectory(
                                 mark.chapter == chapter.volume.id && mark.line in (section?.start ?: 0) until end
                             }
                             ListItem(
-                                headlineContent = {
+                                content = {
                                     Text(metadataText(section?.name?.trim()?.ifBlank { "未命名章节" }
                                         ?: "卷首 / 完整正文"),
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,

@@ -44,7 +44,7 @@ class ReaderQualityPreviewFlowUiTest {
             onNodeWithText("拖动画面查看细节").assertDoesNotExist()
             onNodeWithText("完成").assertDoesNotExist()
             onNodeWithTag("reader-sharpen-strength").performScrollTo()
-                .performSemanticsAction(SemanticsActions.SetProgress) { it(.6f) }
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.6f)) }
             runOnIdle { assertEquals(.6f, tools.sharpness, .001f) }
             onNodeWithTag("reader-quality-back").performClick()
             onNodeWithText("阅读设置").assertIsDisplayed()

@@ -106,7 +106,7 @@ class ReaderSettingsUiTest {
         onNodeWithTag("reader-sharpen-switch").performScrollTo().performClick()
         val slider = onNodeWithTag("reader-sharpen-strength").performScrollTo()
         assertEquals(19, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].steps)
-        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(.5f) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
         onNodeWithText("强度 50%").assertExists()
         onNodeWithText("恢复默认").performClick()
         onNodeWithTag("reader-sharpen-switch").assertIsOff()
@@ -152,10 +152,10 @@ class ReaderSettingsUiTest {
         slider.performScrollTo().assertIsEnabled()
         assertEquals(3, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].steps)
         assertEquals(1f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
-        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(4f)) }
         onNodeWithTag("reader-restore-SOFT").performScrollTo().performClick()
         assertEquals(1f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
-        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
         onNodeWithTag("reader-restore-RESTORE").performScrollTo().performClick()
         assertEquals(4f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
         onNodeWithTag("reader-restore-OFF").performClick()

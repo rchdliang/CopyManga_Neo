@@ -54,7 +54,7 @@ class AndroidReaderImageIo(context: Context, private val diskCache: DiskCache? =
                 throw IOException("图片保存未完成")
             }
         } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
+            try { resolver.delete(uri, null, null) } catch (_: Throwable) { /* best-effort cleanup */ }
             throw error
         }
     }
@@ -64,7 +64,7 @@ class AndroidReaderImageIo(context: Context, private val diskCache: DiskCache? =
         try { write(uri, readValidatedBytes()) }
         catch (error: Exception) {
             // The system CreateDocument picker creates this destination; remove partial data on failure.
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            try { DocumentsContract.deleteDocument(context.contentResolver, uri) } catch (_: Throwable) { /* best-effort cleanup */ }
             throw error
         }
     }

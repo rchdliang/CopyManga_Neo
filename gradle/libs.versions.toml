@@ -24,7 +24,7 @@ androidxLifecycle = "2.11.1"
 kotlin = "2.5.0"
 
 
-coil3 = "3.6.3"
+coil3 = "3.7.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 navigationCompose = "2.10.2"
@@ -76,6 +76,7 @@ compose-multiplatform-ui-tooling-preview = { module = "org.jetbrains.compose.ui:
 compose-multiplatform-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling" }
 compose-multiplatform-ui-test = { module = "org.jetbrains.compose.ui:ui-test" }
 compose-multiplatform-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+compose-multiplatform-desktop = { module = "org.jetbrains.compose.desktop:desktop", version.ref = "composeMultiplatform" }
 compose-multiplatform-windows-x64 = { module = "org.jetbrains.compose.desktop:desktop-jvm-windows-x64", version.ref = "composeMultiplatform" }
 compose-multiplatform-windows-arm64 = { module = "org.jetbrains.compose.desktop:desktop-jvm-windows-arm64", version.ref = "composeMultiplatform" }
 nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleus" }

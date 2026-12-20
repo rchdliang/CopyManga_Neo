@@ -92,7 +92,7 @@ class ProfileUpdateTest {
         val fixture = Fixture(RequestMode.WEB)
         try {
             fixture.gender = 2
-            fixture.repository.updateProfile("Changed", null, null).getOrThrow()
+            assertNull(fixture.repository.updateProfile("Changed", null, null).exceptionOrNull())
             assertEquals("2", fixture.submitted.single()["gender"])
         } finally { fixture.close() }
     }
@@ -128,7 +128,7 @@ class ProfileUpdateTest {
             fixture.rejectSave = true
             assertEquals("资料修改受限", fixture.repository.updateProfile("Changed", byteArrayOf(1), 2).exceptionOrNull()?.message)
             fixture.rejectSave = false
-            fixture.repository.updateProfile("Changed", null, 2).getOrThrow()
+            assertNull(fixture.repository.updateProfile("Changed", null, 2).exceptionOrNull())
             assertEquals("avatars/current.jpg", fixture.submitted.last()["avatar"])
             assertEquals(1, fixture.uploads)
         } finally { fixture.close() }

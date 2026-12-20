@@ -235,7 +235,7 @@ class HomeViewModel(
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     val saved = if (!current.hasComics && source != null && error !is RiskControlException)
-                        homeCache?.read(source, current.rankAudience, current.rankPeriod) else null
+                        homeCache.read(source, current.rankAudience, current.rankPeriod) else null
                     ensureActive()
                     _uiState.update {
                         val restore = saved != null && source == homeCache?.source() &&

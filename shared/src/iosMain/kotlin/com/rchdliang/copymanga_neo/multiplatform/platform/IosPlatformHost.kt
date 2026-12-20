@@ -171,7 +171,7 @@ class IosPlatformHost(
             if (opened) return@onMain Result.success(Unit)
         }
         val items = state.outputs.map { fileUrl(it.uri) }.ifEmpty { listOf(targetUrl) }
-        shareItems("打开导出的漫画", items)
+        share(items, "打开导出的漫画")
     }
 
     private suspend fun pick(controller: UIDocumentPickerViewController): Result<String?> = onMain {
@@ -258,7 +258,7 @@ class IosPlatformHost(
             check(bytes.asData().writeToFile(target, atomically = true)) { "无法写入日志文件" }
             target
         }
-        onMain { shareItems(name, listOf(NSURL.fileURLWithPath(filePath))) }.getOrThrow()
+        share(listOf(NSURL.fileURLWithPath(filePath)), name).getOrThrow()
     }
 
     override suspend fun shareNetworkLog(name: String, repository: NetworkLogRepository): Result<Unit> = runCatchingSuspend {
@@ -270,7 +270,7 @@ class IosPlatformHost(
             IosDocumentOutput(NSURL.fileURLWithPath(target)).use { repository.export(it).getOrThrow() }
             target
         }
-        onMain { shareItems(name, listOf(NSURL.fileURLWithPath(filePath))) }.getOrThrow()
+        share(listOf(NSURL.fileURLWithPath(filePath)), name).getOrThrow()
     }
 
     private suspend fun writeStreamedDocument(reference: String, produce: suspend (IosDocumentOutput) -> Unit) {
@@ -353,7 +353,7 @@ private fun avatarThumbnail(bytes: ByteArray): UIImage {
     } finally { CFBridgingRelease(maximum); CFBridgingRelease(data) }
 }
 
-private class IosDocumentOutput(url: NSURL) : NetworkLogOutputStream() {
+private class IosDocumentOutput(url: NSURL) : NetworkLogOutputStream(), AutoCloseable {
     private val output = NSOutputStream(uRL = url, append = false).apply { open() }
     override fun write(value: Int) = write(byteArrayOf(value.toByte()))
     override fun write(bytes: ByteArray, offset: Int, length: Int) {

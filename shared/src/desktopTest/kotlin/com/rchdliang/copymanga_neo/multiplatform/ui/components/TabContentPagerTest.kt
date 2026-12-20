@@ -52,7 +52,7 @@ class TabContentPagerTest {
         onNode(hasText(label) and isSelected()).assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         onNode(hasText(label) and hasAnyAncestor(isSelectable()), useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
         assertEquals(primary, layouts.single().layoutInput.style.color)
     }
 

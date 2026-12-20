@@ -137,7 +137,12 @@ class UiBackDispatcher {
         gestureEntry = null
         isGestureInProgress = false
         if (entry == null) return true
-        if (entry in entries && entry.enabled()) entry.handler() else entry.onCancelled()
+        if (entry !in entries || !entry.enabled()) {
+            entry.onCancelled()
+        } else if (entry.handler()) {
+            return true
+        }
+        // A started gesture stays consumed even if its handler declines it.
         return true
     }
 }

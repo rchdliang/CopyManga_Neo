@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +53,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -203,51 +201,51 @@ internal fun SearchInput(
     val submit = {
         onSearch(text.text.toString()); keyboard?.hide(); focus.clearFocus()
     }
-    SearchBar(
-        inputField = {
-            SearchBarDefaults.InputField(
-                textFieldState = text, searchBarState = state, onSearch = { submit() },
-                placeholder = {
-                    Text(
-                        placeholder,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+    // Inline search must keep the IME available without opening an expanded results overlay.
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = SearchBarDefaults.inputFieldShape,
+        color = SearchBarDefaults.colors().containerColor,
+        tonalElevation = SearchBarDefaults.TonalElevation,
+        shadowElevation = SearchBarDefaults.ShadowElevation
+    ) {
+        SearchBarDefaults.InputField(
+            textFieldState = text, searchBarState = state, onSearch = { submit() },
+            placeholder = {
+                Text(
+                    placeholder,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            leadingIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        "返回",
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
-                },
-                leadingIcon = {
-                    IconButton(onClick = onBack) {
+                }
+            },
+            trailingIcon = {
+                if (text.text.isNotEmpty()) Row {
+                    IconButton(onClick = submit) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            "返回",
+                            Icons.Default.Search,
+                            "搜索",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                },
-                trailingIcon = {
-                    if (text.text.isNotEmpty()) Row {
-                        IconButton(onClick = submit) {
-                            Icon(
-                                Icons.Default.Search,
-                                "搜索",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        IconButton(onClick = onClear) {
-                            Icon(
-                                Icons.Default.Clear,
-                                "清除",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            Icons.Default.Clear,
+                            "清除",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-            )
-        },
-        expanded = false, onExpandedChange = {},
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-    ) {}
+            }
+        )
+    }
 }
 
 @Composable

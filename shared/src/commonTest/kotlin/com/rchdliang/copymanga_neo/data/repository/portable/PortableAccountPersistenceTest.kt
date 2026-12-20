@@ -58,7 +58,7 @@ class PortableAccountPersistenceTest {
                 val result = repository.importLoginCredential(encoded)
                 assertEquals(web, state.snapshot.settings.requestMode)
                 if (name == "alice") {
-                    result.getOrThrow()
+                    assertNull(result.exceptionOrNull())
                     assertEquals("app-token", storage.values.getValue(web).session.token)
                     assertNull(storage.values[web]?.appIdentity)
                 } else {
@@ -77,7 +77,7 @@ class PortableAccountPersistenceTest {
             try {
                 val repository = PortableUserRepository(client, storage)
                 repository.restoreSecureSessions()
-                repository.loginWithOptions("alice", "new-password", true, true, repository.sessionVersionSync()).getOrThrow()
+                assertNull(repository.loginWithOptions("alice", "new-password", true, true, repository.sessionVersionSync()).exceptionOrNull())
                 assertEquals("new-token", state.snapshot.webSession.token)
                 val saved = storage.values.getValue(app)
                 if (otherName == "alice") {
@@ -100,7 +100,7 @@ class PortableAccountPersistenceTest {
                 if (clearViaPreferences) {
                     repository.saveCredentials("alice", "unused-password", false, false, repository.sessionVersionSync())
                 } else {
-                    repository.loginWithOptions("alice", "unused-password", false, false, repository.sessionVersionSync()).getOrThrow()
+                    assertNull(repository.loginWithOptions("alice", "unused-password", false, false, repository.sessionVersionSync()).exceptionOrNull())
                 }
                 assertTrue(repository.isLoggedInSync())
                 assertNull(repository.getSavedUsernameSync())
@@ -135,7 +135,7 @@ class PortableAccountPersistenceTest {
             try {
                 val repository = PortableUserRepository(client, storage)
                 repository.restoreSecureSessions()
-                repository.loginWithOptions("login-alias", "synthetic-password", false, false, repository.sessionVersionSync()).getOrThrow()
+                assertNull(repository.loginWithOptions("login-alias", "synthetic-password", false, false, repository.sessionVersionSync()).exceptionOrNull())
                 assertNull(storage.values.getValue(web).savedUsername)
                 assertNull(storage.values.getValue(web).savedPassword)
                 val saved = storage.values.getValue(app)
@@ -157,7 +157,7 @@ class PortableAccountPersistenceTest {
             try {
                 val repository = PortableUserRepository(client, storage)
                 repository.restoreSecureSessions()
-                repository.importLoginCredential(imported()).getOrThrow()
+                assertNull(repository.importLoginCredential(imported()).exceptionOrNull())
                 val saved = storage.values.getValue(app)
                 if (other == null || other.savedUsername == "alice") {
                     assertEquals("imported-password", saved.savedPassword)
@@ -201,7 +201,7 @@ class PortableAccountPersistenceTest {
             val repository = PortableUserRepository(client, storage)
             repository.restoreSecureSessions()
             val generation = repository.sessionVersionSync()
-            repository.getMemberInfo().getOrThrow()
+            assertNull(repository.getMemberInfo().exceptionOrNull())
             assertEquals(generation, repository.sessionVersionSync())
             repository.saveCredentials("alice", "password", true, false, generation)
             assertEquals("new-avatar", storage.values.getValue(web).session.avatar)
@@ -247,14 +247,14 @@ class PortableAccountPersistenceTest {
             repository.restoreSecureSessions()
             val generation = repository.sessionVersionSync()
             state.register(pendingOldRequest, generation)
-            repository.getMemberInfo().getOrThrow() // Verified response contains username alice.
+            assertNull(repository.getMemberInfo().exceptionOrNull()) // Verified response contains username alice.
             assertEquals("alice", state.snapshot.webSession.username)
             assertEquals("user:alice", state.snapshot.webSession.owner)
             assertEquals("user:alice", com.rchdliang.copymanga_neo.data.local.portable.PortableReadingSession(state).getReadingSessionSync().owner)
             assertTrue(repository.sessionVersionSync() > generation)
             assertTrue(pendingOldRequest.isCancelled)
             val canonicalGeneration = repository.sessionVersionSync()
-            repository.getMemberInfo().getOrThrow()
+            assertNull(repository.getMemberInfo().exceptionOrNull())
             assertEquals(canonicalGeneration, repository.sessionVersionSync(),
                 "A session-change-triggered profile refresh must become idempotent")
             assertEquals(old.session.token, state.snapshot.webSession.token)

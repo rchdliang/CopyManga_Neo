@@ -12,7 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.repository.WebDavSettings
@@ -72,7 +73,7 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
     val scope = rememberCoroutineScope()
     var directory by rememberSaveable { mutableStateOf(settings.directory) }
     var username by rememberSaveable { mutableStateOf(settings.username) }
-    var password by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val first = settings.directory.isEmpty()
@@ -99,8 +100,8 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
                 }
                 OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                     label = { Text("用户名") }, placeholder = { Text("匿名访问可留空") })
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                    label = { Text("密码或应用密码") }, visualTransformation = PasswordVisualTransformation(),
+                OutlinedSecureTextField(password, Modifier.fillMaxWidth(), enabled = !busy,
+                    label = { Text("密码或应用密码") }, textObfuscationMode = TextObfuscationMode.Hidden,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     placeholder = { if (settings.hasPassword && repository.persistentPassword &&
                         username == settings.username && directory.trimEnd('/') == settings.directory.trimEnd('/')) Text("留空沿用已保存的密码") })
@@ -111,7 +112,7 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
         },
         confirmButton = {
             DialogActionButton(if (first) "保存并开启同步" else "保存", {
-                submit { repository.configure(directory, username, password.ifEmpty { null }, first || settings.automatic) }
+                submit { repository.configure(directory, username, password.text.toString().ifEmpty { null }, first || settings.automatic) }
             }, enabled = !busy && directory.isNotBlank())
         },
         dismissButton = { DialogActionButton("取消", onDismiss, DialogActionRole.Dismiss, enabled = !busy) }

@@ -99,12 +99,12 @@ class OfficialChapterReadingIsolationTest {
         val progress = PortableReadingProgress(Documents(), f.state, f.repository, backgroundScope)
         try {
             progress.awaitReady("user:app")
-            f.repository.getChapterContent("book", "100", "default").getOrThrow()
-            f.repository.getChapterContent("book", "99", "default").getOrThrow()
+            assertNull(f.repository.getChapterContent("book", "100", "default").exceptionOrNull())
+            assertNull(f.repository.getChapterContent("book", "99", "default").exceptionOrNull())
             progress.recordRead("user:app", "book", "100", "第100话", "default")
             progress.progress.first { it.records["book"]?.let { r -> r.chapterUuid == "100" && !r.pendingSync } == true }
             for (chapter in listOf("101", "99", "100")) {
-                f.repository.getChapterContent("book", chapter, "default").getOrThrow()
+                assertNull(f.repository.getChapterContent("book", chapter, "default").exceptionOrNull())
                 assertEquals("100", f.remoteChapter)
             }
             assertEquals(listOf("100"), f.reportedChapters)
@@ -121,7 +121,7 @@ class OfficialChapterReadingIsolationTest {
         val progress = PortableReadingProgress(Documents(), f.state, f.repository, backgroundScope)
         try {
             progress.awaitReady("guest")
-            f.repository.getChapterContent("book", "100", "default").getOrThrow()
+            assertNull(f.repository.getChapterContent("book", "100", "default").exceptionOrNull())
             progress.recordRead("guest", "book", "100", "第100话", "default")
             runCurrent()
             assertEquals(listOf("100" to "Token"), f.contentRequests)

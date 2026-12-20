@@ -207,11 +207,12 @@ fun CopyMangaApp(
     val startupTrace = repositories.startupTrace
     startupTrace.mark("app_enter")
     var shellDrawn by remember(repositories) { mutableStateOf(false) }
+    val locale = androidx.compose.ui.platform.LocalLocale.current
     LaunchedEffect(repositories, shellDrawn) {
         if (shellDrawn) {
             onFirstDestinationDrawn()
             repositories.startBackground()
-            repositories.appSettings.initializeChineseDefault(androidx.compose.ui.text.intl.Locale.current.toLanguageTag())
+            repositories.appSettings.initializeChineseDefault(locale.toLanguageTag())
                 .onFailure { UiLog.w("Main", "系统语言默认设置初始化失败", it) }
         }
     }

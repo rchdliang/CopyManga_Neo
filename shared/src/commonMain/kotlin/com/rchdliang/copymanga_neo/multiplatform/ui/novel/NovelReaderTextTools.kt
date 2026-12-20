@@ -283,7 +283,7 @@ internal fun ColumnScope.NovelReaderAnnotations(
                 onConfirm = { confirmDelete = false; onDelete(annotation) }, onDismiss = { confirmDelete = false })
             val (color, foreground) = annotationColors(annotation.style)
             ListItem(
-                headlineContent = {
+                content = {
                     val quote = if (annotation.volume == currentVolume) {
                         LocalNovelDisplay.current?.quote(annotation.range, annotation.text)
                     } else null

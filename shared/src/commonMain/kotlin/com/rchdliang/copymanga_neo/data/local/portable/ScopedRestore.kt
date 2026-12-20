@@ -62,7 +62,7 @@ internal class ScopedRestore(
     }
     private suspend fun ticket(): RestoreTicket? = docs.read(pointer)?.let {
         backupJson.decodeFromString<RestoreTicket>(it).also { t ->
-            Uuid.parse(t.id)
+            requireNotNull(Uuid.parseOrNull(t.id)) { "无效的恢复任务 ID" }
             require(t.choices.isNotEmpty() && t.phase in setOf("prepared", "applying", "rollback", "committed", "unlock"))
         }
     }

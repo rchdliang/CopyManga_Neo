@@ -77,7 +77,7 @@ class DesktopAwakeInhibitorTest {
             var interruptPreserved = false
             val closer = Thread {
                 Thread.currentThread().interrupt()
-                runCatching { lease.close() }
+                try { lease.close() } catch (_: InterruptedException) { /* Verify the interrupt flag below. */ }
                 interruptPreserved = Thread.currentThread().isInterrupted
             }
             closer.start()

@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 
@@ -64,7 +66,7 @@ internal fun novelFontNames(buffer: ByteBuffer, ttcIndex: Int): List<NovelFontNa
     }
     buildList {
         for (index in 0 until count) {
-            runCatching record@ {
+            bestEffort record@ {
                 val at = 6 + index * 12
                 val platform = u16(at)
                 val encoding = u16(at + 2)

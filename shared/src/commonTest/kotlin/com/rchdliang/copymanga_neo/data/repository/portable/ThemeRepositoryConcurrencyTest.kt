@@ -41,7 +41,7 @@ class ThemeRepositoryConcurrencyTest {
             assertEquals(2, peak)
             assertEquals(4, requests)
             assertEquals(setOf("a", "b", "c", "d"), repo.metadata.metadata.value.keys)
-            repo.refreshComicThemes("a").getOrThrow()
+            assertNull(repo.refreshComicThemes("a").exceptionOrNull())
             assertEquals(4, requests)
         } finally { client.close(); http.close() }
     }

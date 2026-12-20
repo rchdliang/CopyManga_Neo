@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
@@ -77,7 +78,7 @@ class ReaderInlineDesignUiTest {
         } } }
         val trigger = onNodeWithTag("reader-menu-页面布局")
         trigger.performClick()
-        onNodeWithTag("reader-option-页面布局-双页").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        onNodeWithTag("reader-option-页面布局-双页").performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         onNodeWithTag("reader-option-页面布局-双页").performKeyInput { pressKey(Key.Escape) }
         onNodeWithTag("reader-option-页面布局-双页").assertDoesNotExist()
         assertEquals("单页", selected.value)
@@ -92,7 +93,7 @@ class ReaderInlineDesignUiTest {
                 { "$it 秒" }) { selected.value = it; changes++ }
         } }
         val trigger = onNodeWithTag("reader-menu-自动阅读间隔")
-        trigger.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        trigger.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         trigger.performKeyInput { pressKey(Key.Enter) }
         val current = onNodeWithTag("reader-option-自动阅读间隔-8 秒")
         val next = onNodeWithTag("reader-option-自动阅读间隔-12 秒")
@@ -100,7 +101,7 @@ class ReaderInlineDesignUiTest {
         next.assertIsFocused().assertIsNotSelected().performKeyInput { pressKey(Key.Escape) }
         next.assertDoesNotExist()
         assertEquals(0, changes)
-        trigger.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        trigger.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         trigger.performKeyInput { pressKey(Key.Enter) }
         current.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         next.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
@@ -167,7 +168,7 @@ class ReaderInlineDesignUiTest {
             onNodeWithTag("reader-option-显示位置-$option").performClick()
         }
         fun setSlider(label: String, value: Float) =
-            onNodeWithTag("reader-slider-$label").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+            onNodeWithTag("reader-slider-$label").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
         val page = onNodeWithText("7 / 24")
         val initial = page.fetchSemanticsNode().boundsInRoot
         onNodeWithText("85%").performClick().assertIsSelected()
@@ -242,7 +243,7 @@ class ReaderInlineDesignUiTest {
             assertEquals(null, saved)
             onNodeWithText("完成").performClick()
             assertEquals(movedTop - clock.top, (saved!!.topMarginDp - 6).toFloat(), 1f)
-            assertEquals(pages.bottom - movedBottom, (saved!!.bottomMarginDp - 6).toFloat(), 1f)
+            assertEquals(pages.bottom - movedBottom, (saved.bottomMarginDp - 6).toFloat(), 1f)
         }
 
     @Test fun fontSizeAndGrayPreviewBeforeLiftingTheFinger() = runSkikoComposeUiTest(size = Size(412f, 850f)) {
@@ -252,7 +253,7 @@ class ReaderInlineDesignUiTest {
         fun pageStyle(): androidx.compose.ui.text.TextStyle {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             onNodeWithText("7 / 24", useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
             return layouts.single().layoutInput.style
         }
         val size = onNodeWithTag("reader-slider-字号")
@@ -272,7 +273,7 @@ class ReaderInlineDesignUiTest {
         assertEquals(null, saved)
         onNodeWithText("完成").performClick()
         assertEquals(color, saved!![ReaderInfoItem.PAGES].textColor)
-        assertEquals(font.value.toInt(), saved!![ReaderInfoItem.PAGES].fontSizeSp)
+        assertEquals(font.value.toInt(), saved[ReaderInfoItem.PAGES].fontSizeSp)
     }
 
     @Test fun largeReaderInfoLabelsStayOnOneLineWhenAValueNeedsItsOwnLine() =
@@ -288,7 +289,7 @@ class ReaderInlineDesignUiTest {
             for ((label, value) in listOf("显示位置" to "底部居中", "文字颜色" to "灰度 128")) {
                 val title = onNodeWithText(label, useUnmergedTree = true)
                 val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                title.performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                title.performScrollTo().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
                 assertEquals(1, layouts.single().lineCount)
                 val currentValue = onNodeWithText(value, useUnmergedTree = true).getUnclippedBoundsInRoot()
                 kotlin.test.assertTrue(currentValue.top >= title.getUnclippedBoundsInRoot().bottom)
@@ -393,7 +394,7 @@ class ReaderInlineDesignUiTest {
                 kotlin.test.assertTrue(title.right < pages.left && pages.bottom > height / 2)
                 onNodeWithText("112–113 / 240").assertTextEquals("112–113 / 240")
                 val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                onNodeWithText("112–113 / 240").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+                onNodeWithText("112–113 / 240").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layout)) }
                 kotlin.test.assertFalse(layout.single().isLineEllipsized(0))
             }
         }

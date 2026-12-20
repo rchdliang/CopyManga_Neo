@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.disk.DiskCache
@@ -107,7 +109,7 @@ class PortableAppGraph private constructor(
             var completed = false
             fun closeAll() {
                 lifetime.cancel()
-                cleanup.asReversed().forEach { runCatching { it() } }
+                cleanup.asReversed().forEach { bestEffort { it() } }
                 cleanup.clear()
             }
             try {

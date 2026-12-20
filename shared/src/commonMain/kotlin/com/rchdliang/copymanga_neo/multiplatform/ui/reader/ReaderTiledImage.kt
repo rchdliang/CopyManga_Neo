@@ -411,7 +411,7 @@ internal fun rememberReaderTiledImage(
         } finally {
             controller.tiles.clear()
             withContext(NonCancellable + Dispatchers.IO) {
-                runCatching { tileSource?.close() }
+                try { tileSource?.close() } catch (_: Throwable) { /* Continue cleanup. */ }
                 runCatching { snapshot?.close() }
             }
         }

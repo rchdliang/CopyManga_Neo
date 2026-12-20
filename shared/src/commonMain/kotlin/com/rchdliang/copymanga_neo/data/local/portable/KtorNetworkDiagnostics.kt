@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import com.rchdliang.copymanga_neo.data.remote.portable.*
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
@@ -63,7 +65,7 @@ class KtorNetworkDiagnostics(
                 risk.register(job)
                 val id = nextDiagnosticId()
                 fun log(phase: String, status: Int? = null, failure: String? = null) {
-                    runCatching {
+                    bestEffort {
                         diagnostics(NetworkDiagnostic(phase, "HEAD", host, "/", settings.requestMode, null,
                             status = status, elapsedMillis = started.elapsedNow().inWholeMilliseconds,
                             failureKind = failure, requestId = id, operationId = id, source = "probe",

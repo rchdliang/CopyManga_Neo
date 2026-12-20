@@ -156,8 +156,8 @@ class NetworkScreenUiTest {
             assertEquals(listOf(repo.settings.value, repo.settings.value), repo.testedDrafts)
             assertEquals(0, repo.saves)
         }
-        onNodeWithContentDescription("同时预加载").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
-        onNodeWithContentDescription("请求间隔").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1200f) }
+        onNodeWithContentDescription("同时预加载").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(5f)) }
+        onNodeWithContentDescription("请求间隔").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1200f)) }
         runOnIdle { assertEquals(0, repo.saves) }
         onNodeWithText("直连").performScrollTo().performClick()
         onNodeWithText("保存").performClick()

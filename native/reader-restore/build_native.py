@@ -19,8 +19,9 @@ def main():
         if args.target!=f"{os_name}-{arch}":
             raise RuntimeError("Build the native library on the target OS, or supply readerRestoreNativeLibrary explicitly")
         build=root/"build/reader-restore"/args.target
-        command=["cmake","-S",str(root/"native/reader-restore"),"-B",str(build),"-DCMAKE_BUILD_TYPE=Release"]
+        command=["cmake","-S",str(root/"native/reader-restore"),"-B",str(build)]
         if os.name=="nt":command += ["-G","Visual Studio 17 2022","-A","x64" if arch=="x64" else "ARM64"]
+        else:command += ["-DCMAKE_BUILD_TYPE=Release"]
         if os.environ.get("JAVA_HOME"):command += ["-DJAVA_HOME="+os.environ["JAVA_HOME"].replace("\\","/")]
         subprocess.run(command,check=True)
         subprocess.run(["cmake","--build",str(build),"--config","Release","--target","copymanga_restore","-j","2"],check=True)

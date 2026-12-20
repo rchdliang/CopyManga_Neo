@@ -103,7 +103,7 @@ class ReaderChapterCommentsTest {
                 assertFalse(model.uiState.value.loading)
                 assertNull(model.uiState.value.error)
                 assertFalse(model.uiState.value.closed)
-                assertEquals(snapshot?.comments.orEmpty(), model.uiState.value.page!!.comments)
+                assertEquals(snapshot.comments, model.uiState.value.page!!.comments)
             }
             assertTrue(repo.calls.isEmpty())
             model.updateFeed("chapter-2", com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentFeed(total = 8))

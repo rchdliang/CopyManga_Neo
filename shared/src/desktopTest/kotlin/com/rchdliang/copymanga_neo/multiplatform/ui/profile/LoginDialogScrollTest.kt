@@ -16,6 +16,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
@@ -95,7 +96,7 @@ class LoginDialogScrollTest {
         password.assertTextContains("edited-password")
         onNodeWithContentDescription("隐藏密码").performTouchInput { click() }
         // The desktop icon button can take focus. Return to the field before IME submission.
-        password.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        password.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         password.assertIsFocused()
         password.performImeAction()
         assertEquals("edited-password", submittedPassword)
@@ -156,7 +157,7 @@ class LoginDialogScrollTest {
             }
         }
         val password = onNode(hasSetTextAction() and hasText("密码"))
-        password.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        password.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         val text = "dummy-long-password-".repeat(10)
         password.performTextInput(text)
         waitForIdle()
@@ -195,7 +196,7 @@ class LoginDialogScrollTest {
         val account = onNode(hasSetTextAction() and hasText("账号"))
         val password = onNode(hasSetTextAction() and hasText("密码"))
         account.performScrollTo().performClick().performTextInput("dummy-account")
-        password.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        password.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         waitForIdle()
         assertFullyVisible(password)
         val initial = password.fetchSemanticsNode().boundsInRoot.top

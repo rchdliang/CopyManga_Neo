@@ -13,7 +13,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
@@ -74,14 +76,14 @@ internal fun ScopedBackupPage(
     onCancel: () -> Unit, onUnlock: (String) -> Unit
 ) {
     var importing by rememberSaveable { mutableStateOf(state.preview != null || state.pending != BackupPending.NONE) }
-    var password by remember(importing, state.preview?.id, state.pending) { mutableStateOf("") }
-    var repeatPassword by remember(importing) { mutableStateOf("") }
+    val password = remember(importing, state.preview?.id, state.pending) { TextFieldState() }
+    val repeatPassword = remember(importing) { TextFieldState() }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val scopes = if (importing) BackupScope.entries.filter { it in state.preview?.scopes.orEmpty() } else BackupScope.entries
     val accounts = if (importing) BackupScope.ACCOUNTS in state.choices else BackupScope.ACCOUNTS in state.exportScopes
     LaunchedEffect(state.pending) { if (state.pending != BackupPending.NONE) importing = true }
-    LaunchedEffect(accounts) { if (!accounts) { password = ""; repeatPassword = "" } }
-    LaunchedEffect(state.message) { if (state.message != null) { password = ""; repeatPassword = "" } }
+    LaunchedEffect(accounts) { if (!accounts) { password.clearText(); repeatPassword.clearText() } }
+    LaunchedEffect(state.message) { if (state.message != null) { password.clearText(); repeatPassword.clearText() } }
 
     ProfileSettingsScaffold("备份与恢复", onBack, belowTopBar = {
         if (state.busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -106,8 +108,8 @@ internal fun ScopedBackupPage(
             if (state.pending == BackupPending.RESTART) {
                 Text("完全退出并重新打开应用后生效。", style = MaterialTheme.typography.bodyMedium)
             } else {
-                BackupPasswordField("备份密码", password, !state.busy) { password = it }
-                Button({ onUnlock(password) }, enabled = !state.busy && password.isNotBlank()) { Text("恢复登录状态") }
+                BackupPasswordField("备份密码", password, !state.busy)
+                Button({ onUnlock(password.text.toString()) }, enabled = !state.busy && password.text.isNotBlank()) { Text("恢复登录状态") }
             }
             TextButton(onCancel, enabled = !state.busy) { Text(if (state.pending == BackupPending.RESTART) "取消待恢复项目" else "跳过登录状态") }
         } else {
@@ -156,21 +158,21 @@ internal fun ScopedBackupPage(
             } }
             if (accounts && scopes.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                BackupPasswordField("备份密码", password, !state.busy) { password = it }
-                if (!importing) BackupPasswordField("确认备份密码", repeatPassword, !state.busy) { repeatPassword = it }
+                BackupPasswordField("备份密码", password, !state.busy)
+                if (!importing) BackupPasswordField("确认备份密码", repeatPassword, !state.busy)
             }
             if (scopes.isNotEmpty()) {
                 val count = if (importing) state.choices.size else state.exportScopes.size
-                val enabled = !state.busy && count > 0 && (!accounts || password.isNotBlank() && (importing || password == repeatPassword))
+                val enabled = !state.busy && count > 0 && (!accounts || password.text.isNotBlank() && (importing || password.text.toString() == repeatPassword.text.toString()))
                 if (importing && state.choices.keys.any { it != BackupScope.ACCOUNTS }) {
                     Text(if (accounts && state.unlockAfterRestart) "重启后恢复数据，再用备份密码解锁本次登录。"
                         else "重启后恢复，重启前可取消。", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button({
-                    if (!importing) onExport(password)
+                    if (!importing) onExport(password.text.toString())
                     else if (RestoreMode.REPLACE in state.choices.values) confirming = true
-                    else onRestore(password)
+                    else onRestore(password.text.toString())
                 }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), enabled = enabled) {
                     Text(if (importing) "恢复 $count 项" else "备份 $count 项")
                 }
@@ -183,16 +185,16 @@ internal fun ScopedBackupPage(
         description = state.choices.filterValues { it == RestoreMode.REPLACE }.keys.joinToString("、") { it.displayTitle(state.preview?.format) } +
             "将以备份为准，本地独有的条目会移除。",
         confirmLabel = "恢复",
-        onConfirm = { confirming = false; onRestore(password) },
+        onConfirm = { confirming = false; onRestore(password.text.toString()) },
         onDismiss = { confirming = false },
-        confirmEnabled = !state.busy && (!accounts || password.isNotBlank()),
+        confirmEnabled = !state.busy && (!accounts || password.text.isNotBlank()),
         destructive = true
     )
 }
 
 @Composable
-private fun BackupPasswordField(label: String, value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, enabled = enabled,
-        label = { Text(label) }, visualTransformation = PasswordVisualTransformation(),
+private fun BackupPasswordField(label: String, state: TextFieldState, enabled: Boolean) {
+    OutlinedSecureTextField(state, Modifier.fillMaxWidth(), enabled = enabled,
+        label = { Text(label) }, textObfuscationMode = TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }

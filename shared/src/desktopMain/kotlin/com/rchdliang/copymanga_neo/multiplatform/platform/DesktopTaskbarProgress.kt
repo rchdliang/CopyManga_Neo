@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.platform
 
+import com.rchdliang.copymanga_neo.util.bestEffort
+
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.repository.ComicExportRepository
 import com.rchdliang.copymanga_neo.domain.repository.DownloadRepository
@@ -64,7 +66,7 @@ class DesktopTaskbarProgress(
             finally {
                 withContext(NonCancellable + Dispatchers.Swing) {
                     window.removeComponentListener(visibility)
-                    if (window.isDisplayable) runCatching { taskbar?.setWindowProgressState(window, Taskbar.State.OFF) }
+                    if (window.isDisplayable) bestEffort { taskbar?.setWindowProgressState(window, Taskbar.State.OFF) }
                 }
             }
         }

@@ -50,7 +50,7 @@ internal fun DiagnosticLogCard(
                 Icon(if (onRecordingChange == null) Icons.Outlined.BugReport else Icons.Outlined.Wifi,
                     contentDescription = null, tint = colors.primary)
             },
-            headlineContent = { Text(if (onRecordingChange == null) "自动记录" else "记录网络请求") },
+            content = { Text(if (onRecordingChange == null) "自动记录" else "记录网络请求") },
             supportingContent = {
                 Column {
                     if (bytes > 0 || error == null) {

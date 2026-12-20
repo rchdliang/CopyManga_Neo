@@ -121,6 +121,7 @@ class CopyMangaClientTest {
         } finally { client.close() }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun shortThrottleWaitsForServerWithoutClosingGate() = runTest {
         var calls = 0
         val client = CopyMangaClient(HttpClient(MockEngine {
@@ -136,6 +137,7 @@ class CopyMangaClientTest {
         } finally { client.close() }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun capturedHttp210ThrottleSamplesWaitExactPluralAndSingularSeconds() = runTest {
         var calls = 0
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
@@ -167,6 +169,7 @@ class CopyMangaClientTest {
         } finally { client.close() }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun repeatedThrottleStopsAfterTwoRetries() = runTest {
         var calls = 0
         val client = CopyMangaClient(HttpClient(MockEngine {
@@ -234,7 +237,7 @@ class CopyMangaClientTest {
                 assertEquals(2, PortableMangaRepository(client).getFavoriteComics(sort).getOrThrow().size)
                 val novels = PortableNovelShelfRepository(client)
                 val first = novels.list(0, sort).getOrThrow()
-                novels.list(first.nextOffset, sort).getOrThrow()
+                assertNull(novels.list(first.nextOffset, sort).exceptionOrNull())
                 assertEquals(listOf("/api/v3/member/collect/comics" to 0,
                     "/api/v3/member/collect/comics" to if (app) 18 else 21,
                     "/api/v3/member/collect/books" to 0,

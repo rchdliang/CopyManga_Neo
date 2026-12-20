@@ -28,7 +28,7 @@ class OriginalWorkUiTest {
             for (label in listOf("发现", "218 部", "更新时间", "热度")) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
-                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
                 val layout = layouts.single()
                 assertEquals(1, layout.lineCount, label)
                 assertFalse(layout.isLineEllipsized(0), label)
@@ -73,7 +73,7 @@ class OriginalWorkUiTest {
         }
         val text = onNodeWithText("原作：Love Live!、旧名称")
         val layouts = mutableListOf<TextLayoutResult>()
-        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
         text.performTouchInput { click(layouts.single().getBoundingBox(5).center) }
         assertEquals(ComicOriginalWork("Love Live!", "LoveLive"), selected)
     }
