@@ -17,9 +17,14 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import coil3.ImageLoader
 import coil3.PlatformContext
+import com.rchdliang.copymanga_neo.domain.model.BrowseInfo
 import com.rchdliang.copymanga_neo.domain.model.FavoriteComic
 import com.rchdliang.copymanga_neo.domain.model.FavoriteItem
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
+import com.rchdliang.copymanga_neo.domain.model.RequestMode
+import com.rchdliang.copymanga_neo.domain.model.ShelfChapter
+import com.rchdliang.copymanga_neo.domain.model.ShelfReadingKey
+import com.rchdliang.copymanga_neo.domain.model.ShelfReadingRecord
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.*
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import java.awt.image.BufferedImage
@@ -41,7 +46,7 @@ class FavoritesSortUiTest {
 
     @Test fun directionToggleKeepsFieldAndFieldChangeKeepsDirection() = runSkikoComposeUiTest(size = Size(320f, 240f)) {
         var sort by mutableStateOf(FavoritesSort.ADDED)
-        setContent { CopyManga_NeoTheme { FavoritesSortControl(sort, true) { sort = it } } }
+        setContent { CopyManga_NeoTheme { FavoritesSortControl(sort, true, onSortSelected = { sort = it }) } }
         onNodeWithText("降序").performClick()
         runOnIdle { assertEquals(FavoritesSort.ADDED_ASC, sort) }
         onNodeWithContentDescription("排序方式").performClick()
@@ -279,6 +284,100 @@ class FavoritesSortUiTest {
         runOnIdle { shelf = shelf.copy(error = "书架加载失败") }
         onNodeWithContentDescription("排序方式").assertIsDisplayed()
         onNodeWithText("去发现漫画").assertDoesNotExist()
+    }
+
+    @Test fun filterChipsBadgesAndEmptyStateWork() = runSkikoComposeUiTest(size = Size(480f, 640f)) {
+        val chapters = listOf(ShelfChapter("one", "第一章"), ShelfChapter("two", "第二章"))
+        fun comicItem(uuid: Int, name: String, path: String, browse: BrowseInfo? = null) = FavoriteItem(
+            uuid, null, null, null,
+            FavoriteComic(
+                "id-$uuid", true, name, path, null, null, null, 0, null, null,
+                "two", "第二章", browse
+            )
+        )
+        val unread = comicItem(1, "未读作品", "unread")
+        val reading = comicItem(2, "在读作品", "reading", BrowseInfo(null, "reading", "one", "第一章"))
+        val updated = comicItem(3, "更新作品", "updated", BrowseInfo(null, "updated", "one", "第一章"))
+        val caughtUp = comicItem(4, "追平作品", "caught-up", BrowseInfo(null, "caught-up", "two", "第二章"))
+        val updatedRecord = ShelfReadingRecord(ShelfReadingKey("owner", RequestMode.WEB, "comic", "updated"))
+            .read("one", "第一章", true, 1).observeCatalog(chapters.take(1)).observeCatalog(chapters)
+        val caughtUpRecord = ShelfReadingRecord(ShelfReadingKey("owner", RequestMode.WEB, "comic", "caught-up"))
+            .read("two", "第二章", true, 1).observeCatalog(chapters)
+
+        var shelf by mutableStateOf(
+            FavoritesUiState(
+                isLoggedIn = true,
+                favorites = listOf(unread, reading, updated, caughtUp),
+                comicReadingStates = mapOf("updated" to updatedRecord, "caught-up" to caughtUpRecord)
+            )
+        )
+        setShelfContent {
+            FavoritesContent(
+                uiState = shelf,
+                onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
+                onFilterToggled = { shelf = shelf.copy(filters = toggleFavoritesFilter(shelf.filters, it)) },
+                onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
+                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
+            )
+        }
+
+        onNodeWithText("筛选").assertIsDisplayed().performClick()
+        val allMenuItem = onNode(isSelectable() and hasText("全部"))
+        val updatedMenuItem = onNode(isSelectable() and hasText("更新"))
+        val unreadMenuItem = onNode(isSelectable() and hasText("未读"))
+        val readingMenuItem = onNode(isSelectable() and hasText("在读"))
+        val caughtUpMenuItem = onNode(isSelectable() and hasText("读完"))
+        allMenuItem.assertIsDisplayed()
+        updatedMenuItem.assertIsDisplayed()
+        unreadMenuItem.assertIsDisplayed()
+        readingMenuItem.assertIsDisplayed()
+        caughtUpMenuItem.assertIsDisplayed()
+
+        unreadMenuItem.performClick()
+        readingMenuItem.assertIsDisplayed().performClick()
+        onNodeWithText("未读·在读").assertIsDisplayed()
+        onNodeWithText("未读作品").assertIsDisplayed()
+        onNodeWithText("在读作品").assertIsDisplayed()
+        onNodeWithText("更新作品").assertDoesNotExist()
+        onNodeWithText("追平作品").assertDoesNotExist()
+
+        val unreadLabelLeft = onNode(hasText("未读") and hasAnyAncestor(isSelectable()), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        val caughtUpLabelLeft = onNode(hasText("读完") and hasAnyAncestor(isSelectable()), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        assertEquals(unreadLabelLeft, caughtUpLabelLeft, 1f)
+
+        updatedMenuItem.performClick()
+        onNodeWithText("未读完").assertIsDisplayed()
+
+        allMenuItem.performClick()
+        allMenuItem.performKeyInput {
+            pressKey(androidx.compose.ui.input.key.Key.Escape)
+        }
+        waitForIdle()
+        onNodeWithText("还未读过").assertIsDisplayed()
+        onNodeWithText("继续阅读：第一章").assertIsDisplayed()
+        onNodeWithText("有新内容：第二章").assertIsDisplayed()
+        onNodeWithText("已读至最新").assertIsDisplayed()
+        saveRender("favorites-filter-pills")
+
+        runOnIdle {
+            shelf = shelf.copy(
+                filters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD, FavoritesFilter.READING),
+                favorites = listOf(caughtUp)
+            )
+        }
+        onNodeWithText("没有未读完的漫画").assertIsDisplayed()
+        runOnIdle {
+            shelf = shelf.copy(
+                filters = setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD),
+                favorites = listOf(reading, caughtUp)
+            )
+        }
+        onNodeWithText("没有更新或未读的漫画").assertIsDisplayed()
+        onNodeWithText("显示全部").performClick()
+        onNodeWithText("在读作品").assertIsDisplayed()
+        onNodeWithText("追平作品").assertIsDisplayed()
     }
 
     private fun ComposeUiTest.saveRender(name: String) {

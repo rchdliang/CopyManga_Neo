@@ -142,6 +142,48 @@ internal fun <T> AppSelectionMenu(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun <T> AppMultiSelectionMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    choices: List<T>,
+    isSelected: (T) -> Boolean,
+    label: (T) -> String,
+    tagPrefix: String? = null,
+    itemModifier: (T) -> Modifier = { Modifier },
+    trailing: (@Composable (T, Boolean) -> Unit)? = null,
+    onToggle: (T) -> Unit
+) {
+    ExpressiveMenuPopup(expanded, onDismissRequest) {
+        val initialFocus = remember { FocusRequester() }
+        val focusIndex = choices.indexOfFirst(isSelected).coerceAtLeast(0)
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+            choices.forEachIndexed { index, option ->
+                val title = label(option)
+                val selected = isSelected(option)
+                SelectableDropdownMenuItem(
+                    selected = selected,
+                    onClick = { onToggle(option) },
+                    shapes = MenuDefaults.itemShape(index, choices.size),
+                    modifier = itemModifier(option)
+                        .then(if (tagPrefix == null) Modifier else Modifier.testTag("$tagPrefix$title"))
+                        .then(if (index == focusIndex) Modifier.focusRequester(initialFocus) else Modifier),
+                    text = { Text(title) },
+                    leadingIcon = {
+                        Spacer(Modifier.size(MenuDefaults.LeadingIconSize))
+                    },
+                    selectedLeadingIcon = {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(MenuDefaults.LeadingIconSize))
+                    },
+                    trailingContent = trailing?.let { draw -> { draw(option, selected) } }
+                )
+            }
+        }
+        LaunchedEffect(expanded) { if (expanded && choices.isNotEmpty()) initialFocus.requestFocus() }
+    }
+}
+
 @Composable
 internal fun SelectionMenuValue(text: String, enabled: Boolean) {
     Text(

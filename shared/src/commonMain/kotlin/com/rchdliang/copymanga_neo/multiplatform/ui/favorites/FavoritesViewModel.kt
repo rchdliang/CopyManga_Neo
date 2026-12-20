@@ -53,6 +53,7 @@ data class FavoritesUiState(
     val isDeleting: Boolean = false,
     val selectedKind: FavoritesKind = FavoritesKind.COMIC,
     val sort: FavoritesSort = FavoritesSort.ADDED,
+    val filters: Set<FavoritesFilter> = emptySet(),
     val novels: List<NovelShelfEntry> = emptyList(),
     val novelsLoading: Boolean = false,
     val novelsLoadingMore: Boolean = false,
@@ -70,6 +71,18 @@ data class FavoritesUiState(
         get() = if (isLoggedIn) novels.count { novelReadingStates[it.book.path]?.status == ShelfReadingStatus.UPDATED } else 0
     val updatedCount: Int
         get() = updatedComicCount + updatedNovelCount
+
+    fun comicStatus(item: FavoriteItem): ShelfReadingStatus =
+        favoritesShelfStatus(comicReadingStates[item.comic.pathWord], item.comic.browse?.chapterUuid.orEmpty())
+
+    fun novelStatus(entry: NovelShelfEntry): ShelfReadingStatus =
+        favoritesShelfStatus(novelReadingStates[entry.book.path], novelReadingProgress[entry.book.path]?.chapter.orEmpty())
+
+    val visibleFavorites: List<FavoriteItem>
+        get() = if (filters.isEmpty()) favorites else favorites.filter { filters.matches(comicStatus(it)) }
+
+    val visibleNovels: List<NovelShelfEntry>
+        get() = if (filters.isEmpty()) novels else novels.filter { filters.matches(novelStatus(it)) }
 }
 
 class FavoritesViewModel(
@@ -274,6 +287,14 @@ class FavoritesViewModel(
     fun refreshSelectedShelf() {
         if (_uiState.value.selectedKind == FavoritesKind.NOVEL) loadNovels()
         else loadFavorites()
+    }
+
+    fun toggleFilter(filter: FavoritesFilter) {
+        val state = _uiState.value
+        if (state.isSelectionMode || state.isDeleting) return
+        val next = toggleFavoritesFilter(state.filters, filter)
+        if (state.filters == next) return
+        _uiState.update { it.copy(filters = next) }
     }
 
     /** 同一字段只反转本地列表；切换字段才重新请求云端顺序。 */
@@ -483,17 +504,18 @@ class FavoritesViewModel(
         }
     }
 
-    /** 全选 */
+    /** 全选（仅作用于当前筛选后的可见项） */
     fun selectAll() {
+        val ids = visibleSelectionIds(uiState.value)
         _uiState.update { state ->
-            state.copy(selectedIds = selectionIds(state))
+            state.copy(selectedIds = ids)
         }
     }
 
-    /** 反选 */
+    /** 反选（仅作用于当前筛选后的可见项） */
     fun invertSelection() {
+        val all = visibleSelectionIds(uiState.value)
         _uiState.update { state ->
-            val all = selectionIds(state)
             state.copy(selectedIds = all - state.selectedIds)
         }
     }
@@ -550,6 +572,10 @@ class FavoritesViewModel(
             )
         }
     }
+
+    private fun visibleSelectionIds(state: FavoritesUiState): Set<Int> =
+        if (state.selectedKind == FavoritesKind.NOVEL) state.visibleNovels.map { it.collectId }.toSet()
+        else state.visibleFavorites.map { it.uuid }.toSet()
 
     private fun selectionIds(state: FavoritesUiState): Set<Int> =
         if (state.selectedKind == FavoritesKind.NOVEL) state.novels.map { it.collectId }.toSet()

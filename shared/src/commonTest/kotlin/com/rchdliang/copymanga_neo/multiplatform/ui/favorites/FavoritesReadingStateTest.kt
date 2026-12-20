@@ -49,4 +49,56 @@ class FavoritesReadingStateTest {
         assertFalse(imported.emphasized)
         assertFalse(favoritesReadingStatus(null, "300", "第300话", "").emphasized)
     }
+
+    @Test fun filterMatchesVisibleFavoritesAndExposesStatus() {
+        val chapters = listOf(ShelfChapter("one", "第一章"), ShelfChapter("two", "第二章"))
+        fun item(uuid: Int, path: String, browse: BrowseInfo? = null) = FavoriteItem(
+            uuid, null, null, null,
+            FavoriteComic(
+                "id-$uuid", true, path, path, null, null, null, 0, null, null,
+                "two", "第二章", browse
+            )
+        )
+        val unread = item(1, "unread")
+        val reading = item(2, "reading", BrowseInfo(null, "reading", "one", "第一章"))
+        val updated = item(3, "updated", BrowseInfo(null, "updated", "one", "第一章"))
+        val caughtUp = item(4, "caught-up", BrowseInfo(null, "caught-up", "two", "第二章"))
+
+        val updatedRecord = ShelfReadingRecord(ShelfReadingKey("owner", RequestMode.WEB, "comic", "updated"))
+            .read("one", "第一章", true, 1).observeCatalog(chapters.take(1)).observeCatalog(chapters)
+        val caughtUpRecord = ShelfReadingRecord(ShelfReadingKey("owner", RequestMode.WEB, "comic", "caught-up"))
+            .read("two", "第二章", true, 1).observeCatalog(chapters)
+
+        val base = FavoritesUiState(
+            isLoggedIn = true,
+            favorites = listOf(unread, reading, updated, caughtUp),
+            comicReadingStates = mapOf("updated" to updatedRecord, "caught-up" to caughtUpRecord)
+        )
+        assertEquals(listOf("unread", "reading", "updated", "caught-up"), base.copy(filters = emptySet()).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("unread"), base.copy(filters = setOf(FavoritesFilter.UNREAD)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("reading"), base.copy(filters = setOf(FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("updated"), base.copy(filters = setOf(FavoritesFilter.UPDATED)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("caught-up"), base.copy(filters = setOf(FavoritesFilter.CAUGHT_UP)).visibleFavorites.map { it.comic.pathWord })
+        assertEquals(listOf("unread", "reading"), base.copy(filters = setOf(FavoritesFilter.UNREAD, FavoritesFilter.READING)).visibleFavorites.map { it.comic.pathWord })
+
+        var toggled = emptySet<FavoritesFilter>()
+        toggled = toggleFavoritesFilter(toggled, FavoritesFilter.UPDATED)
+        toggled = toggleFavoritesFilter(toggled, FavoritesFilter.UNREAD)
+        toggled = toggleFavoritesFilter(toggled, FavoritesFilter.READING)
+        toggled = toggleFavoritesFilter(toggled, FavoritesFilter.CAUGHT_UP)
+        assertEquals(emptySet(), toggled)
+        assertEquals(emptySet(), toggleFavoritesFilter(setOf(FavoritesFilter.UNREAD), FavoritesFilter.ALL))
+
+        assertEquals("全部", summarizeFavoritesFilters(emptySet()))
+        assertEquals("未读", summarizeFavoritesFilters(setOf(FavoritesFilter.UNREAD)))
+        assertEquals("未读·在读", summarizeFavoritesFilters(setOf(FavoritesFilter.UNREAD, FavoritesFilter.READING)))
+        assertEquals("未读完", summarizeFavoritesFilters(setOf(FavoritesFilter.UPDATED, FavoritesFilter.UNREAD, FavoritesFilter.READING)))
+        assertEquals("读过", summarizeFavoritesFilters(setOf(FavoritesFilter.UPDATED, FavoritesFilter.READING, FavoritesFilter.CAUGHT_UP)))
+        assertEquals("无更新", summarizeFavoritesFilters(setOf(FavoritesFilter.UNREAD, FavoritesFilter.READING, FavoritesFilter.CAUGHT_UP)))
+
+        assertEquals(ShelfReadingStatus.UNREAD, favoritesReadingStatus(null, "", "", "two").status)
+        assertEquals(ShelfReadingStatus.READING, favoritesReadingStatus(null, "one", "第一章", "two").status)
+        assertEquals(ShelfReadingStatus.UPDATED, favoritesReadingStatus(updatedRecord, "one", "第一章", "two").status)
+        assertEquals(ShelfReadingStatus.CAUGHT_UP, favoritesReadingStatus(caughtUpRecord, "two", "第二章", "two").status)
+    }
 }

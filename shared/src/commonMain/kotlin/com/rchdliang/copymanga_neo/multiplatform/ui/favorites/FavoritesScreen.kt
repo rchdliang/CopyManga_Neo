@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppMultiSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.FilterList
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -156,6 +158,7 @@ fun FavoritesScreen(
         onRefresh = viewModel::refreshSelectedShelf,
         onKindSelected = viewModel::selectKind,
         onSortSelected = viewModel::selectSort,
+        onFilterToggled = viewModel::toggleFilter,
         onNovelClick = onNovelClick,
         onMoreNovels = viewModel::loadMoreNovels,
         onRetryMoreNovels = viewModel::retryMoreNovels,
@@ -192,9 +195,29 @@ fun FavoritesContent(
     onMoreNovels: () -> Unit = {},
     onRetryMoreNovels: () -> Unit = {},
     onSortSelected: (FavoritesSort) -> Unit = {},
+    onFilterToggled: (FavoritesFilter) -> Unit = {},
     onConsumePendingScroll: () -> Unit = {}
 ) {
-    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(uiState.favorites.map { it.comic.pathWord })
+    val activeFilters = remember(uiState.filters) {
+        FavoritesFilter.statusFilters.filter { it in uiState.filters }
+    }
+    val visibleComics = remember(uiState.favorites, uiState.comicReadingStates, uiState.filters) {
+        uiState.visibleFavorites
+    }
+    val visibleNovels = remember(uiState.novels, uiState.novelReadingStates, uiState.novelReadingProgress, uiState.filters) {
+        uiState.visibleNovels
+    }
+    val comicCounts = remember(uiState.favorites, uiState.comicReadingStates) {
+        FavoritesFilter.entries.associateWith { filter ->
+            uiState.favorites.count { filter.matches(uiState.comicStatus(it)) }
+        }
+    }
+    val novelCounts = remember(uiState.novels, uiState.novelReadingStates, uiState.novelReadingProgress) {
+        FavoritesFilter.entries.associateWith { filter ->
+            uiState.novels.count { filter.matches(uiState.novelStatus(it)) }
+        }
+    }
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(visibleComics.map { it.comic.pathWord })
     BackHandler(enabled = uiState.isSelectionMode, isTransient = true, onBack = onExitSelectionMode)
     val pager = rememberPagerState(initialPage = uiState.selectedKind.ordinal) { FavoritesKind.entries.size }
     val canSwitchKind = !uiState.isSelectionMode && !uiState.isDeleting
@@ -220,8 +243,8 @@ fun FavoritesContent(
         uiState.pendingScrollKind,
         uiState.pendingScrollPath,
         uiState.selectedKind,
-        uiState.favorites,
-        uiState.novels,
+        visibleComics,
+        visibleNovels,
         uiState.isLoading,
         uiState.novelsLoading,
         uiState.novelsLoadingMore,
@@ -234,7 +257,7 @@ fun FavoritesContent(
         val showingNovels = uiState.selectedKind == FavoritesKind.NOVEL
         val headerOffset = if ((if (showingNovels) uiState.novelsError else uiState.error) != null) 1 else 0
         if (showingNovels) {
-            val index = uiState.novels.indexOfFirst { it.book.path == targetPath }
+            val index = visibleNovels.indexOfFirst { it.book.path == targetPath }
             if (index >= 0) {
                 novelGrid.animateScrollToItem(headerOffset + index)
                 onConsumePendingScroll()
@@ -242,7 +265,7 @@ fun FavoritesContent(
                 onConsumePendingScroll()
             }
         } else {
-            val index = uiState.favorites.indexOfFirst { it.comic.pathWord == targetPath }
+            val index = visibleComics.indexOfFirst { it.comic.pathWord == targetPath }
             if (index >= 0) {
                 comicGrid.animateScrollToItem(headerOffset + index)
                 onConsumePendingScroll()
@@ -307,6 +330,7 @@ fun FavoritesContent(
             val isLoading = if (showingNovels) uiState.novelsLoading else uiState.isLoading
             val error = if (showingNovels) uiState.novelsError else uiState.error
             val isEmpty = if (showingNovels) uiState.novels.isEmpty() else uiState.favorites.isEmpty()
+            val visibleEmpty = if (showingNovels) visibleNovels.isEmpty() else visibleComics.isEmpty()
             val activeGrid = if (showingNovels) novelGrid else comicGrid
             val sortBarState = if (showingNovels) novelSortBar else comicSortBar
             FavoritesRefreshLayout(
@@ -314,7 +338,17 @@ fun FavoritesContent(
                 onRefresh = onRefresh,
                 showSortBar = uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
                 sortBarState = sortBarState,
-                sortBar = { FavoritesSortControl(uiState.sort, !uiState.isDeleting, onSortSelected) },
+                sortBar = {
+                    FavoritesSortControl(
+                        sort = uiState.sort,
+                        enabled = !uiState.isDeleting,
+                        onSortSelected = onSortSelected,
+                        filters = uiState.filters,
+                        filterCounts = if (showingNovels) novelCounts else comicCounts,
+                        filterEnabled = !uiState.isDeleting && !uiState.isSelectionMode,
+                        onFilterToggled = onFilterToggled
+                    )
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 when {
@@ -344,12 +378,37 @@ fun FavoritesContent(
                         }
                     }
 
+                    visibleEmpty && activeFilters.isNotEmpty() -> {
+                        val canLoadMoreNovels = showingNovels && uiState.novelsHaveMore
+                        EmptyContent(
+                            icon = Icons.Default.FilterList,
+                            title = favoritesFilterEmptyTitle(uiState.filters, kind.label),
+                            description = if (canLoadMoreNovels) "书架还有未加载的作品" else "换个筛选条件看看",
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            if (canLoadMoreNovels) {
+                                if (uiState.novelsLoadingMore) {
+                                    LoadingIndicator(Modifier.size(28.dp))
+                                } else {
+                                    FilledTonalButton(onClick = onMoreNovels) {
+                                        Text("继续加载", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    }
+                                }
+                            } else {
+                                FilledTonalButton(onClick = { onFilterToggled(FavoritesFilter.ALL) }) {
+                                    Text("显示全部", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                            }
+                        }
+                    }
+
                     else -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val compactCard = ShelfGrid.usesCompactOverlay(maxWidth)
+                            val minCardWidth = ShelfGrid.minWidth(maxWidth)
                             MouseDragLazyVerticalGrid(
                                 state = activeGrid,
-                                columns = GridCells.Adaptive(ShelfGrid.minWidth(maxWidth)),
+                                columns = GridCells.Adaptive(minCardWidth),
                                 contentPadding = PaddingValues(
                                     start = ShelfGrid.sidePadding,
                                     end = ShelfGrid.sidePadding,
@@ -371,10 +430,10 @@ fun FavoritesContent(
                                     }
                                 }
                                 if (showingNovels) {
-                                    items(uiState.novels, key = { "novel:${it.collectId}" }) { entry ->
+                                    items(visibleNovels, key = { "novel:${it.collectId}" }) { entry ->
                                         val book = entry.book
                                         val progress = uiState.novelReadingProgress[book.path]
-                                        val (statusText, statusColor) = rememberReadingStatus(
+                                        val status = rememberReadingStatus(
                                             tracking = uiState.novelReadingStates[book.path],
                                             lastReadChapterId = progress?.chapter.orEmpty(),
                                             lastReadChapterName = progress?.name.orEmpty(),
@@ -383,8 +442,9 @@ fun FavoritesContent(
                                         )
                                         NovelTransitionCard(
                                             book = book, source = "bookshelf",
-                                            statusText = statusText,
-                                            statusColor = statusColor,
+                                            statusText = status.text,
+                                            statusColor = status.color,
+                                            statusContainerColor = status.containerColor,
                                             isSelected = entry.collectId in uiState.selectedIds,
                                             selectionMode = uiState.isSelectionMode,
                                             compactOverlay = compactCard,
@@ -419,18 +479,19 @@ fun FavoritesContent(
                                         }
                                     }
                                 } else items(
-                                    items = uiState.favorites,
+                                    items = visibleComics,
                                     key = { it.comic.pathWord }
                                 ) { favorite ->
                                     val isSelected = favorite.uuid in uiState.selectedIds
                                     val comic = favorite.comic
-                                    val (statusText, statusColor) = rememberReadingStatus(comic, uiState.comicReadingStates[comic.pathWord])
+                                    val status = rememberReadingStatus(comic, uiState.comicReadingStates[comic.pathWord])
                                     ComicCard(
                                         name = comic.name,
                                         cover = comic.cover,
                                         subtitle = comic.author?.firstOrNull()?.name,
-                                        statusText = statusText,
-                                        statusColor = statusColor,
+                                        statusText = status.text,
+                                        statusColor = status.color,
+                                        statusContainerColor = status.containerColor,
                                         isSelected = isSelected,
                                         sharedTransitionKey = if (uiState.isSelectionMode) null else "bookshelf:${comic.pathWord}",
                                         comicPathWord = comic.pathWord,
@@ -572,8 +633,17 @@ private fun FavoritesRefreshLayout(
 }
 
 @Composable
-internal fun FavoritesSortControl(sort: FavoritesSort, enabled: Boolean, onSortSelected: (FavoritesSort) -> Unit) {
+internal fun FavoritesSortControl(
+    sort: FavoritesSort,
+    enabled: Boolean,
+    onSortSelected: (FavoritesSort) -> Unit,
+    filters: Set<FavoritesFilter> = emptySet(),
+    filterCounts: Map<FavoritesFilter, Int>? = null,
+    filterEnabled: Boolean = enabled,
+    onFilterToggled: (FavoritesFilter) -> Unit = {}
+) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
     val direction = if (sort.descending) "降序" else "升序"
     val controlColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -593,6 +663,63 @@ internal fun FavoritesSortControl(sort: FavoritesSort, enabled: Boolean, onSortS
                 )
             }
             Spacer(Modifier.weight(1f))
+            if (filterCounts != null) {
+                val activeFilters = FavoritesFilter.statusFilters.filter { it in filters }
+                val isFiltered = activeFilters.isNotEmpty()
+                val matchedCount = activeFilters.sumOf { filterCounts[it] ?: 0 }
+                val summary = summarizeFavoritesFilters(filters)
+                val filterLabel = if (isFiltered) summary else "筛选"
+                Box {
+                    TextButton(
+                        onClick = { filterMenuExpanded = true },
+                        enabled = filterEnabled,
+                        colors = if (isFiltered) ButtonDefaults.textButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) else controlColors,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.semantics {
+                            contentDescription = "筛选状态"
+                            stateDescription = summary
+                        }
+                    ) {
+                        Icon(
+                            Icons.Default.FilterList,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(filterLabel, style = MaterialTheme.typography.labelLarge)
+                        if (isFiltered) {
+                            Spacer(Modifier.width(6.dp))
+                            MetadataPill(
+                                matchedCount.toString(),
+                                compact = true,
+                                enabled = filterEnabled,
+                                onSelectedContainer = true
+                            )
+                        }
+                    }
+                    AppMultiSelectionMenu(
+                        expanded = filterMenuExpanded && filterEnabled && LocalRouteActive.current,
+                        onDismissRequest = { filterMenuExpanded = false },
+                        choices = FavoritesFilter.entries,
+                        isSelected = { entry -> if (entry == FavoritesFilter.ALL) !isFiltered else entry in activeFilters },
+                        label = { it.label },
+                        trailing = { entry, selected ->
+                            Box(Modifier.padding(start = 12.dp)) {
+                                MetadataPill(
+                                    (filterCounts[entry] ?: 0).toString(),
+                                    compact = true,
+                                    onSelectedContainer = selected
+                                )
+                            }
+                        },
+                        onToggle = onFilterToggled
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             TextButton(
                 onClick = { onSortSelected(sort.withDescending(!sort.descending)) },
                 enabled = enabled, colors = controlColors,
@@ -743,12 +870,17 @@ private fun SelectionBottomBar(
     }
 }
 
+private data class ShelfCardStatus(
+    val text: String,
+    val color: Color,
+    val containerColor: Color
+)
+
 /**
- * 计算漫画的阅读状态文本与颜色
- * @return Pair(状态文本, 颜色)
+ * 计算漫画的阅读状态文本、字色与底色胶囊
  */
 @Composable
-private fun rememberReadingStatus(comic: FavoriteComic, tracking: ShelfReadingRecord? = null): Pair<String, Color> {
+private fun rememberReadingStatus(comic: FavoriteComic, tracking: ShelfReadingRecord? = null): ShelfCardStatus {
     return rememberReadingStatus(
         tracking = tracking,
         lastReadChapterId = comic.browse?.chapterUuid.orEmpty(),
@@ -765,11 +897,22 @@ private fun rememberReadingStatus(
     lastReadChapterName: String,
     latestChapterId: String,
     latestChapterName: String = ""
-): Pair<String, Color> {
-    val status = favoritesReadingStatus(tracking, lastReadChapterId, lastReadChapterName,
-        latestChapterId, latestChapterName)
-    return status.text to if (status.emphasized) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant
+): ShelfCardStatus {
+    val result = favoritesReadingStatus(
+        tracking, lastReadChapterId, lastReadChapterName,
+        latestChapterId, latestChapterName
+    )
+    val colors = MaterialTheme.colorScheme
+    val (textColor, containerColor) = when (result.status) {
+        ShelfReadingStatus.UPDATED -> colors.onPrimary to colors.primary
+        ShelfReadingStatus.UNREAD -> colors.onTertiaryContainer to colors.tertiaryContainer
+        ShelfReadingStatus.READING -> {
+            if (result.emphasized) colors.onPrimaryContainer to colors.primaryContainer
+            else colors.onSurfaceVariant to colors.surfaceContainerHighest
+        }
+        ShelfReadingStatus.CAUGHT_UP -> colors.onSurfaceVariant to colors.surfaceContainerHighest
+    }
+    return ShelfCardStatus(result.text, textColor, containerColor)
 }
 
 // region Previews
