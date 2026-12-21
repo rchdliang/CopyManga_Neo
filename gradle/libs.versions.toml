@@ -41,7 +41,7 @@ multiplatformNavigation = "2.10.0"
 multiplatformNavigationEvent = "1.1.0"
 androidxNavigationEvent = "1.2.0"
 datetime = "0.8.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 jna = "5.19.1"
 filekit = "0.17.1"
 
