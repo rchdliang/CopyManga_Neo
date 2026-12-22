@@ -29,6 +29,11 @@ class SearchMaterialAbiTest {
         requiredOwner = "androidx/compose/material3/MenuDefaults"
     )
 
+    @Test fun sharedExploreRanksCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
+        "com/rchdliang/copymanga_neo/multiplatform/ui/explore/ComicExploreScreenKt",
+        requiredOwner = "androidx/compose/material3/ToggleButtonKt"
+    )
+
     private fun assertMaterialCalls(callerName: String, requiredOwner: String) {
         val calls = readClass(callerName).calls
             .filter { it.owner.startsWith("androidx/compose/material3/") }

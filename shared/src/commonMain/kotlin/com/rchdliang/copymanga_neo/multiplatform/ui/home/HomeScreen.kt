@@ -4,6 +4,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.explore.RankPeriodButtonGroup
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalRailTransition
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
@@ -44,7 +45,6 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -720,10 +720,13 @@ private fun HomeComicSection(
             modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
         )
         if (ranked) {
-            HomeRankChoices(
-                rankPeriod,
-                onRankPeriodSelected,
-                horizontalPadding = sectionHorizontalPadding
+            RankPeriodButtonGroup(
+                selectedPeriod = rankPeriod,
+                onPeriodSelected = onRankPeriodSelected,
+                compact = compact,
+                modifier = Modifier
+                    .horizontalScrollWithMouse(rememberScrollState())
+                    .padding(horizontal = sectionHorizontalPadding, vertical = 2.dp)
             )
         } else {
             Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
@@ -854,29 +857,6 @@ private fun HomeSectionHeader(
                     .indication(moreInteraction, ripple())
                     .then(labelPadding)
             )
-        }
-    }
-}
-
-@Composable
-private fun HomeRankChoices(
-    period: String,
-    onPeriodSelected: (String) -> Unit,
-    horizontalPadding: Dp = 16.dp
-) {
-    Row(
-        modifier = Modifier
-            .horizontalScrollWithMouse(rememberScrollState())
-            .padding(horizontal = horizontalPadding, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        val periods = listOf(
-            "day" to "日榜", "week" to "周榜", "month" to "月榜", "total" to "总榜"
-        )
-        periods.forEach { (value, label) ->
-            FilterChip(
-                selected = period == value, onClick = { onPeriodSelected(value) },
-                label = { Text(label, color = MaterialTheme.colorScheme.onSurface) })
         }
     }
 }

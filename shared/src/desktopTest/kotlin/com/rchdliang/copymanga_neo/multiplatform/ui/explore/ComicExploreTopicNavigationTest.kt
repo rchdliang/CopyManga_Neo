@@ -24,9 +24,11 @@ class ComicExploreTopicNavigationTest {
     private class Discovery : ComicDiscoveryRepository {
         val listOffsets = mutableListOf<Int>()
         val comicOffsets = mutableListOf<Int>()
+        val rankRequests = mutableListOf<Triple<String, String, Int>>()
         var listPage: suspend (Int) -> ComicTopicPage = { offset ->
             ComicTopicPage(List(20) { i -> topic(offset + i) }, if (offset == 0) 20 else null)
         }
+        var rankPage: (suspend (String, String, Int) -> ComicPage)? = null
         fun topic(i: Int) = ComicTopic("topic-$i", "专题$i", null, "简介$i")
         override suspend fun getTopics(offset: Int): Result<ComicTopicPage> {
             listOffsets += offset
@@ -41,7 +43,11 @@ class ComicExploreTopicNavigationTest {
             return Result.success(ComicPage(comics, if (offset == 0) 20 else null))
         }
         override suspend fun getOriginalWorkComics(pathWord: String, ordering: String, offset: Int) = error("Unexpected original work")
-        override suspend fun getRankings(period: String, audience: String, offset: Int, limit: Int) = error("Unexpected rankings")
+        override suspend fun getRankings(period: String, audience: String, offset: Int, limit: Int): Result<ComicPage> {
+            val handler = rankPage ?: error("Unexpected rankings")
+            rankRequests += Triple(period, audience, offset)
+            return Result.success(handler(period, audience, offset))
+        }
         override suspend fun getNewest(offset: Int, limit: Int) = error("Unexpected newest")
         override suspend fun getRecommendations(offset: Int, limit: Int) = error("Unexpected recommendations")
         override suspend fun getFinished(offset: Int, limit: Int) = error("Unexpected finished")
@@ -134,6 +140,63 @@ class ComicExploreTopicNavigationTest {
                 assertEquals("female", restored.uiState.value.rankAudience)
                 assertEquals("month", restored.uiState.value.rankPeriod)
             } finally { restored.viewModelScope.cancel() }
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun rankingCachesPeriodsWithinSameAudienceAndClearsWhenAudienceChanges() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val discovery = Discovery().apply {
+            rankPage = { period, audience, offset ->
+                val id = "$audience-$period-$offset"
+                ComicPage(
+                    listOf(ComicSummary(id, id, null, null, null, null, null, null, null)),
+                    nextOffset = null
+                )
+            }
+        }
+        val handle = SavedStateHandle(mapOf("section" to "ranks", "audience" to "male", "period" to "day"))
+        val model = ComicExploreViewModel(discovery, handle, autoStart = false)
+        try {
+            model.start()
+            advanceUntilIdle()
+            assertEquals(listOf(Triple("day", "male", 0)), discovery.rankRequests)
+            assertEquals(listOf("male-day-0"), model.uiState.value.comics.map { it.pathWord })
+
+            model.selectRankPeriod("week")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(Triple("day", "male", 0), Triple("week", "male", 0)),
+                discovery.rankRequests
+            )
+            assertEquals(listOf("male-week-0"), model.uiState.value.comics.map { it.pathWord })
+
+            model.selectRankPeriod("day")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(Triple("day", "male", 0), Triple("week", "male", 0)),
+                discovery.rankRequests
+            )
+            assertEquals(listOf("male-day-0"), model.uiState.value.comics.map { it.pathWord })
+            assertEquals(
+                listOf("male-week-0"),
+                model.uiState.value.rankPage("week").comics.map { it.pathWord }
+            )
+
+            model.selectRankAudience("female")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(
+                    Triple("day", "male", 0),
+                    Triple("week", "male", 0),
+                    Triple("day", "female", 0)
+                ),
+                discovery.rankRequests
+            )
+            assertEquals(listOf("female-day-0"), model.uiState.value.comics.map { it.pathWord })
+            assertFalse(model.uiState.value.rankPage("week").initialized)
         } finally {
             model.viewModelScope.cancel()
             Dispatchers.resetMain()

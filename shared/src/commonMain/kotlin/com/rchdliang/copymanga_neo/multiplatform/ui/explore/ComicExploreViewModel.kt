@@ -33,6 +33,23 @@ enum class ExploreSection(val route: String, val title: String) {
     }
 }
 
+internal val RankPeriodOptions: List<Pair<String, String>> = listOf(
+    "day" to "日榜",
+    "week" to "周榜",
+    "month" to "月榜",
+    "total" to "总榜"
+)
+
+data class RankPeriodPageState(
+    val comics: List<ComicSummary> = emptyList(),
+    val nextOffset: Int? = null,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val error: String? = null,
+    val initialized: Boolean = false
+)
+
 data class ComicExploreUiState(
     val section: ExploreSection = ExploreSection.RANKS,
     val topic: ComicTopic? = null,
@@ -41,6 +58,7 @@ data class ComicExploreUiState(
     val filters: ComicFilterOptions? = null,
     val rankPeriod: String = "day",
     val rankAudience: String = "male",
+    val rankPages: Map<String, RankPeriodPageState> = emptyMap(),
     val theme: String? = null,
     val top: String? = null,
     val ordering: String = "-datetime_updated",
@@ -50,7 +68,27 @@ data class ComicExploreUiState(
     val isLoadingMore: Boolean = false,
     val error: String? = null,
     val filterError: String? = null
-)
+) {
+    fun rankPage(period: String): RankPeriodPageState {
+        rankPages[period]?.let { return it }
+        return if (
+            period == rankPeriod &&
+            (comics.isNotEmpty() || isLoading || isRefreshing || isLoadingMore || error != null)
+        ) {
+            RankPeriodPageState(
+                comics = comics,
+                nextOffset = nextOffset,
+                isLoading = isLoading,
+                isRefreshing = isRefreshing,
+                isLoadingMore = isLoadingMore,
+                error = error,
+                initialized = true
+            )
+        } else {
+            RankPeriodPageState()
+        }
+    }
+}
 
 /** 漫画发现页面的分页、筛选及专题状态。 */
 class ComicExploreViewModel(
@@ -77,6 +115,7 @@ class ComicExploreViewModel(
     )
     val uiState: StateFlow<ComicExploreUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
+    private val rankLoadJobs = mutableMapOf<String, Job>()
     private var topicJob: Job? = null
     private var filterJob: Job? = null
     private var filterOptionsLoaded = false
@@ -91,6 +130,44 @@ class ComicExploreViewModel(
             )
         }
     }
+
+    private fun cancelRankJobs() {
+        rankLoadJobs.values.forEach { it.cancel() }
+        rankLoadJobs.clear()
+    }
+
+    private fun ComicExploreUiState.syncActiveRankMirror(): ComicExploreUiState {
+        if (section != ExploreSection.RANKS || topic != null) return this
+        val active = rankPages[rankPeriod] ?: RankPeriodPageState()
+        return copy(
+            comics = active.comics,
+            nextOffset = active.nextOffset,
+            isLoading = active.isLoading,
+            isRefreshing = active.isRefreshing,
+            isLoadingMore = active.isLoadingMore,
+            error = active.error
+        )
+    }
+
+    private fun rankExceptionHandler(period: String, audience: String, append: Boolean) =
+        CoroutineExceptionHandler { _, error ->
+            UiLog.e("ComicExplore", "加载排行榜周期($period/$audience)失败", error)
+            _uiState.update { state ->
+                if (state.section != ExploreSection.RANKS || state.topic != null || state.rankAudience != audience) {
+                    return@update state
+                }
+                val current = state.rankPages[period] ?: RankPeriodPageState()
+                val updatedPage = current.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                    error = error.message ?: if (append) "加载更多失败" else "加载失败",
+                    initialized = true
+                )
+                state.copy(rankPages = state.rankPages + (period to updatedPage))
+                    .syncActiveRankMirror()
+            }
+        }
 
     private var started = false
     init { if (autoStart) start() }
@@ -118,14 +195,28 @@ class ComicExploreViewModel(
             )
         ) return
         savedStateHandle["period"] = period
-        _uiState.update { it.copy(rankPeriod = period) }
-        refresh()
+        _uiState.update { it.copy(rankPeriod = period).syncActiveRankMirror() }
+        val current = _uiState.value
+        if (current.section == ExploreSection.RANKS && current.topic == null) {
+            val page = current.rankPages[period]
+            if (page == null || (!page.initialized && !page.isLoading) || (page.error != null && page.comics.isEmpty())) {
+                refreshRankPeriod(period, keepContent = false)
+            }
+        } else {
+            refresh()
+        }
     }
 
     fun selectRankAudience(audience: String) {
         if (_uiState.value.rankAudience == audience || audience !in setOf("male", "female")) return
+        cancelRankJobs()
         savedStateHandle["audience"] = audience
-        _uiState.update { it.copy(rankAudience = audience) }
+        _uiState.update {
+            it.copy(
+                rankAudience = audience,
+                rankPages = emptyMap()
+            ).syncActiveRankMirror()
+        }
         refresh()
     }
 
@@ -157,11 +248,24 @@ class ComicExploreViewModel(
 
     /** 下拉刷新保留当前内容，完成后再替换首屏数据。 */
     fun pullToRefresh() {
-        if (_uiState.value.isLoading) return
+        val state = _uiState.value
+        val activeLoading = if (state.section == ExploreSection.RANKS && state.topic == null) {
+            state.rankPage(state.rankPeriod).isLoading
+        } else {
+            state.isLoading
+        }
+        if (activeLoading) return
         refreshContent(keepContent = true)
     }
 
     private fun refreshContent(keepContent: Boolean) {
+        if (_uiState.value.section == ExploreSection.RANKS && _uiState.value.topic == null) {
+            topicJob?.cancel()
+            loadJob?.cancel()
+            refreshRankPeriod(_uiState.value.rankPeriod, keepContent = keepContent)
+            return
+        }
+        cancelRankJobs()
         if (_uiState.value.section == ExploreSection.FILTER &&
             _uiState.value.topic == null && (!filterOptionsLoaded || keepContent)
         ) refreshFilterOptions()
@@ -191,6 +295,27 @@ class ComicExploreViewModel(
         }
         loadJob = viewModelScope.launch(exceptionHandler) {
             loadPage(0, append = false)
+        }
+    }
+
+    private fun refreshRankPeriod(period: String, keepContent: Boolean) {
+        rankLoadJobs.remove(period)?.cancel()
+        val audience = _uiState.value.rankAudience
+        _uiState.update { state ->
+            val previous = state.rankPages[period] ?: RankPeriodPageState()
+            val updatedPage = previous.copy(
+                comics = if (keepContent) previous.comics else emptyList(),
+                nextOffset = null,
+                isLoading = true,
+                isRefreshing = keepContent,
+                isLoadingMore = false,
+                error = null
+            )
+            state.copy(rankPages = state.rankPages + (period to updatedPage))
+                .syncActiveRankMirror()
+        }
+        rankLoadJobs[period] = viewModelScope.launch(rankExceptionHandler(period, audience, append = false)) {
+            loadRankPeriodPage(period, audience, offset = 0, append = false)
         }
     }
 
@@ -227,10 +352,77 @@ class ComicExploreViewModel(
 
     fun loadMore() {
         val state = _uiState.value
+        if (state.section == ExploreSection.RANKS && state.topic == null) {
+            val period = state.rankPeriod
+            val page = state.rankPages[period] ?: return
+            val offset = page.nextOffset ?: return
+            if (page.isLoading || page.isLoadingMore) return
+            val audience = state.rankAudience
+            _uiState.update { current ->
+                val target = current.rankPages[period] ?: return@update current
+                current.copy(
+                    rankPages = current.rankPages + (period to target.copy(isLoadingMore = true, error = null))
+                ).syncActiveRankMirror()
+            }
+            rankLoadJobs[period] = viewModelScope.launch(rankExceptionHandler(period, audience, append = true)) {
+                loadRankPeriodPage(period, audience, offset = offset, append = true)
+            }
+            return
+        }
         val offset = state.nextOffset ?: return
         if (state.isLoading || state.isLoadingMore) return
         _uiState.update { it.copy(isLoadingMore = true, error = null) }
         loadJob = viewModelScope.launch(exceptionHandler) { loadPage(offset, append = true) }
+    }
+
+    private suspend fun loadRankPeriodPage(
+        period: String,
+        audience: String,
+        offset: Int,
+        append: Boolean
+    ) {
+        val result = repository.getRankings(period, audience, offset)
+        currentCoroutineContext().ensureActive()
+        result.fold(
+            onSuccess = { page ->
+                _uiState.update { state ->
+                    if (state.section != ExploreSection.RANKS || state.topic != null || state.rankAudience != audience) {
+                        return@update state
+                    }
+                    val current = state.rankPages[period] ?: RankPeriodPageState()
+                    val merged = (if (append) current.comics + page.comics else page.comics)
+                        .distinctBy { comic -> comic.pathWord }
+                    val updatedPage = current.copy(
+                        comics = merged,
+                        nextOffset = page.nextOffset?.takeIf { next -> next > offset },
+                        isLoading = false,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                        error = null,
+                        initialized = true
+                    )
+                    state.copy(rankPages = state.rankPages + (period to updatedPage))
+                        .syncActiveRankMirror()
+                }
+            },
+            onFailure = { error ->
+                _uiState.update { state ->
+                    if (state.section != ExploreSection.RANKS || state.topic != null || state.rankAudience != audience) {
+                        return@update state
+                    }
+                    val current = state.rankPages[period] ?: RankPeriodPageState()
+                    val updatedPage = current.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                        error = error.message ?: if (append) "加载更多失败" else "加载失败",
+                        initialized = true
+                    )
+                    state.copy(rankPages = state.rankPages + (period to updatedPage))
+                        .syncActiveRankMirror()
+                }
+            }
+        )
     }
 
     private suspend fun loadPage(offset: Int, append: Boolean) {

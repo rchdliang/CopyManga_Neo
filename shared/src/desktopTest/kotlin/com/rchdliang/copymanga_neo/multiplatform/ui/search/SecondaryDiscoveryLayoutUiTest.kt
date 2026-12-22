@@ -10,7 +10,10 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import com.rchdliang.copymanga_neo.domain.model.Author
@@ -214,6 +217,65 @@ class SecondaryDiscoveryLayoutUiTest {
 
     @Test
     fun ranksMergesAudienceAndPeriodIntoSingleRowOnTabletAndShowsRightSideTitle() = runSkikoComposeUiTest(size = Size(1206f, 800f)) {
+        var selectedAudience: String? = null
+        val state = ComicExploreUiState(
+            section = ExploreSection.RANKS,
+            comics = sampleComics(6)
+        )
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                CopyManga_NeoTheme {
+                    ComicExploreContent(
+                        state = state,
+                        onComicClick = {},
+                        onNavigateBack = {},
+                        onOpenTopic = {},
+                        onRefresh = {},
+                        onPullToRefresh = {},
+                        onLoadMore = {},
+                        onRankAudience = { selectedAudience = it },
+                        onRankPeriod = {},
+                        onTop = {},
+                        onTheme = {},
+                        onOrdering = {}
+                    )
+                }
+            }
+        }
+        onNodeWithText("受众").assertDoesNotExist()
+        onNodeWithText("时间").assertDoesNotExist()
+        val back = onNodeWithContentDescription("返回").getBoundsInRoot()
+        val share = onNodeWithContentDescription("分享").getBoundsInRoot()
+        val title = onNodeWithText("排行榜").getBoundsInRoot()
+        val male = onNodeWithText("男榜").getBoundsInRoot()
+        val day = onNodeWithText("日榜").getBoundsInRoot()
+        val week = onNodeWithText("周榜").getBoundsInRoot()
+        val month = onNodeWithText("月榜").getBoundsInRoot()
+        val total = onNodeWithText("总榜").getBoundsInRoot()
+        assertEquals(24f, visibleIconLeft(back), 1f)
+        assertEquals(1182f, visibleIconRight(share), 1f)
+        val centerY = (title.top.value + title.bottom.value) / 2f
+        assertEquals(centerY, (male.top.value + male.bottom.value) / 2f, 4f)
+        assertEquals(centerY, (day.top.value + day.bottom.value) / 2f, 4f)
+        assertEquals(centerY, (week.top.value + week.bottom.value) / 2f, 4f)
+        assertEquals(centerY, (month.top.value + month.bottom.value) / 2f, 4f)
+        assertEquals(centerY, (total.top.value + total.bottom.value) / 2f, 4f)
+        assertEquals(centerY, (share.top.value + share.bottom.value) / 2f, 4f)
+        assertTrue(male.left.value >= title.right.value - 2f)
+        assertTrue(day.left > male.right)
+        assertTrue(total.right.value <= share.left.value + 2f)
+
+        onNodeWithText("男榜").performClick()
+        assertEquals("female", selectedAudience)
+
+        val firstCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画0")).getBoundsInRoot()
+        val titleBounds = onNodeWithText("漫画0", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(titleBounds.left.value > firstCard.left.value + 100f, "标题应位于封面右侧，title=$titleBounds, card=$firstCard")
+    }
+
+    @Test
+    fun ranksPlacesCompactPeriodGroupBelowTopBarOnPhoneAndSupportsSwipe() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
+        var selectedPeriod = "day"
         val state = ComicExploreUiState(
             section = ExploreSection.RANKS,
             comics = sampleComics(6)
@@ -230,7 +292,7 @@ class SecondaryDiscoveryLayoutUiTest {
                         onPullToRefresh = {},
                         onLoadMore = {},
                         onRankAudience = {},
-                        onRankPeriod = {},
+                        onRankPeriod = { selectedPeriod = it },
                         onTop = {},
                         onTheme = {},
                         onOrdering = {}
@@ -238,18 +300,25 @@ class SecondaryDiscoveryLayoutUiTest {
                 }
             }
         }
-        val audience = onNodeWithText("受众").getBoundsInRoot()
+        val back = onNodeWithContentDescription("返回").getBoundsInRoot()
+        val share = onNodeWithContentDescription("分享").getBoundsInRoot()
+        val title = onNodeWithText("排行榜").getBoundsInRoot()
         val male = onNodeWithText("男榜").getBoundsInRoot()
-        val period = onNodeWithText("时间").getBoundsInRoot()
         val day = onNodeWithText("日榜").getBoundsInRoot()
-        val audienceY = (audience.top.value + audience.bottom.value) / 2f
-        assertEquals(audienceY, (male.top.value + male.bottom.value) / 2f, 4f)
-        assertEquals(audienceY, (period.top.value + period.bottom.value) / 2f, 4f)
-        assertEquals(audienceY, (day.top.value + day.bottom.value) / 2f, 4f)
-        assertTrue(period.left > male.right)
-
+        val total = onNodeWithText("总榜").getBoundsInRoot()
         val firstCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画0")).getBoundsInRoot()
-        val titleBounds = onNodeWithText("漫画0", useUnmergedTree = true).getBoundsInRoot()
-        assertTrue(titleBounds.left.value > firstCard.left.value + 100f, "标题应位于封面右侧，title=$titleBounds, card=$firstCard")
+
+        assertEquals(16f, visibleIconLeft(back), 1f)
+        assertEquals(344f, visibleIconRight(share), 1f)
+        val topRowY = (title.top.value + title.bottom.value) / 2f
+        assertEquals(topRowY, (male.top.value + male.bottom.value) / 2f, 4f)
+        assertEquals(16f, day.left.value, 2f)
+        assertTrue(total.right.value <= 344f, "四榜连接按钮组在窄屏不应超出右基准线: $total")
+        assertTrue(day.top >= title.bottom, "窄屏连接按钮组应位于标题行下方: day=$day, title=$title")
+        assertTrue(firstCard.top > day.bottom, "首张卡片应位于连接按钮组下方: card=$firstCard, day=$day")
+
+        onNodeWithText("漫画0").performTouchInput { swipeLeft() }
+        waitForIdle()
+        assertEquals("week", selectedPeriod)
     }
 }
