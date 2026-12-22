@@ -41,7 +41,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -330,8 +336,19 @@ fun FavoritesContent(
                         modifier = Modifier.padding(bottom = if (wide) 2.dp else 0.dp)
                     )
                     if (wide) Spacer(Modifier.width(28.dp)) else Spacer(Modifier.weight(1f))
+                    val tabBounds = remember { mutableStateMapOf<FavoritesKind, Rect>() }
+                    val indicatorColor = MaterialTheme.colorScheme.primary
                     Row(
-                        modifier = Modifier.selectableGroup().fillMaxHeight(),
+                        modifier = Modifier.selectableGroup().fillMaxHeight().drawBehind {
+                            val comic = tabBounds[FavoritesKind.COMIC] ?: return@drawBehind
+                            val novel = tabBounds[FavoritesKind.NOVEL] ?: return@drawBehind
+                            // 在绘制阶段读取偏移，拖动和点击动画都跟随同一份分页进度。
+                            val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                            val bounds = lerp(comic, novel, progress)
+                            val height = 3.dp.toPx()
+                            drawRoundRect(indicatorColor, Offset(bounds.left, size.height - height),
+                                Size(bounds.width, height), CornerRadius(height))
+                        },
                         horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 20.dp)
                     ) {
                         FavoritesKind.entries.forEach { kind ->
@@ -343,7 +360,8 @@ fun FavoritesContent(
                                 selected = selected,
                                 enabled = !uiState.isDeleting,
                                 wide = wide,
-                                onClick = { onKindSelected(kind) }
+                                modifier = Modifier.onPlaced { tabBounds[kind] = it.boundsInParent() },
+                                onClick = { scrollScope.launch { pager.animateScrollToPage(kind.ordinal) } }
                             )
                         }
                     }
@@ -620,11 +638,12 @@ private fun FavoritesKindTab(
     updates: Int,
     selected: Boolean,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     wide: Boolean = false,
     onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .width(IntrinsicSize.Max)
             .fillMaxHeight()
             .selectable(
@@ -655,16 +674,6 @@ private fun FavoritesKindTab(
                 Text(if (updates > 99) "99+" else updates.toString(), color = MaterialTheme.colorScheme.onError)
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
-                )
-        )
     }
 }
 

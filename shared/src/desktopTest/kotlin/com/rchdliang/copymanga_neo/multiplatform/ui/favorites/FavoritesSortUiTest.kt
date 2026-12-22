@@ -173,7 +173,12 @@ class FavoritesSortUiTest {
         onRoot().performTouchInput { swipeRight() }
         onNodeWithText("漫画").assertIsSelected()
         assertEquals(bounds, card.fetchSemanticsNode().boundsInRoot)
+        mainClock.autoAdvance = false
         onNodeWithText("轻小说").performClick()
+        mainClock.advanceTimeBy(80L)
+        val moving = card.getUnclippedBoundsInRoot()
+        assertTrue(moving.left.value < bounds.left && moving.left.value > bounds.left - 360f, "点击后应能观察到书架翻页的中间帧")
+        mainClock.autoAdvance = true
         onNodeWithText("去发现轻小说").assertIsDisplayed()
         onRoot().performMouseInput {
             moveTo(Offset(35f, 300f))
