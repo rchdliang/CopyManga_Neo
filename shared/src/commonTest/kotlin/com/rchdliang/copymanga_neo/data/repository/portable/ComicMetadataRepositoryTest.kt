@@ -27,6 +27,22 @@ class ComicMetadataRepositoryTest {
             assertEquals(1, f.calls)
         } finally { f.close() }
     }
+    @Test fun preloadBatchesWritesAndKeepsLatestValueAcrossExplicitSave() = runTest {
+        val storage = Storage()
+        val cache = PortableComicCardCache(storage)
+        fun entry(path: String, time: Long) = ComicCardMetadata(path, emptyList(), null, null, null, time)
+        cache.enqueue(backgroundScope, "a", entry("a", 1))
+        advanceTimeBy(1_000)
+        cache.enqueue(backgroundScope, "b", entry("b", 2))
+        assertTrue(storage.documents.isEmpty())
+        advanceTimeBy(1_001)
+        assertEquals(mapOf("a" to entry("a", 1), "b" to entry("b", 2)), PortableComicCardCache(storage).read())
+        cache.enqueue(backgroundScope, "a", entry("a", 3))
+        cache.save("a", entry("a", 4))
+        advanceTimeBy(2_001)
+        assertEquals(entry("a", 4), PortableComicCardCache(storage).read()["a"])
+    }
+
     private class Storage : DocumentStorage {
         val documents = mutableMapOf<String, String>()
         override suspend fun read(key: String) = documents[key]

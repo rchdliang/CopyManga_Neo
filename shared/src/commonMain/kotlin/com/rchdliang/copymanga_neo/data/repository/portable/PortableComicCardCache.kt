@@ -3,6 +3,12 @@ package com.rchdliang.copymanga_neo.data.repository.portable
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStorage
 import com.rchdliang.copymanga_neo.data.local.portable.DocumentStore
 import com.rchdliang.copymanga_neo.domain.model.ComicCardMetadata
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 
@@ -15,7 +21,33 @@ class PortableComicCardCache(storage: DocumentStorage) {
         store.ensureLoaded()
         return store.state.value
     }
-    suspend fun save(key: String, value: ComicCardMetadata) {
-        store.update { it + (key to value) }
+    private val writes = Mutex()
+    private val pending = mutableMapOf<String, ComicCardMetadata>()
+    private var scheduled: Job? = null
+
+    // 预载只合并落盘，不推迟内存发布。窗口从第一条开始计时，连续加载也会定期写入。
+    suspend fun enqueue(scope: CoroutineScope, key: String, value: ComicCardMetadata) = writes.withLock {
+        pending[key] = value
+        if (scheduled?.isActive != true) {
+            scheduled = scope.launch {
+                delay(2_000)
+                writes.withLock {
+                    scheduled = null
+                    flushLocked()
+                }
+            }
+        }
+    }
+
+    suspend fun save(key: String, value: ComicCardMetadata) = writes.withLock {
+        pending[key] = value
+        flushLocked()
+    }
+
+    suspend fun flush() = writes.withLock { flushLocked() }
+
+    private suspend fun flushLocked() {
+        if (pending.isEmpty()) return
+        if (store.update { it + pending }.isSuccess) pending.clear()
     }
 }

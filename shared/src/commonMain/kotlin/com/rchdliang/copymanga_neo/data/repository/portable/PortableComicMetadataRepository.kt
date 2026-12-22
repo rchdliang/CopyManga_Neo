@@ -29,7 +29,7 @@ class PortableComicMetadataRepository(
     private val guard = Mutex()
     private val restoreGuard = Mutex()
     private var restored = false
-    private var stored = emptyMap<String, ComicCardMetadata>()
+    private val stored = mutableMapOf<String, ComicCardMetadata>()
     private val legacyScope = source()
     private var observedGeneration = -1L
     private var observedSource = ""
@@ -57,7 +57,7 @@ class PortableComicMetadataRepository(
     private suspend fun prepare(snapshot: NetworkSnapshot) {
         restoreGuard.withLock {
             if (!restored) {
-                stored = cache?.read().orEmpty()
+                stored.putAll(cache?.read().orEmpty())
                 restored = true
             }
         }
@@ -217,7 +217,10 @@ class PortableComicMetadataRepository(
                 val cachedResult = guard.withLock {
                     recent[requestKey]?.takeIf { it.first >= started }?.second
                 }
-                if (cachedResult != null) return@withKey Result.success(cachedResult)
+                if (cachedResult != null) {
+                    if (force) cache?.flush()
+                    return@withKey Result.success(cachedResult)
+                }
                 suspend fun skip(): String? = guard.withLock {
                     when {
                         force -> null
@@ -260,10 +263,10 @@ class PortableComicMetadataRepository(
                             recent.entries.removeAll { now() - it.value.first > 30_000 }
                             recent[requestKey] = value.fetchedAt to result
                             while (recent.size > 32) recent.remove(recent.keys.first())
-                            stored = stored + (key to value)
+                            stored[key] = value
                         }
                     }
-                    cache?.save(key, value)
+                    if (force) cache?.save(key, value) else cache?.enqueue(scope, key, value)
                     client.state.requireCurrent(snapshot.generation)
                     Result.success(result)
                 }
