@@ -290,7 +290,7 @@ fun FavoritesContent(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = isWideTopLevelPane(maxWidth)
-        val topBarHeight = if (wide) 44.dp else 48.dp
+        val topBarHeight = 48.dp
         val horizontalPadding = ShelfGrid.horizontalPadding(wide)
         val controlEndPadding = (horizontalPadding - 10.dp).coerceAtLeast(4.dp)
         val activeKind = FavoritesKind.entries[pager.currentPage]
@@ -299,10 +299,11 @@ fun FavoritesContent(
         val activeIsLoading = if (activeShowingNovels) uiState.novelsLoading else uiState.isLoading
         val activeError = if (activeShowingNovels) uiState.novelsError else uiState.error
         val showActiveSortBar = uiState.isLoggedIn && (!activeIsEmpty || activeIsLoading || activeError != null)
+        val headerEndPadding = if (wide && showActiveSortBar) controlEndPadding else horizontalPadding
 
         Column(Modifier.fillMaxSize()) {
-            // 宽屏下多选栏与 Tab 栏共享顶部留白与固定高度，保证进入多选时网格位置零偏移。
-            if (wide) Spacer(Modifier.height(12.dp))
+            // 宽屏与窄屏下多选栏和顶栏共享顶部留白与固定高度，保证进入多选时网格位置零偏移。
+            Spacer(Modifier.height(if (wide) 14.dp else 4.dp))
             if (uiState.isSelectionMode) {
                 SelectionTopBar(
                     selectedCount = uiState.selectedIds.size,
@@ -318,12 +319,20 @@ fun FavoritesContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(topBarHeight)
-                        .padding(start = horizontalPadding, end = controlEndPadding),
+                        .padding(start = horizontalPadding, end = headerEndPadding),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = "书架",
+                        style = if (wide) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = if (wide) 2.dp else 0.dp)
+                    )
+                    if (wide) Spacer(Modifier.width(28.dp)) else Spacer(Modifier.weight(1f))
                     Row(
                         modifier = Modifier.selectableGroup().fillMaxHeight(),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 20.dp)
                     ) {
                         FavoritesKind.entries.forEach { kind ->
                             val selected = pager.currentPage == kind.ordinal

@@ -89,14 +89,14 @@ internal fun favoritesReadingStatus(
     val latest = latestChapterId.ifBlank { tracking?.latestChapterId.orEmpty() }
     val status = favoritesShelfStatus(tracking, lastReadChapterId)
     return when (status) {
-        ShelfReadingStatus.UNREAD -> FavoritesReadingStatus("还未读过", true, status)
+        ShelfReadingStatus.UNREAD -> FavoritesReadingStatus("未读", true, status)
         ShelfReadingStatus.UPDATED -> {
             val latestName = tracking?.latestName?.ifBlank { latestChapterName } ?: latestChapterName
-            FavoritesReadingStatus(if (latestName.isBlank()) "有新内容" else "有新内容：$latestName", true, status)
+            FavoritesReadingStatus(if (latestName.isBlank()) "有更新" else "更新：$latestName", true, status)
         }
-        ShelfReadingStatus.CAUGHT_UP -> FavoritesReadingStatus("已读至最新", false, status)
+        ShelfReadingStatus.CAUGHT_UP -> FavoritesReadingStatus("读完", false, status)
         ShelfReadingStatus.READING -> FavoritesReadingStatus(
-            if (name.isBlank()) "继续阅读" else "继续阅读：$name",
+            if (name.isBlank()) "续读" else "续读：$name",
             chapter.isNotBlank() && latest.isNotBlank() && chapter != latest,
             status
         )

@@ -80,6 +80,10 @@ class FavoritesSortUiTest {
                 }
             }
         }
+        val titleBounds = onNodeWithText("书架").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val comicTabBounds = onNodeWithText("漫画").fetchSemanticsNode().boundsInRoot
+        assertTrue(titleBounds.right < comicTabBounds.left, "Expected title left of tabs, got title=$titleBounds, tab=$comicTabBounds")
+        assertEquals(titleBounds.center.y, comicTabBounds.center.y, 4f)
         onNodeWithContentDescription("排序方式").assertIsDisplayed()
         onNodeWithText("降序").assertIsDisplayed()
         onNodeWithText("最新在前").assertDoesNotExist()
@@ -91,6 +95,7 @@ class FavoritesSortUiTest {
         onNodeWithContentDescription("排序方式").performClick()
         onNodeWithText("阅读时间").assertIsDisplayed()
         runOnIdle { loggedIn = false }
+        onNodeWithText("书架").assertIsDisplayed()
         onNodeWithContentDescription("排序方式").assertDoesNotExist()
         onNodeWithText("升序").assertDoesNotExist()
         onNodeWithText("阅读时间").assertDoesNotExist()
@@ -389,10 +394,10 @@ class FavoritesSortUiTest {
             pressKey(androidx.compose.ui.input.key.Key.Escape)
         }
         waitForIdle()
-        onNodeWithText("还未读过").assertIsDisplayed()
-        onNodeWithText("继续阅读：第一章").assertIsDisplayed()
-        onNodeWithText("有新内容：第二章").assertIsDisplayed()
-        onNodeWithText("已读至最新").assertIsDisplayed()
+        onNodeWithText("未读").assertIsDisplayed()
+        onNodeWithText("续读：第一章").assertIsDisplayed()
+        onNodeWithText("更新：第二章").assertIsDisplayed()
+        onNodeWithText("读完").assertIsDisplayed()
         saveRender("favorites-filter-pills")
 
         runOnIdle {
@@ -440,13 +445,17 @@ class FavoritesSortUiTest {
                 onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
             )
         }
+        val title = onNodeWithText("书架").fetchSemanticsNode().boundsInRoot
         val comicTab = onNodeWithText("漫画").fetchSemanticsNode().boundsInRoot
         val novelTab = onNodeWithText("轻小说").fetchSemanticsNode().boundsInRoot
         val sort = onNodeWithContentDescription("排序方式").fetchSemanticsNode().boundsInRoot
         val filter = onNodeWithContentDescription("筛选状态").fetchSemanticsNode().boundsInRoot
         val direction = onNodeWithText("降序").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(novelTab.right < 300f, "Expected compact left-aligned tabs, got novelTab=$novelTab")
+        assertEquals(24f, title.left, 1f)
+        assertTrue(comicTab.left > title.right, "Expected tabs right of title, got title=$title, comicTab=$comicTab")
+        assertTrue(novelTab.right < 320f, "Expected compact left-aligned tabs, got novelTab=$novelTab")
+        assertEquals(title.center.y, comicTab.center.y, 4f)
         assertEquals(comicTab.center.y, novelTab.center.y, 4f)
         assertEquals(comicTab.center.y, sort.center.y, 4f)
         assertEquals(sort.center.y, filter.center.y, 4f)

@@ -314,7 +314,7 @@ private fun ComicCardPreview() {
             name = "星海漫游指南",
             cover = null,
             subtitle = "示例作者",
-            statusText = "有新内容：第 42 话",
+            statusText = "更新：第 42 话",
             onClick = {},
             modifier = Modifier.padding(8.dp)
         )
