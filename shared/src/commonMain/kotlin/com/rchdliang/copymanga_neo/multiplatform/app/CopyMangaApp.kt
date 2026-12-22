@@ -6,13 +6,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -413,7 +415,11 @@ fun CopyMangaApp(
 }
 
 @Composable
-internal fun MainTabContent(navigation: NavHostNavigation, content: @Composable (MainTab) -> Unit) {
+internal fun MainTabContent(
+    navigation: NavHostNavigation,
+    useRailTransition: Boolean = LocalRailTransition.current != null,
+    content: @Composable (MainTab) -> Unit
+) {
     val tab = navigation.tab
     val progress = navigation.homePreviewProgress
     val motion = navigation.homeBackMotion
@@ -426,15 +432,21 @@ internal fun MainTabContent(navigation: NavHostNavigation, content: @Composable 
         }
     }
     transition.AnimatedContent(transitionSpec = {
-        val slideRight = when {
-            motion != null && initialState == motion.source && targetState == MainTab.HOME -> motion.fromLeft
-            motion != null && initialState == MainTab.HOME && targetState == motion.source -> !motion.fromLeft
-            else -> targetState.ordinal < initialState.ordinal
+        if (useRailTransition && progress == null && motion == null) {
+            (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))) togetherWith
+                fadeOut(tween(90, easing = FastOutLinearInEasing))
+        } else {
+            val slideRight = when {
+                motion != null && initialState == motion.source && targetState == MainTab.HOME -> motion.fromLeft
+                motion != null && initialState == MainTab.HOME && targetState == motion.source -> !motion.fromLeft
+                else -> targetState.ordinal < initialState.ordinal
+            }
+            val direction = if (slideRight) AnimatedContentTransitionScope.SlideDirection.Right
+                else AnimatedContentTransitionScope.SlideDirection.Left
+            (slideIntoContainer(direction, tween(300, easing = EaseInOut)) + fadeIn(tween(300, easing = EaseInOut))) togetherWith
+                (slideOutOfContainer(direction, tween(300, easing = EaseInOut)) + fadeOut(tween(300, easing = EaseInOut)))
         }
-        val direction = if (slideRight) AnimatedContentTransitionScope.SlideDirection.Right
-            else AnimatedContentTransitionScope.SlideDirection.Left
-        (slideIntoContainer(direction, tween(300, easing = EaseInOut)) + fadeIn(tween(300, easing = EaseInOut))) togetherWith
-            (slideOutOfContainer(direction, tween(300, easing = EaseInOut)) + fadeOut(tween(300, easing = EaseInOut)))
     }) { rendered ->
         RouteLifecycleScope(active = rendered == tab) { content(rendered) }
     }

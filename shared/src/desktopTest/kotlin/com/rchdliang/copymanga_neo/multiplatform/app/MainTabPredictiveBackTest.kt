@@ -154,4 +154,76 @@ class MainTabPredictiveBackTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test fun railModeUsesFadeThroughForTabSelectionAndKeepsPredictiveBackSlide() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val sceneJob = SupervisorJob(coroutineContext[Job])
+        val owner = object : LifecycleOwner, ViewModelStoreOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+            override val viewModelStore = ViewModelStore()
+        }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val back = UiBackDispatcher()
+        val platform = object : UiPlatform {
+            override val backDispatcher = back
+            override suspend fun shareText(title: String, text: String) = Result.success(Unit)
+            override fun formatDate(epochMilliseconds: Long) = ""
+        }
+        val nav = NavHostNavigation()
+        val mounted = mutableSetOf<MainTab>()
+        val positions = mutableMapOf<MainTab, Float>()
+        val scene = ImageComposeScene(1000, 700, Density(1f),
+            coroutineContext = coroutineContext + sceneJob + StandardTestDispatcher(testScheduler)) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalViewModelStoreOwner provides owner,
+                LocalUiPlatform provides platform, LocalPredictiveBackEnabled provides true) {
+                val holder = rememberSaveableStateHolder()
+                AppRouteNavHost(nav, back, onRetainRoutes = {}) { route ->
+                    if (route.destination == "main") MainTabContent(nav, useRailTransition = true) { tab ->
+                        holder.SaveableStateProvider(tab.name) {
+                            DisposableEffect(tab) {
+                                mounted.add(tab)
+                                onDispose { mounted.remove(tab) }
+                            }
+                            Box(Modifier.fillMaxSize().onGloballyPositioned { positions[tab] = it.positionInRoot().x })
+                        }
+                    }
+                }
+            }
+        }
+        fun frames(count: Int = 40) {
+            repeat(count) {
+                advanceTimeBy(16); runCurrent()
+                scene.render(testScheduler.currentTime * 1_000_000L).close()
+                runCurrent()
+            }
+        }
+        try {
+            frames()
+            nav.select(MainTab.DOWNLOADS)
+            frames(3)
+            assertEquals(0f, positions.getValue(MainTab.HOME), 0.5f)
+            frames(8)
+            assertTrue(
+                positions.getValue(MainTab.DOWNLOADS) in 0f..25f,
+                "Fade Through should only show small center-scale offset, got ${positions.getValue(MainTab.DOWNLOADS)}"
+            )
+            frames()
+            assertEquals(setOf(MainTab.DOWNLOADS), mounted)
+
+            back.startGesture(UiBackEvent(0f, fromLeft = true))
+            back.progressGesture(UiBackEvent(0.8f, fromLeft = true))
+            frames(6)
+            assertEquals(setOf(MainTab.DOWNLOADS, MainTab.HOME), mounted)
+            assertTrue(positions.getValue(MainTab.DOWNLOADS) > 0f, "Predictive back should still slide horizontally")
+            back.cancelGesture()
+            frames()
+        } finally {
+            scene.close()
+            owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+            owner.viewModelStore.clear()
+            sceneJob.cancel()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
 }
