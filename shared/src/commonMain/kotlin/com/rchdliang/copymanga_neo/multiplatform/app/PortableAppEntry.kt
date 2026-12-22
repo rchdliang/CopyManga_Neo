@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSnackbarHost
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
@@ -87,7 +88,7 @@ fun PortableAppEntry(
             val ready = graph
             if (ready != null) CopyMangaApp(ready.repositories, remember(ready) { platforms(ready) }, owner)
             else StartupSurface(error) { attempt++ }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
             if (ready != null && error != null) ConfirmationDialog(
                 title = "资料尚未保存",
                 description = error.orEmpty(),

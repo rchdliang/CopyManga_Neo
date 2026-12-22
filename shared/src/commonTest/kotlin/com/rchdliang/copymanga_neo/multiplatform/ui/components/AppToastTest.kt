@@ -14,6 +14,14 @@ import kotlin.test.assertSame
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppToastTest {
     @Test
+    fun snackbarTimeoutsShortenOnlyMaterialShortAndLong() {
+        val timeouts = SnackbarTimeouts(null)
+        assertEquals(2_500L, timeouts.calculateRecommendedTimeoutMillis(4_000L))
+        assertEquals(5_000L, timeouts.calculateRecommendedTimeoutMillis(10_000L))
+        assertEquals(Long.MAX_VALUE, timeouts.calculateRecommendedTimeoutMillis(Long.MAX_VALUE))
+    }
+
+    @Test
     fun refreshFailureIsShortAndOnlyQueuedOnceUntilDismissed() = runTest {
         val host = SnackbarHostState()
         val toast = ToastState(backgroundScope, host)

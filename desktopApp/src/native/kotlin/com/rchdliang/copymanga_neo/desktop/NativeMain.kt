@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSnackbarHost
 import androidx.compose.ui.window.*
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -403,7 +404,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                                     openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
                             }
                         } else StartupSurface(error) { attempt++ }
-                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+                        AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
                         if (phase == DesktopWindowPhase.CONFIRM_CLOSE) DesktopTransferCloseDialog(
                             trayAvailable = trayStatus == DesktopNotificationStatus.Available,
                             onContinue = {
