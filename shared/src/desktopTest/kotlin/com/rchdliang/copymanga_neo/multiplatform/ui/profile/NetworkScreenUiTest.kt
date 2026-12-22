@@ -60,6 +60,13 @@ class NetworkScreenUiTest {
         val diagnostics = onNodeWithText("连接测试").getUnclippedBoundsInRoot()
         assertTrue(connection.bottom <= diagnostics.top, "手机的连接测试应排在连接方式下方")
         saveRender("network-phone-desktop")
+        val interval = onNodeWithContentDescription("请求间隔").performScrollTo()
+        val beforeEdit = interval.getUnclippedBoundsInRoot()
+        interval.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1200f)) }
+        interval.assertIsDisplayed()
+        assertEquals(beforeEdit, interval.getUnclippedBoundsInRoot(), "首次调整请求间隔时滑杆应保持原位")
+        assertTrue(onNodeWithText("保存").getUnclippedBoundsInRoot().bottom < connection.top)
+        onNodeWithText("Web 模式").performScrollTo()
         onNodeWithText("Web 模式").performClick()
         onNodeWithText("手动").performClick()
         onNode(hasSetTextAction()).performScrollTo().performTextReplacement("127.0.0.1:7890")

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.NetworkSelection
@@ -58,15 +59,38 @@ internal fun NetworkSettingsScreen(
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopAppBar(
-            title = { Text(if (advanced) "高级连接配置" else "网络与连接") },
+            title = {
+                Column {
+                    Text(if (advanced) "高级连接配置" else "网络与连接",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (state.dirty || state.saving) {
+                        Text(if (state.saving) "正在保存更改" else "有未保存的更改",
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            },
             navigationIcon = {
                 IconButton(onClick = goBack, enabled = enabled) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                 }
             },
+            actions = {
+                if (state.dirty || state.saving) {
+                    Button(onClick = { viewModel.save() }, enabled = enabled && state.dirty,
+                        modifier = Modifier.padding(end = 12.dp)) {
+                        Text(if (state.saving) "保存中…" else "保存")
+                    }
+                }
+            },
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
         if (state.busy && !state.testing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let { message ->
+            Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val wide = maxWidth >= NetworkWideWidth
             Column(
@@ -78,7 +102,9 @@ internal fun NetworkSettingsScreen(
                 if (advanced) {
                     NetworkAdvancedSettings(state, viewModel, onRollback = { rollback = true }, onReset = { reset = true })
                 } else {
-                    AppliedConnection(state.saved, Modifier.padding(horizontal = if (wide) 24.dp else 16.dp), wide, state.dirty)
+                    AppliedConnection(state.saved, Modifier.padding(horizontal = if (wide) 24.dp else 16.dp), wide,
+                        showMode = state.draft.requestMode != state.saved.requestMode ||
+                            state.draft.proxyMode != state.saved.proxyMode)
                     val preload: @Composable () -> Unit = {
                         NetworkPanel("漫画详情预加载", Icons.Outlined.Speed) {
                             Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
@@ -105,9 +131,6 @@ internal fun NetworkSettingsScreen(
                     )
                 }
             }
-        }
-        if (state.dirty || state.saving || state.error != null) {
-            NetworkSaveBar(state) { viewModel.save() }
         }
     }
     if (advanced && active) state.diagnosticReport?.let { report ->
@@ -203,33 +226,6 @@ private fun ConnectionChoices(state: NetworkSettingsUiState, viewModel: NetworkS
         if (draft.proxyMode !in modes) NetworkHint("此平台不支持当前代理方式。")
         if (draft.proxyMode == ProxyMode.MANUAL && ProxyMode.MANUAL in modes) {
             NetworkField(draft.proxyAddress, "代理地址", enabled) { address -> viewModel.edit { it.copy(proxyAddress = address) } }
-        }
-    }
-}
-
-@Composable
-private fun NetworkSaveBar(state: NetworkSettingsUiState, save: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val wide = maxWidth >= NetworkWideWidth
-            Column(Modifier.widthIn(max = if (wide) 1080.dp else 720.dp).fillMaxWidth()
-                .padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.error?.let { message ->
-                    Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                }
-                if (state.dirty || state.saving) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (state.saving) "正在保存更改" else "有未保存的更改",
-                            Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                        Button(onClick = save, enabled = !state.busy && state.dirty) {
-                            Text(if (state.saving) "保存中…" else "保存")
-                        }
-                    }
-                }
-            }
         }
     }
 }
