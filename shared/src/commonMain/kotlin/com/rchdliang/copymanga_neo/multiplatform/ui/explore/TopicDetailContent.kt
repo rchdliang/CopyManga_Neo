@@ -94,7 +94,7 @@ private fun TopicIntroduction(topic: ComicTopic, modifier: Modifier) {
     }
 }
 
-/** 专题漫画使用独立文字区，保留完整封面与详情页共享转场。 */
+/** 保留独立文字区竖卡实现，供后续用户自定义卡片样式偏好切换使用。 */
 @Composable
 internal fun TopicComicCard(
     comic: ComicSummary,

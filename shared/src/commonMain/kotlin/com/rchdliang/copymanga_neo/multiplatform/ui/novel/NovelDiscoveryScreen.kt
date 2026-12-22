@@ -122,14 +122,19 @@ private fun NovelDiscovery(
         applySystemInsets = false
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (!compactLayout) {
+                com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(state.books)
+            }
             val wide = isWideTopLevelPane(maxWidth)
             val horizontalPadding = ShelfGrid.horizontalPadding(wide)
             val gridSpacing = ShelfGrid.spacing(maxWidth)
             val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
             MouseDragLazyVerticalGrid(
                 state = grid,
-                columns = if (compactLayout) GridCells.Fixed(ShelfGrid.columns(maxWidth, wide))
-                else GridCells.Adaptive(360.dp),
+                columns = GridCells.Fixed(
+                    if (compactLayout) ShelfGrid.columns(maxWidth, wide)
+                    else ShelfGrid.horizontalColumns(maxWidth, wide)
+                ),
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,

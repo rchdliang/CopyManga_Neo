@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
-import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchBookRow
 
 fun novelTransitionPath(path: String): String = "novel:$path"
 
@@ -45,10 +44,10 @@ fun NovelTransitionCard(
         modifier = modifier,
         compactOverlay = compactOverlay
     )
-    else SearchBookRow(
-        name = displayBookTitle(book.path, book.name), cover = book.cover,
-        authors = book.authors.joinToString(" / ") { it.name }.ifBlank { "作者信息暂缺" },
-        transitionKey = "novel:$source:${book.path}", pathWord = novelTransitionPath(book.path),
-        onClick = onClick
+    else HorizontalNovelCard(
+        book = book,
+        transitionKey = "novel:$source:${book.path}",
+        onClick = onClick,
+        modifier = modifier
     )
 }

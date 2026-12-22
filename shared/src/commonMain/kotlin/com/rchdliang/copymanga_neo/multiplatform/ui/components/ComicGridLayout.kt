@@ -37,6 +37,12 @@ internal object ShelfGrid {
         val cardWidth = (available - gap * (cols - 1)) / cols
         return isCompactComicCard(cardWidth, isCompactComicWindow(containerWidth))
     }
+
+    fun horizontalColumns(containerWidth: Dp, wide: Boolean): Int {
+        val side = horizontalPadding(wide)
+        val contentWidth = (containerWidth - side * 2).coerceAtLeast(0.dp)
+        return (contentWidth / 340.dp).toInt().coerceAtLeast(1)
+    }
 }
 
 fun isCompactComicWindow(width: Dp): Boolean =

@@ -164,15 +164,17 @@ class SecondaryDiscoveryLayoutUiTest {
         assertEquals(24f, sectionTitle.left.value, 1f)
         assertEquals(1182f, visibleIconRight(share), 1f)
 
-        val first = onNodeWithText("漫画0").getBoundsInRoot()
-        val eighth = onNodeWithText("漫画7").getBoundsInRoot()
-        val ninth = onNodeWithText("漫画8").getBoundsInRoot()
-        assertEquals(first.top.value, eighth.top.value, 1f)
-        assertTrue(ninth.top > first.bottom)
+        val firstCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画0")).getBoundsInRoot()
+        val thirdCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画2")).getBoundsInRoot()
+        val fourthCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画3")).getBoundsInRoot()
+        assertEquals(24f, firstCard.left.value, 1f)
+        assertEquals(1182f, thirdCard.right.value, 1f)
+        assertEquals(firstCard.top.value, thirdCard.top.value, 1f)
+        assertTrue(fourthCard.top > firstCard.bottom)
     }
 
     @Test
-    fun topicDetailUsesThreeColumnsOnPhone() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
+    fun topicDetailUsesSingleColumnHorizontalCardsOnPhone() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
         val state = ComicExploreUiState(
             section = ExploreSection.TOPICS,
             topic = ComicTopic("topic-1", "专题标题", null, "专题简介"),
@@ -203,10 +205,51 @@ class SecondaryDiscoveryLayoutUiTest {
         assertEquals(16f, visibleIconLeft(back), 1f)
         assertEquals(16f, sectionTitle.left.value, 1f)
 
-        val first = onNodeWithText("漫画0").getBoundsInRoot()
-        val third = onNodeWithText("漫画2").getBoundsInRoot()
-        val fourth = onNodeWithText("漫画3").getBoundsInRoot()
-        assertEquals(first.top.value, third.top.value, 1f)
-        assertTrue(fourth.top > first.bottom)
+        val firstCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画0")).getBoundsInRoot()
+        val secondCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画1")).getBoundsInRoot()
+        assertEquals(16f, firstCard.left.value, 1f)
+        assertEquals(344f, firstCard.right.value, 1f)
+        assertTrue(secondCard.top > firstCard.bottom)
+    }
+
+    @Test
+    fun ranksMergesAudienceAndPeriodIntoSingleRowOnTabletAndShowsRightSideTitle() = runSkikoComposeUiTest(size = Size(1206f, 800f)) {
+        val state = ComicExploreUiState(
+            section = ExploreSection.RANKS,
+            comics = sampleComics(6)
+        )
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                CopyManga_NeoTheme {
+                    ComicExploreContent(
+                        state = state,
+                        onComicClick = {},
+                        onNavigateBack = {},
+                        onOpenTopic = {},
+                        onRefresh = {},
+                        onPullToRefresh = {},
+                        onLoadMore = {},
+                        onRankAudience = {},
+                        onRankPeriod = {},
+                        onTop = {},
+                        onTheme = {},
+                        onOrdering = {}
+                    )
+                }
+            }
+        }
+        val audience = onNodeWithText("受众").getBoundsInRoot()
+        val male = onNodeWithText("男榜").getBoundsInRoot()
+        val period = onNodeWithText("时间").getBoundsInRoot()
+        val day = onNodeWithText("日榜").getBoundsInRoot()
+        val audienceY = (audience.top.value + audience.bottom.value) / 2f
+        assertEquals(audienceY, (male.top.value + male.bottom.value) / 2f, 4f)
+        assertEquals(audienceY, (period.top.value + period.bottom.value) / 2f, 4f)
+        assertEquals(audienceY, (day.top.value + day.bottom.value) / 2f, 4f)
+        assertTrue(period.left > male.right)
+
+        val firstCard = onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("漫画0")).getBoundsInRoot()
+        val titleBounds = onNodeWithText("漫画0", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(titleBounds.left.value > firstCard.left.value + 100f, "标题应位于封面右侧，title=$titleBounds, card=$firstCard")
     }
 }

@@ -487,8 +487,10 @@ internal fun ComicResultsGrid(
         val horizontalPadding = ShelfGrid.horizontalPadding(wide)
         val gridSpacing = ShelfGrid.spacing(maxWidth)
         val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
-        val columns = if (state.compactLayout) GridCells.Fixed(ShelfGrid.columns(maxWidth, wide))
-        else GridCells.Adaptive(360.dp)
+        val columns = GridCells.Fixed(
+            if (state.compactLayout) ShelfGrid.columns(maxWidth, wide)
+            else ShelfGrid.horizontalColumns(maxWidth, wide)
+        )
         MouseDragLazyVerticalGrid(
             columns = columns, state = grid, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -511,7 +513,11 @@ internal fun ComicResultsGrid(
                     compactOverlay = compactCard,
                     sharedTransitionKey = "$transitionGroup:${comic.pathWord}",
                     onClick = { onComic(comic.pathWord) }
-                ) else SearchComicCard(comic, onClick = { onComic(comic.pathWord) }, transitionKey = "$transitionGroup:${comic.pathWord}")
+                ) else com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
+                    comic = comic,
+                    transitionKey = "$transitionGroup:${comic.pathWord}",
+                    onClick = { onComic(comic.pathWord) }
+                )
             }
             item(key = "status", span = { GridItemSpan(maxLineSpan) }) {
                 val error = state.loadMoreError ?: state.error
@@ -570,8 +576,9 @@ internal fun ComicResultsGrid(
     }
 }
 
+/** 保留简化横卡包装实现，供后续用户自定义卡片样式偏好切换使用。 */
 @Composable
-private fun SearchComicCard(comic: ComicSummary, onClick: () -> Unit, transitionKey: String = "search:${comic.pathWord}") {
+internal fun SearchComicCard(comic: ComicSummary, onClick: () -> Unit, transitionKey: String = "search:${comic.pathWord}") {
     SearchBookRow(
         name = comic.name, cover = comic.cover,
         authors = comic.author?.joinToString { it.name }.orEmpty(),
@@ -581,7 +588,7 @@ private fun SearchComicCard(comic: ComicSummary, onClick: () -> Unit, transition
     )
 }
 
-/** 漫画和小说搜索共用横向封面行；没有热度数据时省略该行。 */
+/** 保留简化横卡实现（漫画和小说搜索共用），供后续用户自定义卡片样式偏好切换使用。 */
 @Composable
 internal fun SearchBookRow(
     name: String, cover: String?, authors: String,

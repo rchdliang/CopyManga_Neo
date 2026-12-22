@@ -3,65 +3,179 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rchdliang.copymanga_neo.domain.model.Author
 import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
 import com.rchdliang.copymanga_neo.domain.model.ComicSummary
+import com.rchdliang.copymanga_neo.domain.model.NovelBook
+import com.rchdliang.copymanga_neo.domain.model.Theme
+import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
+import com.rchdliang.copymanga_neo.domain.model.withFallback
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentTime
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
 
-/** 左侧完整保留原卡片，右侧占两个封面宽度。 */
+/** 左侧保留纯净封面与可选角标，右侧顶部展示标题与作者，其下展示标签、简介、热度与更新时间。 */
 @Composable
 fun HorizontalComicCard(
     comic: ComicSummary, transitionKey: String, onClick: () -> Unit, statusText: String? = null,
     rank: Int? = null
 ) {
     val visibility = comicVisibility(comic.pathWord)
+    val authors = comic.author?.joinToString(" / ") { it.name }?.takeIf { it.isNotBlank() }
+        ?: comic.authorAlias
     val click = rememberComicSharedTransitionClick(
         transitionKey, comic.pathWord, comic.cover,
-        comic.name, comic.author?.firstOrNull()?.name, onClick
+        comic.name, authors, onClick
     )
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val coverWidth = maxWidth / 3
         val height = coverWidth * 4 / 3
+        val cardShape = MaterialTheme.shapes.large
         if (visibility == ComicCoverVisibility.PENDING) {
             ComicPending(
-                comic.pathWord, Modifier
+                comic.pathWord,
+                Modifier
                     .fillMaxWidth()
                     .height(height)
+                    .clip(cardShape)
             )
-        } else Row(
+        } else Box(
             Modifier
                 .fillMaxWidth()
                 .height(height)
+                .clip(cardShape)
                 .clickable(onClick = click)
         ) {
-            ComicCard(
-                comic.name, comic.cover, click, Modifier.width(coverWidth),
-                subtitle = comic.author?.firstOrNull()?.name,
-                statusText = statusText,
-                rank = rank,
-                comicPathWord = comic.pathWord, sharedTransitionKey = transitionKey
-            )
-            ComicCardInformation(
-                comic.pathWord, Modifier
-                    .weight(1f)
-                    .fillMaxHeight(), comic
-            )
+            Surface(
+                Modifier
+                    .comicContainerSharedBounds(transitionKey)
+                    .matchParentSize(),
+                shape = cardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {}
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(coverWidth).fillMaxHeight()) {
+                    ComicCoverImage(
+                        path = comic.pathWord,
+                        model = comic.cover,
+                        contentDescription = metadataText(comic.name),
+                        modifier = Modifier
+                            .matchParentSize()
+                            .comicCoverSharedElement(transitionKey),
+                        shape = cardShape
+                    )
+                    if (rank != null && visibility == ComicCoverVisibility.VISIBLE) {
+                        Text(
+                            text = "# $rank",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                }
+                ComicCardInformation(
+                    path = comic.pathWord,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    summary = comic,
+                    title = comic.name,
+                    subtitle = authors,
+                    statusText = statusText
+                )
+            }
+        }
+    }
+}
+
+/** 轻小说详细横卡，复用漫画横卡的纯净封面与右侧信息排版，并独立从轻小说会话补全详情。 */
+@Composable
+internal fun HorizontalNovelCard(
+    book: NovelBook,
+    transitionKey: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalComicPresentation.current
+    val resolved = context?.novelState?.books?.get(book.path)?.withFallback(book) ?: book
+    val authors = resolved.authors.joinToString(" / ") { it.name }.ifBlank { "作者信息暂缺" }
+    val displayTitle = displayBookTitle(resolved.path, resolved.name)
+    val transitionPath = novelTransitionPath(book.path)
+    if (context != null && resolved.brief.isBlank()) {
+        ActiveRouteLaunchedEffect(book.path, context.novelState.epoch) {
+            context.preloadNovels(listOf(book), false)
+        }
+    }
+    val click = rememberComicSharedTransitionClick(
+        transitionKey, transitionPath, resolved.cover,
+        displayTitle, authors, onClick
+    )
+    val error = context?.novelState?.failures?.get(book.path)
+    val loading = context != null && resolved.brief.isBlank() && error == null
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val coverWidth = maxWidth / 3
+        val height = coverWidth * 4 / 3
+        val cardShape = MaterialTheme.shapes.large
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(cardShape)
+                .clickable(onClick = click)
+        ) {
+            Surface(
+                Modifier
+                    .comicContainerSharedBounds(transitionKey)
+                    .matchParentSize(),
+                shape = cardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {}
+            Row(Modifier.fillMaxSize()) {
+                ComicCoverImage(
+                    path = transitionPath,
+                    model = resolved.cover,
+                    contentDescription = metadataText(displayTitle),
+                    modifier = Modifier
+                        .width(coverWidth)
+                        .fillMaxHeight()
+                        .comicCoverSharedElement(transitionKey),
+                    shape = cardShape
+                )
+                BookCardInformation(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    title = displayTitle,
+                    subtitle = authors,
+                    themes = resolved.themes.map { it.name },
+                    brief = resolved.brief,
+                    popular = resolved.popular,
+                    updated = resolved.updated,
+                    loading = loading,
+                    error = error.takeIf { resolved.brief.isBlank() },
+                    onRetry = { context?.retryNovel?.invoke(book) }
+                )
+            }
         }
     }
 }
@@ -72,16 +186,31 @@ fun HorizontalComicCard(
 internal fun ComicCardInformation(
     path: String,
     modifier: Modifier = Modifier,
-    summary: ComicSummary? = null
+    summary: ComicSummary? = null,
+    title: String? = summary?.name,
+    subtitle: String? = null,
+    statusText: String? = null,
+    statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    statusContainerColor: Color = Color.Unspecified,
+    compact: Boolean = false
 ) {
     val context = LocalComicPresentation.current
     val info = context?.state?.metadata?.get(path)
     val error = context?.state?.failures?.get(path)
     BookCardInformation(
-        modifier = modifier, themes = (info?.themes ?: summary?.theme).orEmpty().map { it.name },
-        brief = info?.brief, popular = summary?.popular ?: info?.popular,
+        modifier = modifier,
+        title = title,
+        subtitle = subtitle,
+        statusText = statusText,
+        statusColor = statusColor,
+        statusContainerColor = statusContainerColor,
+        compact = compact,
+        themes = (info?.themes ?: summary?.theme).orEmpty().map { it.name },
+        brief = info?.brief,
+        popular = summary?.popular ?: info?.popular,
         updated = summary?.lastUpdate ?: info?.lastUpdate,
-        loading = info == null && error == null, error = error.takeIf { info == null },
+        loading = context != null && info == null && error == null,
+        error = error.takeIf { info == null },
         onRetry = { context?.retry?.invoke(path) }
     )
 }
@@ -97,24 +226,96 @@ internal fun BookCardInformation(
     updated: String?,
     loading: Boolean = false,
     error: String? = null,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    title: String? = null,
+    subtitle: String? = null,
+    statusText: String? = null,
+    statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    statusContainerColor: Color = Color.Unspecified,
+    compact: Boolean = false
 ) {
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = 2
-        ) {
-            themes.forEach { theme ->
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
+    Column(
+        modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (!title.isNullOrBlank() || !subtitle.isNullOrBlank() || !statusText.isNullOrBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (!title.isNullOrBlank()) {
                     Text(
-                        metadataText(theme), Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                        text = metadataText(title),
+                        style = if (compact) MaterialTheme.typography.titleSmall
+                        else MaterialTheme.typography.titleMedium.copy(lineHeight = 21.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (!subtitle.isNullOrBlank() || !statusText.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        if (!statusText.isNullOrBlank()) {
+                            if (statusContainerColor != Color.Unspecified) {
+                                Surface(
+                                    color = statusContainerColor,
+                                    shape = MaterialTheme.shapes.extraSmall
+                                ) {
+                                    Text(
+                                        text = metadataText(statusText),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = metadataText(statusText),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (themes.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                maxLines = 1
+            ) {
+                themes.forEach { theme ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            metadataText(theme),
+                            Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -122,26 +323,35 @@ internal fun BookCardInformation(
             Box(
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth(), contentAlignment = Alignment.CenterStart
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart
             ) {
                 if (error != null) TextButton(onClick = onRetry) {
                     Text("重试", color = MaterialTheme.colorScheme.primary)
-                } else LoadingIndicator(Modifier.size(40.dp), color = MaterialTheme.colorScheme.primary)
+                } else LoadingIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
             }
-        } else Text(metadataText(brief?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
-            ?: "暂无简介"),
+        } else Text(
+            metadataText(
+                brief?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "暂无简介"
+            ),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            popular?.let { CardMetadata(Icons.Outlined.LocalFireDepartment, it.toCompactLocale()) }
-            updated?.takeIf { it.isNotBlank() }
-                ?.let { CardMetadata(Icons.Outlined.Schedule, "${it.take(10)} 更新") }
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (popular != null || !updated.isNullOrBlank()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                popular?.let { CardMetadata(Icons.Outlined.LocalFireDepartment, it.toCompactLocale()) }
+                updated?.takeIf { it.isNotBlank() }?.let { raw ->
+                    val formatted = remember(raw) { CommentTime.formatUpdate(raw) }
+                    if (formatted.isNotBlank()) CardMetadata(Icons.Outlined.Schedule, formatted)
+                }
+            }
         }
     }
 }
@@ -166,8 +376,12 @@ private fun HorizontalComicCardPreview() {
     CopyManga_NeoTheme {
         HorizontalComicCard(
             ComicSummary(
-                "星海漫游指南", "preview", null, null, 1286000,
-                null, null, null, null, "2026-10-18"
-            ), "preview", {})
+                "星海漫游指南", "preview", null, listOf(Author("示例作者", null)), 1286000,
+                null, null, listOf(Theme("冒险", "adventure"), Theme("科幻", "scifi")), null, "2026-10-18"
+            ),
+            "preview",
+            {},
+            rank = 1
+        )
     }
 }

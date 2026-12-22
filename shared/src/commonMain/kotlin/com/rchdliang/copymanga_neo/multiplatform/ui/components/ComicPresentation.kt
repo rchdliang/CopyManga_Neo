@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
@@ -59,7 +60,10 @@ internal data class ComicPresentationContext(
     val retry: (String) -> Unit,
     val expand: (ComicExpansion) -> Unit,
     val expandedId: String?,
-    val onSourceMovedOrRemoved: (String) -> Unit
+    val onSourceMovedOrRemoved: (String) -> Unit,
+    val novelState: NovelPreviewUiState = NovelPreviewUiState(),
+    val preloadNovels: (List<NovelBook>, Boolean) -> Unit = { _, _ -> },
+    val retryNovel: (NovelBook) -> Unit = {}
 )
 
 internal val LocalComicPresentation = staticCompositionLocalOf<ComicPresentationContext?> { null }
@@ -73,8 +77,13 @@ fun ComicPresentationHost(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val novelState by novelPreview.state.collectAsStateWithLifecycle()
-    BookPresentationHost(state, viewModel::preload, viewModel::retry,
-        novelState, novelPreview::show, novelPreview::retry, content)
+    BookPresentationHost(
+        state, viewModel::preload, viewModel::retry,
+        novelState, novelPreview::show, novelPreview::retry,
+        onNovelPreload = novelPreview::preload,
+        onNovelBookRetry = novelPreview::retryBook,
+        content = content
+    )
 }
 
 @Composable
@@ -85,6 +94,8 @@ internal fun BookPresentationHost(
     novelState: NovelPreviewUiState,
     onNovelPreview: (NovelBook?) -> Unit,
     onNovelRetry: () -> Unit,
+    onNovelPreload: (List<NovelBook>, Boolean) -> Unit = { _, _ -> },
+    onNovelBookRetry: (NovelBook) -> Unit = {},
     content: @Composable () -> Unit
 ) {
     var expansion by remember { mutableStateOf<ComicExpansion?>(null) }
@@ -118,7 +129,8 @@ internal fun BookPresentationHost(
         expansion = it
         opened = true
         if (it.novel == null && !it.path.startsWith("novel:")) preload(listOf(it.path), true)
-    }, selected?.id, { sourceId -> if (expansion?.id == sourceId) clearPreview() })
+    }, selected?.id, { sourceId -> if (expansion?.id == sourceId) clearPreview() },
+        novelState = novelState, preloadNovels = onNovelPreload, retryNovel = onNovelBookRetry)
     CompositionLocalProvider(LocalComicPresentation provides context) {
         BoxWithConstraints(
             Modifier
@@ -179,51 +191,78 @@ internal fun BookPresentationHost(
                         .clip(cardShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { clearPreview(); selected.onClick() }) {
-                    if (selected.showCoverLabels) ComicCard(
-                        name = selected.name,
-                        cover = selected.cover,
-                        onClick = {
-                            clearPreview()
-                            selected.onClick()
-                        },
-                        subtitle = selected.subtitle,
-                        statusText = selected.status,
-                        statusColor = if (selected.statusColor != Color.Unspecified) selected.statusColor
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        statusContainerColor = selected.statusContainerColor,
-                        rank = selected.rank,
-                        coverKind = selected.coverKind,
-                        comicPathWord = selected.path,
-                        modifier = Modifier.width(coverWidth),
-                        floating = true,
-                        compactOverlay = selected.compactOverlay
-                    ) else ComicCoverImage(
-                        path = selected.path,
-                        model = selected.cover,
-                        contentDescription = metadataText(selected.name),
-                        modifier = Modifier.width(coverWidth).fillMaxHeight(),
-                        shape = cardShape
-                    )
+                    val visibility = comicVisibility(selected.path)
+                    val badgePadding = if (selected.compactOverlay) 4.dp else 6.dp
+                    Box(Modifier.width(coverWidth).fillMaxHeight()) {
+                        ComicCoverImage(
+                            path = selected.path,
+                            model = selected.cover,
+                            contentDescription = metadataText(selected.name),
+                            modifier = Modifier.matchParentSize(),
+                            shape = cardShape
+                        )
+                        if (selected.rank != null && visibility == ComicCoverVisibility.VISIBLE) {
+                            Text(
+                                text = "# ${selected.rank}",
+                                modifier = Modifier.align(Alignment.TopEnd).padding(badgePadding)
+                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                        if (selected.coverKind != null && selected.rank == null) {
+                            val colors = MaterialTheme.colorScheme
+                            val isNovel = selected.coverKind == DownloadKind.NOVEL
+                            MetadataPill(
+                                if (isNovel) "小说" else "漫画",
+                                Modifier.align(Alignment.TopEnd).padding(badgePadding),
+                                compact = true,
+                                shape = MaterialTheme.shapes.extraSmall,
+                                containerColor = if (isNovel) colors.tertiary else colors.primary,
+                                contentColor = if (isNovel) colors.onTertiary else colors.onPrimary
+                            )
+                        }
+                    }
                     val informationModifier = Modifier
-                            .wrapContentWidth(Alignment.Start, unbounded = true)
-                            .width(fullWidth - coverWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                alpha = ((progress.value - 0.25f) / 0.75f).coerceIn(0f, 1f)
-                            }
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .width(fullWidth - coverWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            alpha = ((progress.value - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        }
+                    val resolvedStatusColor = if (selected.statusColor != Color.Unspecified) selected.statusColor
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                     val novel = selected.novel
                     if (novel != null) {
                         val resolved = novelState.book?.takeIf { it.path == novel.path }
                         val book = resolved?.withFallback(novel) ?: novel
+                        val authors = book.authors.joinToString(" / ") { it.name }.ifBlank { selected.subtitle.orEmpty() }
                         BookCardInformation(
                             modifier = informationModifier,
+                            title = selected.name,
+                            subtitle = authors.takeIf { it.isNotBlank() },
+                            statusText = selected.status,
+                            statusColor = resolvedStatusColor,
+                            statusContainerColor = selected.statusContainerColor,
+                            compact = selected.compactOverlay,
                             themes = book.themes.map { it.name }, brief = book.brief,
                             popular = book.popular, updated = book.updated,
                             loading = if (resolved != null) novelState.loading else book.brief.isBlank(),
                             error = novelState.error.takeIf { resolved != null },
                             onRetry = onNovelRetry
                         )
-                    } else ComicCardInformation(selected.path, informationModifier)
+                    } else ComicCardInformation(
+                        path = selected.path,
+                        modifier = informationModifier,
+                        title = selected.name,
+                        subtitle = selected.subtitle,
+                        statusText = selected.status,
+                        statusColor = resolvedStatusColor,
+                        statusContainerColor = selected.statusContainerColor,
+                        compact = selected.compactOverlay
+                    )
                 }
             }
         }
@@ -235,6 +274,15 @@ internal fun BookPresentationHost(
 fun ComicPreloadEffect(paths: List<String>) {
     val context = LocalComicPresentation.current
     ActiveRouteLaunchedEffect(paths, context?.state?.cacheScope) { context?.preload?.invoke(paths, false) }
+}
+
+/** 轻小说横卡列表进入后限速补全当前已加载作品的标签、简介与更新时间。 */
+@Composable
+fun NovelPreloadEffect(books: List<NovelBook>) {
+    val context = LocalComicPresentation.current
+    ActiveRouteLaunchedEffect(books.map { it.path }, context?.novelState?.epoch) {
+        if (books.isNotEmpty()) context?.preloadNovels?.invoke(books, false)
+    }
 }
 
 @Composable

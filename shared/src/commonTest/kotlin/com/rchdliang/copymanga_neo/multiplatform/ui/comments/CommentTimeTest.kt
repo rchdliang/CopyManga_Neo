@@ -40,4 +40,18 @@ class CommentTimeTest {
         assertEquals("昨天 21:00", CommentTime.format("2026-12-31T13:00:00Z", newYear))
         assertEquals("2026-12-30", CommentTime.format("2026-12-30 23:00:00", newYear))
     }
+
+    @Test fun updateFormattingHandlesDateOnlyTimestampsAndLiteralFallbacks() {
+        assertEquals("", CommentTime.formatUpdate("   ", now))
+        assertEquals("刚刚", CommentTime.formatUpdate("2026-10-01 16:14:59", now))
+        assertEquals("10分钟前", CommentTime.formatUpdate("2026-10-01 16:05:00", now))
+        assertEquals("昨天 09:00", CommentTime.formatUpdate("2026-09-30 09:00:00", now))
+        assertEquals("09-28", CommentTime.formatUpdate("2026-09-28 13:08:00", now))
+        assertEquals("2024-03-20", CommentTime.formatUpdate("2024-03-20 13:08:00", now))
+        assertEquals("今天", CommentTime.formatUpdate("2026-10-01", now))
+        assertEquals("昨天", CommentTime.formatUpdate("2026-09-30", now))
+        assertEquals("09-28", CommentTime.formatUpdate("2026-09-28", now))
+        assertEquals("2024-03-20", CommentTime.formatUpdate("2024-03-20", now))
+        assertEquals("最近更新", CommentTime.formatUpdate("最近更新", now))
+    }
 }

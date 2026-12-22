@@ -2,7 +2,9 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.explore
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
+import androidx.compose.foundation.rememberScrollState
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
@@ -189,7 +191,7 @@ fun ComicExploreContent(
             ) {
                 com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(state.comics.map { it.pathWord })
                 val wide = isWideTopLevelPane(maxWidth)
-                val horizontalCards = state.topic == null && state.section in setOf(
+                val horizontalCards = state.topic != null || state.section in setOf(
                     ExploreSection.RECOMMENDED,
                     ExploreSection.NEWEST,
                     ExploreSection.FINISHED,
@@ -198,11 +200,11 @@ fun ComicExploreContent(
                 val topicsOnly = state.topic == null && state.section == ExploreSection.TOPICS
                 val horizontalPadding = ShelfGrid.horizontalPadding(wide)
                 val gridSpacing = ShelfGrid.spacing(maxWidth)
-                val verticalSpacing = if (state.topic != null) 16.dp else gridSpacing
+                val verticalSpacing = gridSpacing
                 val contentWidth = (maxWidth - horizontalPadding * 2).coerceAtLeast(0.dp)
                 val columns = when {
                     topicsOnly -> (contentWidth / 360.dp).toInt().coerceAtLeast(1)
-                    horizontalCards -> (contentWidth / 340.dp).toInt().coerceAtLeast(1)
+                    horizontalCards -> ShelfGrid.horizontalColumns(maxWidth, wide)
                     else -> ShelfGrid.columns(maxWidth, wide)
                 }
                 val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
@@ -297,18 +299,13 @@ fun ComicExploreContent(
                         itemsIndexed(
                             state.comics,
                             key = { _, comic -> "comic:${comic.pathWord}" }) { index, comic ->
-                            if (state.topic != null) {
-                                TopicComicCard(
-                                    comic = comic,
-                                    transitionKey = "explore-${state.section.route}:${comic.pathWord}",
-                                    onClick = { onComicClick(comic.pathWord) }
-                                )
-                            } else if (horizontalCards) {
+                            if (horizontalCards) {
                                 com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
                                     comic,
-                                    "explore:${comic.pathWord}",
+                                    if (state.topic != null) "explore-${state.section.route}:${comic.pathWord}"
+                                    else "explore:${comic.pathWord}",
                                     { onComicClick(comic.pathWord) },
-                                    rank = if (state.section == ExploreSection.RANKS) index + 1 else null
+                                    rank = if (state.topic == null && state.section == ExploreSection.RANKS) index + 1 else null
                                 )
                             } else ComicCard(
                                 name = comic.name,
@@ -354,16 +351,79 @@ fun ComicExploreContent(
 
 @Composable
 private fun RankChoices(state: ComicExploreUiState, onRankAudience: (String) -> Unit, onRankPeriod: (String) -> Unit) {
-    Column {
-        OptionRow(
-            "受众", listOf(ComicFilterOption("男榜", "male"), ComicFilterOption("女榜", "female")),
-            state.rankAudience, onRankAudience
+    val audiences = listOf(ComicFilterOption("男榜", "male"), ComicFilterOption("女榜", "female"))
+    val periods = listOf(
+        ComicFilterOption("日榜", "day"), ComicFilterOption("周榜", "week"),
+        ComicFilterOption("月榜", "month"), ComicFilterOption("总榜", "total")
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 600.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScrollWithMouse(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                InlineOptionGroup("受众", audiences, state.rankAudience, onRankAudience)
+                Text("·", color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.titleMedium)
+                InlineOptionGroup("时间", periods, state.rankPeriod, onRankPeriod)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScrollWithMouse(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InlineOptionGroup("受众", audiences, state.rankAudience, onRankAudience)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScrollWithMouse(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InlineOptionGroup("时间", periods, state.rankPeriod, onRankPeriod)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineOptionGroup(
+    title: String,
+    options: List<ComicFilterOption>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 4.dp)
         )
-        val periods = listOf(
-            ComicFilterOption("日榜", "day"), ComicFilterOption("周榜", "week"),
-            ComicFilterOption("月榜", "month"), ComicFilterOption("总榜", "total")
-        )
-        OptionRow("时间", periods, state.rankPeriod, onRankPeriod)
+        options.forEach { option ->
+            FilterChip(
+                selected = selected == option.pathWord,
+                enabled = option.enabled,
+                onClick = { onSelect(option.pathWord) },
+                label = {
+                    Text(
+                        metadataText(option.label),
+                        maxLines = 1,
+                        color = if (option.enabled) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    )
+                }
+            )
+        }
     }
 }
 

@@ -38,6 +38,25 @@ internal object CommentTime {
         return format(instant, now)
     }
 
+    fun formatUpdate(raw: String, now: CommentMoment = CommentMoment.now()): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.length == 10) {
+            val date = runCatching { LocalDate.parse(trimmed) }.getOrNull()
+            if (date != null) {
+                val today = now.instant.toLocalDateTime(now.zone).date
+                return when {
+                    date == today -> "今天"
+                    date == today.minus(DatePeriod(days = 1)) -> "昨天"
+                    date.year == today.year -> "${date.month.ordinal.plus(1).twoDigits()}-${date.day.twoDigits()}"
+                    else -> date.toString()
+                }
+            }
+        }
+        val instant = parse(trimmed, now.zone) ?: return trimmed
+        return format(instant, now)
+    }
+
     fun format(instant: Instant, now: CommentMoment): String {
         val created = instant.toLocalDateTime(now.zone)
         val date = created.date
