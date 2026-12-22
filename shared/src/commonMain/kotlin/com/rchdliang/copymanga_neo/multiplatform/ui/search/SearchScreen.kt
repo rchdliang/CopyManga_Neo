@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -93,11 +92,10 @@ import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.GridLoadMoreEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicContainerSharedBounds
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCoverSharedElement
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberComicSharedTransitionClick
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
@@ -187,8 +185,12 @@ fun SearchScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchInput(
-    query: String, onChange: (String) -> Unit, onSearch: (String) -> Unit,
-    onClear: () -> Unit, onBack: () -> Unit, placeholder: String = "搜索漫画"
+    query: String,
+    onChange: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "搜索漫画"
 ) {
     val text = rememberTextFieldState(query)
     val state = rememberSearchBarState()
@@ -203,28 +205,29 @@ internal fun SearchInput(
     }
     // Inline search must keep the IME available without opening an expanded results overlay.
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier,
         shape = SearchBarDefaults.inputFieldShape,
         color = SearchBarDefaults.colors().containerColor,
         tonalElevation = SearchBarDefaults.TonalElevation,
         shadowElevation = SearchBarDefaults.ShadowElevation
     ) {
         SearchBarDefaults.InputField(
+            modifier = Modifier.fillMaxWidth(),
             textFieldState = text, searchBarState = state, onSearch = { submit() },
             placeholder = {
                 Text(
                     placeholder,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             leadingIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        "返回",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             },
             trailingIcon = {
                 if (text.text.isNotEmpty()) Row {
@@ -480,17 +483,20 @@ internal fun ComicResultsGrid(
         state.searchResults.size, onMore
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compactWindow = isCompactComicWindow(maxWidth)
-        val horizontalPadding = if (state.compactLayout && compactWindow) 10.dp else 16.dp
-        val gridSpacing = if (state.compactLayout && compactWindow) 6.dp else 12.dp
-        val columnCount = if (state.compactLayout) comicGridColumns(maxWidth - horizontalPadding * 2, gridSpacing, compactWindow) else 1
-        val cardWidth = (maxWidth - horizontalPadding * 2 - gridSpacing * (columnCount - 1)) / columnCount
-        val compactCard = isCompactComicCard(cardWidth, compactWindow)
-        val columns = if (state.compactLayout) GridCells.Fixed(columnCount)
+        val wide = isWideTopLevelPane(maxWidth)
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        val gridSpacing = ShelfGrid.spacing(maxWidth)
+        val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
+        val columns = if (state.compactLayout) GridCells.Fixed(ShelfGrid.columns(maxWidth, wide))
         else GridCells.Adaptive(360.dp)
         MouseDragLazyVerticalGrid(
             columns = columns, state = grid, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 24.dp),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 4.dp,
+                bottom = 24.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(gridSpacing),
             verticalArrangement = Arrangement.spacedBy(gridSpacing)
         ) {

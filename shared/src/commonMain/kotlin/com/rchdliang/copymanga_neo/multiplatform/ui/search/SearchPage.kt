@@ -7,7 +7,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,21 +17,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
@@ -46,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.QueryType
 import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShareAction
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 
 /** 漫画和轻小说共用的搜索页；嵌入小说导航时由外层处理系统边距。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,13 +74,40 @@ internal fun SearchPage(
         contentWindowInsets = if (applySystemInsets)
             ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else noInsets,
         topBar = {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TopAppBar(
-                    modifier = Modifier.widthIn(max = 1040.dp),
-                    windowInsets = if (applySystemInsets) TopAppBarDefaults.windowInsets else noInsets,
-                    title = { Text("搜索", color = MaterialTheme.colorScheme.onSurface) },
-                    actions = { shareTarget?.let { ShareAction(it) } }
-                )
+            val insets = if (applySystemInsets) TopAppBarDefaults.windowInsets else noInsets
+            // 先消费系统边距，确保顶栏与正文按同一可用宽度判定宽屏边距基准线。
+            BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(insets)) {
+                val wide = isWideTopLevelPane(maxWidth)
+                val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+                val edgeIconInset = (horizontalPadding - 12.dp).coerceAtLeast(0.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = edgeIconInset,
+                            end = if (shareTarget != null) edgeIconInset else horizontalPadding,
+                            top = 4.dp,
+                            bottom = 4.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    SearchInput(
+                        query = query,
+                        onChange = onQueryChange,
+                        onSearch = onSearch,
+                        onClear = onClear,
+                        placeholder = placeholder,
+                        modifier = Modifier.weight(1f)
+                    )
+                    shareTarget?.let { ShareAction(it) }
+                }
             }
         }
     ) { padding ->
@@ -84,20 +115,12 @@ internal fun SearchPage(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding(),
-            contentAlignment = Alignment.TopCenter
+                .imePadding()
         ) {
-            Column(
-                Modifier
-                    .widthIn(max = 1040.dp)
-                    .fillMaxSize()
-            ) {
-                SearchInput(query, onQueryChange, onSearch, onClear, onBack, placeholder)
-                ExpressivePullToRefreshBox(
-                    isRefreshing = isRefreshing, onRefresh = onRefresh,
-                    state = pullToRefreshState, modifier = Modifier.weight(1f)
-                ) { content() }
-            }
+            ExpressivePullToRefreshBox(
+                isRefreshing = isRefreshing, onRefresh = onRefresh,
+                state = pullToRefreshState, modifier = Modifier.fillMaxSize()
+            ) { content() }
         }
     }
 }

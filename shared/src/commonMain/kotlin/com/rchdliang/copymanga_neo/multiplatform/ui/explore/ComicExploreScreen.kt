@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
@@ -57,9 +57,8 @@ import com.rchdliang.copymanga_neo.domain.model.ComicTopic
 import com.rchdliang.copymanga_neo.domain.model.ShareTarget
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicCard
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShareAction
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicGridColumns
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCard
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 排行、更新、专题和筛选共用的漫画发现页面。 */
@@ -117,53 +116,63 @@ fun ComicExploreContent(
     Scaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (state.topic != null) "专题" else state.section.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                actions = {
-                    val topic = state.topic
-                    val target = if (topic != null) {
-                        ShareTarget.topic(topic.pathWord, topic.title.ifBlank { "漫画专题" })
-                    } else when (state.section) {
-                        ExploreSection.RANKS -> ShareTarget.rank(
-                            state.rankAudience,
-                            state.rankPeriod
+            // 仅外移导航与操作图标以对齐正文基准线，保持顶栏背景铺满屏幕。
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wide = isWideTopLevelPane(maxWidth)
+                val extraEdgeInset = (ShelfGrid.horizontalPadding(wide) - 16.dp).coerceAtLeast(0.dp)
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (state.topic != null) "专题" else state.section.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                    },
+                    actions = {
+                        val topic = state.topic
+                        val target = if (topic != null) {
+                            ShareTarget.topic(topic.pathWord, topic.title.ifBlank { "漫画专题" })
+                        } else when (state.section) {
+                            ExploreSection.RANKS -> ShareTarget.rank(
+                                state.rankAudience,
+                                state.rankPeriod
+                            )
 
-                        ExploreSection.RECOMMENDED -> ShareTarget.page(
-                            "recommend",
-                            state.section.title
-                        )
+                            ExploreSection.RECOMMENDED -> ShareTarget.page(
+                                "recommend",
+                                state.section.title
+                            )
 
-                        ExploreSection.NEWEST -> ShareTarget.page("newest", state.section.title)
-                        ExploreSection.TOPICS -> ShareTarget.page("topic", state.section.title)
-                        ExploreSection.FINISHED -> ShareTarget.comics(
-                            state.section.title,
-                            top = "finish"
-                        )
+                            ExploreSection.NEWEST -> ShareTarget.page("newest", state.section.title)
+                            ExploreSection.TOPICS -> ShareTarget.page("topic", state.section.title)
+                            ExploreSection.FINISHED -> ShareTarget.comics(
+                                state.section.title,
+                                top = "finish"
+                            )
 
-                        ExploreSection.FILTER -> ShareTarget.comics(
-                            state.section.title, state.theme, state.top, state.ordering
-                        )
+                            ExploreSection.FILTER -> ShareTarget.comics(
+                                state.section.title, state.theme, state.top, state.ordering
+                            )
+                        }
+                        Box(Modifier.padding(end = extraEdgeInset)) {
+                            ShareAction(target)
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier.padding(start = extraEdgeInset)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
-                    ShareAction(target)
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            )
+                )
+            }
         }
     ) { padding ->
         ExpressivePullToRefreshBox(
@@ -176,13 +185,10 @@ fun ComicExploreContent(
             BoxWithConstraints(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .then(
-                        if (state.topic != null || state.section == ExploreSection.TOPICS)
-                            Modifier.widthIn(max = 1040.dp) else Modifier
-                    )
                     .fillMaxSize()
             ) {
                 com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(state.comics.map { it.pathWord })
+                val wide = isWideTopLevelPane(maxWidth)
                 val horizontalCards = state.topic == null && state.section in setOf(
                     ExploreSection.RECOMMENDED,
                     ExploreSection.NEWEST,
@@ -190,17 +196,16 @@ fun ComicExploreContent(
                     ExploreSection.RANKS
                 )
                 val topicsOnly = state.topic == null && state.section == ExploreSection.TOPICS
-                val compactWindow = isCompactComicWindow(maxWidth)
-                val isComicCardGrid = state.topic == null && !topicsOnly && !horizontalCards
-                val horizontalPadding = if (isComicCardGrid && compactWindow) 10.dp else 16.dp
-                val horizontalSpacing = if (state.topic != null) 16.dp else if (isComicCardGrid && compactWindow) 6.dp else 8.dp
-                val verticalSpacing = if (state.topic != null) 24.dp else if (isComicCardGrid && compactWindow) 10.dp else 12.dp
-                val columns = if (topicsOnly) ((maxWidth - 32.dp) / 360.dp).toInt().coerceAtLeast(1)
-                else if (state.topic != null) ((maxWidth - 16.dp) / 152.dp).toInt().coerceAtLeast(2)
-                else if (horizontalCards) ((maxWidth - 32.dp) / 340.dp).toInt().coerceAtLeast(1)
-                else comicGridColumns(maxWidth - horizontalPadding * 2, horizontalSpacing, compactWindow)
-                val cardWidth = (maxWidth - horizontalPadding * 2 - horizontalSpacing * (columns - 1)) / columns
-                val compactCard = isCompactComicCard(cardWidth, compactWindow)
+                val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+                val gridSpacing = ShelfGrid.spacing(maxWidth)
+                val verticalSpacing = if (state.topic != null) 16.dp else gridSpacing
+                val contentWidth = (maxWidth - horizontalPadding * 2).coerceAtLeast(0.dp)
+                val columns = when {
+                    topicsOnly -> (contentWidth / 360.dp).toInt().coerceAtLeast(1)
+                    horizontalCards -> (contentWidth / 340.dp).toInt().coerceAtLeast(1)
+                    else -> ShelfGrid.columns(maxWidth, wide)
+                }
+                val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
                 ActiveRouteLaunchedEffect(
                     state.nextOffset,
                     state.isLoading,
@@ -222,8 +227,13 @@ fun ComicExploreContent(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                    contentPadding = PaddingValues(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = if (wide) 16.dp else 12.dp,
+                        bottom = 24.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalArrangement = Arrangement.spacedBy(verticalSpacing)
                 ) {
                     state.topic?.let { topic ->
