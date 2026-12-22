@@ -1,9 +1,12 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.downloads
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import androidx.compose.runtime.*
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
@@ -22,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.BottomAppBar
@@ -46,10 +50,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,35 +119,40 @@ fun DownloadsScreen(
     }
     ComicExportDialogs(exportViewModel)
 
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (uiState.loadError == null) ComicExportProgress(
-            exportViewModel.progress, exportViewModel::cancel,
-            Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-        DownloadsContent(
-            uiState = uiState,
-            onReload = viewModel::reload,
-            onDiscover = onDiscover,
-            onComicClick = onComicClick,
-            onNovelClick = onNovelClick,
-            onExitSelectionMode = viewModel::exitSelectionMode,
-            onSelectAll = viewModel::selectAll,
-            onInvertSelection = viewModel::invertSelection,
-            onPause = viewModel::pauseTask,
-            onResume = viewModel::resumeTask,
-            onCancel = viewModel::cancelTask,
-            onToggleSelection = viewModel::toggleSelection,
-            onEnterSelectionMode = viewModel::enterSelectionMode,
-            onDeleteSelected = { confirmRemoval = true },
-            onExportSelected = {
-                val comics = uiState.selectedComicPathWords.toList()
-                viewModel.exitSelectionMode()
-                onExportChapters(comics)
-            },
-            exportingComics = exportingComics,
-            onConsumePendingScroll = viewModel::clearPendingScroll,
-            modifier = Modifier.weight(1f)
-        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = isWideTopLevelPane(maxWidth)
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        Column(Modifier.fillMaxSize()) {
+            if (uiState.loadError == null) ComicExportProgress(
+                exportViewModel.progress, exportViewModel::cancel,
+                Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)
+            )
+            DownloadsContent(
+                uiState = uiState,
+                onReload = viewModel::reload,
+                onDiscover = onDiscover,
+                onComicClick = onComicClick,
+                onNovelClick = onNovelClick,
+                onKindFilterSelected = viewModel::selectKindFilter,
+                onExitSelectionMode = viewModel::exitSelectionMode,
+                onSelectAll = viewModel::selectAll,
+                onInvertSelection = viewModel::invertSelection,
+                onPause = viewModel::pauseTask,
+                onResume = viewModel::resumeTask,
+                onCancel = viewModel::cancelTask,
+                onToggleSelection = viewModel::toggleSelection,
+                onEnterSelectionMode = viewModel::enterSelectionMode,
+                onDeleteSelected = { confirmRemoval = true },
+                onExportSelected = {
+                    val comics = uiState.selectedComicPathWords.toList()
+                    viewModel.exitSelectionMode()
+                    onExportChapters(comics)
+                },
+                exportingComics = exportingComics,
+                onConsumePendingScroll = viewModel::clearPendingScroll,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -163,9 +179,11 @@ internal fun DownloadsContent(
     exportingComics: Set<String> = emptySet(),
     onDiscover: () -> Unit = {},
     onNovelClick: (String) -> Unit = {},
+    onKindFilterSelected: (DownloadsKindFilter) -> Unit = {},
     onConsumePendingScroll: () -> Unit = {}
 ) {
     val activeDownloads = uiState.activeDownloads
+    val visibleBooks = remember(uiState.downloadedBooks, uiState.kindFilter) { uiState.filteredDownloadedBooks }
     val downloadedCount = uiState.downloadedBooks.size
     val selectedComics = uiState.selectedComicPathWords
     val hasActive = activeDownloads.isNotEmpty()
@@ -174,7 +192,7 @@ internal fun DownloadsContent(
     LaunchedEffect(
         uiState.pendingScrollPath,
         activeDownloads,
-        uiState.downloadedBooks,
+        visibleBooks,
         uiState.isSelectionMode,
         uiState.isLoading
     ) {
@@ -188,7 +206,7 @@ internal fun DownloadsContent(
             onConsumePendingScroll()
             return@LaunchedEffect
         }
-        val bookIndex = uiState.downloadedBooks.indexOfFirst { item ->
+        val bookIndex = visibleBooks.indexOfFirst { item ->
             when (item) {
                 is DownloadedBookItem.Comic -> item.info.pathWord == target
                 is DownloadedBookItem.Novel -> item.info.book.path == target
@@ -217,23 +235,27 @@ internal fun DownloadsContent(
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
         return
     }
-    val density = LocalDensity.current
-    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val isWide = windowWidth >= 840.dp
-    val screenPadding = if (isWide) 24.dp else 16.dp
-    // 下载任务与书架网格共用滚动容器，补足整行项目原有的边距和行距。
-    val sectionInset = screenPadding - ShelfGrid.sidePadding
-    val extraGap = (if (isWide) 16.dp else 12.dp) - ShelfGrid.spacing
-    val sectionModifier = Modifier.padding(horizontal = sectionInset).padding(bottom = extraGap)
     val bottomPadding = if (uiState.isSelectionMode) 104.dp else 24.dp
 
     if (!hasActive && !hasDownloaded) {
         val emptyScroll = rememberScrollState()
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            val wide = isWideTopLevelPane(maxWidth)
+            val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+            val topPadding = ShelfGrid.topPadding(wide)
             Column(
-                Modifier.widthIn(max = 1120.dp).fillMaxSize().padding(screenPadding)
+                Modifier.fillMaxSize().padding(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = topPadding,
+                    bottom = 24.dp
+                )
             ) {
-                DownloadsSectionHeader(title = "已下载", countText = "0 部")
+                DownloadsSectionHeader(
+                    title = "已下载",
+                    countText = "0 部",
+                    titleStyle = if (wide) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+                )
                 Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -251,30 +273,32 @@ internal fun DownloadsContent(
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         uiState.downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>().map { it.info.pathWord } +
             activeDownloads.values.filter { it.kind == DownloadKind.COMIC }.map { it.comicPathWord })
-    BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        val effectiveWidth = maxWidth.coerceAtMost(1120.dp)
-        val compactCard = ShelfGrid.usesCompactOverlay(effectiveWidth)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val wide = isWideTopLevelPane(maxWidth)
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        val topPadding = ShelfGrid.topPadding(wide)
+        val gridSpacing = ShelfGrid.spacing(maxWidth)
+        val columns = ShelfGrid.columns(maxWidth, wide)
+        val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
+        val extraGap = ((if (wide) 16.dp else 12.dp) - gridSpacing).coerceAtLeast(0.dp)
+        // 网格容器本身已提供统一的水平安全边距，全宽项仅补足纵向行距，确保标题与首列封面严格对齐。
+        val sectionModifier = Modifier.padding(bottom = extraGap)
         BackHandler(enabled = uiState.isSelectionMode, isTransient = true) {
             onExitSelectionMode()
         }
 
         MouseDragLazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(ShelfGrid.minWidth(effectiveWidth)),
-            modifier = Modifier
-                .widthIn(max = 1120.dp)
-                .fillMaxSize(),
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = ShelfGrid.sidePadding,
-                end = ShelfGrid.sidePadding,
-                top = screenPadding,
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = topPadding,
                 bottom = bottomPadding
             ),
-            horizontalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
-            verticalArrangement = Arrangement.spacedBy(ShelfGrid.spacing)
+            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            verticalArrangement = Arrangement.spacedBy(gridSpacing)
         ) {
             if (uiState.isSelectionMode) {
                 stickyHeader(key = "selection_bar") {
@@ -359,16 +383,34 @@ internal fun DownloadsContent(
             }
 
             item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_header") {
-                DownloadsSectionHeader(
-                    title = "已下载",
-                    modifier = sectionModifier,
-                    countText = if (uiState.isLoading && !hasDownloaded) null else "$downloadedCount 部",
-                    loading = uiState.isLoading
-                )
+                val countText = if (uiState.isLoading && !hasDownloaded) null else "${visibleBooks.size} 部"
+                val titleStyle = if (wide && !hasActive) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+                Row(
+                    modifier = sectionModifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LabelWithPill(
+                        "已下载",
+                        countText,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (uiState.isLoading) LoadingIndicator(Modifier.size(24.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (hasDownloaded) {
+                        DownloadsKindFilterButton(
+                            selected = uiState.kindFilter,
+                            enabled = !uiState.isSelectionMode,
+                            countFor = uiState::countFor,
+                            onSelect = onKindFilterSelected
+                        )
+                    }
+                }
             }
 
-            if (hasDownloaded) {
-                items(uiState.downloadedBooks, key = { it.key }) { item ->
+            if (hasDownloaded && visibleBooks.isNotEmpty()) {
+                items(visibleBooks, key = { it.key }) { item ->
                     when (item) {
                         is DownloadedBookItem.Novel -> {
                             val downloaded = item.info
@@ -408,9 +450,21 @@ internal fun DownloadsContent(
                         }
                     }
                 }
+            } else if (hasDownloaded) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_filter_empty") {
+                    EmptyContent(
+                        icon = Icons.Outlined.Download,
+                        title = "没有已下载的${uiState.kindFilter.label}",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
+                    ) {
+                        FilledTonalButton(onClick = { onKindFilterSelected(DownloadsKindFilter.ALL) }) {
+                            Text("查看全部下载", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                }
             } else if (!uiState.isLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_empty") {
-                    EmptyDownloadSection(onDiscover = onDiscover, modifier = Modifier.padding(horizontal = sectionInset))
+                    EmptyDownloadSection(onDiscover = onDiscover)
                 }
             }
         }
@@ -419,7 +473,6 @@ internal fun DownloadsContent(
             BottomAppBar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .widthIn(max = 1120.dp)
                     .fillMaxWidth(),
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 actions = {
@@ -462,19 +515,85 @@ internal fun DownloadsContent(
 }
 
 @Composable
+private fun DownloadsKindFilterButton(
+    selected: DownloadsKindFilter,
+    enabled: Boolean,
+    countFor: (DownloadsKindFilter) -> Int,
+    onSelect: (DownloadsKindFilter) -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val isFiltered = selected != DownloadsKindFilter.ALL
+    val colors = if (isFiltered) {
+        ButtonDefaults.textButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    } else {
+        ButtonDefaults.textButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+        Box {
+            TextButton(
+                onClick = { menuExpanded = true },
+                enabled = enabled,
+                colors = colors,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .height(36.dp)
+                    .semantics {
+                        contentDescription = "下载类型筛选"
+                        stateDescription = selected.label
+                    }
+            ) {
+                Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = selected.label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            AppSelectionMenu(
+                expanded = menuExpanded && enabled && LocalRouteActive.current,
+                onDismissRequest = { menuExpanded = false },
+                choices = DownloadsKindFilter.entries,
+                selected = selected,
+                label = { it.label },
+                trailing = { entry, isSelected ->
+                    Box(Modifier.padding(start = 12.dp)) {
+                        MetadataPill(
+                            countFor(entry).toString(),
+                            compact = true,
+                            onSelectedContainer = isSelected
+                        )
+                    }
+                },
+                onSelect = onSelect
+            )
+        }
+    }
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun DownloadsSectionHeader(
     title: String,
     countText: String?,
     modifier: Modifier = Modifier,
-    loading: Boolean = false
+    loading: Boolean = false,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall
 ) {
     Row(
         modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LabelWithPill(title, countText, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        LabelWithPill(title, countText, style = titleStyle, color = MaterialTheme.colorScheme.onSurface)
         if (loading) LoadingIndicator(Modifier.size(24.dp))
     }
 }

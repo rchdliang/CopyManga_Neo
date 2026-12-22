@@ -195,7 +195,18 @@ class HomeCompactLayoutUiTest {
             val firstCardBounds = onNode(hasClickAction() and hasText(firstTitle))
                 .assertIsDisplayed()
                 .getBoundsInRoot()
-            assertEquals(28f, firstCardBounds.left.value, 0.5f)
+            assertEquals(36f, firstCardBounds.left.value, 0.5f)
+
+            val homeTitleBounds = onNodeWithText("首页")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertEquals(24f, homeTitleBounds.left.value, 0.5f)
+
+            val searchBarBounds = onNode(hasClickAction() and hasText("搜索 & 探索"))
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertEquals(1256f, searchBarBounds.right.value, 0.5f)
+            assertEquals(340f, searchBarBounds.width.value, 0.5f)
 
             val layouts = mutableListOf<TextLayoutResult>()
             onNodeWithText(firstTitle, useUnmergedTree = true)

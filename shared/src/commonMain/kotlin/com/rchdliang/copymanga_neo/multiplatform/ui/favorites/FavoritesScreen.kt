@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +39,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -54,6 +59,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import com.rchdliang.copymanga_neo.domain.model.FavoritesSort
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -64,21 +70,22 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,8 +101,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -279,42 +288,78 @@ fun FavoritesContent(
         uiState.novels.size, onMoreNovels
     )
 
-    Column(modifier.fillMaxSize()) {
-        if (uiState.isSelectionMode) {
-            SelectionTopBar(
-                selectedCount = uiState.selectedIds.size,
-                enabled = !uiState.isDeleting,
-                onClose = onExitSelectionMode,
-                onSelectAll = onSelectAll,
-                onInvert = onInvertSelection
-            )
-        } else PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}) {
-            FavoritesKind.entries.forEach { kind ->
-                val selected = pager.currentPage == kind.ordinal
-                val updates = if (kind == FavoritesKind.COMIC) uiState.updatedComicCount else uiState.updatedNovelCount
-                Tab(
-                    selected = selected,
-                    modifier = Modifier.semantics {
-                        if (updates > 0) stateDescription = "$updates 部${kind.label}有新内容"
-                    },
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = isWideTopLevelPane(maxWidth)
+        val topBarHeight = if (wide) 44.dp else 48.dp
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        val controlEndPadding = (horizontalPadding - 10.dp).coerceAtLeast(4.dp)
+        val activeKind = FavoritesKind.entries[pager.currentPage]
+        val activeShowingNovels = activeKind == FavoritesKind.NOVEL
+        val activeIsEmpty = if (activeShowingNovels) uiState.novels.isEmpty() else uiState.favorites.isEmpty()
+        val activeIsLoading = if (activeShowingNovels) uiState.novelsLoading else uiState.isLoading
+        val activeError = if (activeShowingNovels) uiState.novelsError else uiState.error
+        val showActiveSortBar = uiState.isLoggedIn && (!activeIsEmpty || activeIsLoading || activeError != null)
+
+        Column(Modifier.fillMaxSize()) {
+            // 宽屏下多选栏与 Tab 栏共享顶部留白与固定高度，保证进入多选时网格位置零偏移。
+            if (wide) Spacer(Modifier.height(12.dp))
+            if (uiState.isSelectionMode) {
+                SelectionTopBar(
+                    selectedCount = uiState.selectedIds.size,
                     enabled = !uiState.isDeleting,
-                    onClick = { onKindSelected(kind) },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                kind.label,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    horizontalPadding = controlEndPadding,
+                    height = topBarHeight,
+                    onClose = onExitSelectionMode,
+                    onSelectAll = onSelectAll,
+                    onInvert = onInvertSelection
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(topBarHeight)
+                        .padding(start = horizontalPadding, end = controlEndPadding),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.selectableGroup().fillMaxHeight(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
+                        FavoritesKind.entries.forEach { kind ->
+                            val selected = pager.currentPage == kind.ordinal
+                            val updates = if (kind == FavoritesKind.COMIC) uiState.updatedComicCount else uiState.updatedNovelCount
+                            FavoritesKindTab(
+                                label = kind.label,
+                                updates = updates,
+                                selected = selected,
+                                enabled = !uiState.isDeleting,
+                                wide = wide,
+                                onClick = { onKindSelected(kind) }
                             )
-                            if (updates > 0) Badge {
-                                Text(if (updates > 99) "99+" else updates.toString(), color = MaterialTheme.colorScheme.onError)
-                            }
                         }
                     }
-                )
+                    if (wide && showActiveSortBar) {
+                        Spacer(Modifier.weight(1f))
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+                            FavoritesSortControl(
+                                sort = uiState.sortFor(activeKind),
+                                enabled = !uiState.isDeleting,
+                                onSortSelected = { onSortSelected(it, activeKind) },
+                                filters = uiState.filtersFor(activeKind),
+                                filterCounts = if (activeShowingNovels) novelCounts else comicCounts,
+                                filterEnabled = !uiState.isDeleting && !uiState.isSelectionMode,
+                                onFilterToggled = { onFilterToggled(it, activeKind) },
+                                fillWidth = false
+                            )
+                        }
+                    }
+                }
             }
-        }
-        val flingBehavior = PagerDefaults.flingBehavior(pager)
+            HorizontalDivider(
+                modifier = if (wide) Modifier.padding(horizontal = horizontalPadding) else Modifier,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+            val flingBehavior = PagerDefaults.flingBehavior(pager)
         HorizontalPager(
             state = pager,
             userScrollEnabled = canSwitchKind,
@@ -336,8 +381,9 @@ fun FavoritesContent(
             FavoritesRefreshLayout(
                 isRefreshing = isLoading,
                 onRefresh = onRefresh,
-                showSortBar = uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
+                showSortBar = !wide && uiState.isLoggedIn && (!isEmpty || isLoading || error != null),
                 sortBarState = sortBarState,
+                horizontalPadding = controlEndPadding,
                 sortBar = {
                     FavoritesSortControl(
                         sort = pageSort,
@@ -404,18 +450,20 @@ fun FavoritesContent(
 
                     else -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val compactCard = ShelfGrid.usesCompactOverlay(maxWidth)
-                            val minCardWidth = ShelfGrid.minWidth(maxWidth)
+                            val gridSpacing = ShelfGrid.spacing(maxWidth)
+                            val columns = ShelfGrid.columns(maxWidth, wide)
+                            val compactCard = ShelfGrid.usesCompactOverlay(maxWidth, wide)
                             MouseDragLazyVerticalGrid(
                                 state = activeGrid,
-                                columns = GridCells.Adaptive(minCardWidth),
+                                columns = GridCells.Fixed(columns),
                                 contentPadding = PaddingValues(
-                                    start = ShelfGrid.sidePadding,
-                                    end = ShelfGrid.sidePadding,
-                                    top = 4.dp
+                                    start = horizontalPadding,
+                                    end = horizontalPadding,
+                                    top = if (wide) 18.dp else 8.dp,
+                                    bottom = if (uiState.isSelectionMode) 104.dp else 24.dp
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
-                                verticalArrangement = Arrangement.spacedBy(ShelfGrid.spacing),
+                                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                                verticalArrangement = Arrangement.spacedBy(gridSpacing),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (error != null) item(
@@ -554,6 +602,61 @@ fun FavoritesContent(
             )
         }
     }
+    }
+}
+
+@Composable
+private fun FavoritesKindTab(
+    label: String,
+    updates: Int,
+    selected: Boolean,
+    enabled: Boolean,
+    wide: Boolean = false,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .fillMaxHeight()
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .semantics {
+                if (updates > 0) stateDescription = "$updates 部${label}有新内容"
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = if (wide) 2.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = label,
+                style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (updates > 0) Badge {
+                Text(if (updates > 99) "99+" else updates.toString(), color = MaterialTheme.colorScheme.onError)
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
+                )
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -590,6 +693,7 @@ private fun FavoritesRefreshLayout(
     sortBarState: TopAppBarState,
     sortBar: @Composable () -> Unit,
     modifier: Modifier,
+    horizontalPadding: Dp = 4.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val sortScroll = remember(sortBarState) {
@@ -620,7 +724,7 @@ private fun FavoritesRefreshLayout(
                             }
                         }
                         .onSizeChanged { sortBarState.heightOffsetLimit = -it.height.toFloat() }
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = horizontalPadding)
                 ) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
                         sortBar()
@@ -640,20 +744,38 @@ internal fun FavoritesSortControl(
     filters: Set<FavoritesFilter> = emptySet(),
     filterCounts: Map<FavoritesFilter, Int>? = null,
     filterEnabled: Boolean = enabled,
-    onFilterToggled: (FavoritesFilter) -> Unit = {}
+    onFilterToggled: (FavoritesFilter) -> Unit = {},
+    fillWidth: Boolean = true
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var filterMenuExpanded by remember { mutableStateOf(false) }
     val direction = if (sort.descending) "降序" else "升序"
     val controlColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val buttonPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+    val actionTextStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+        Row(
+            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (fillWidth) Arrangement.Start else Arrangement.spacedBy(2.dp)
+        ) {
             Box {
                 TextButton(
-                    onClick = { menuExpanded = true }, enabled = enabled, colors = controlColors,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier.semantics { contentDescription = "排序方式"; stateDescription = sort.label }
+                    onClick = { menuExpanded = true },
+                    enabled = enabled,
+                    colors = controlColors,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    contentPadding = buttonPadding,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .semantics { contentDescription = "排序方式"; stateDescription = sort.label }
                 ) {
-                    Text(sort.label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
+                    Text(sort.label, style = actionTextStyle)
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
                 val fields = listOf(FavoritesSort.ADDED, FavoritesSort.UPDATED, FavoritesSort.READ)
                 AppSelectionMenu(
@@ -662,7 +784,11 @@ internal fun FavoritesSortControl(
                     onSelect = onSortSelected
                 )
             }
-            Spacer(Modifier.weight(1f))
+            if (fillWidth) Spacer(Modifier.weight(1f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             if (filterCounts != null) {
                 val activeFilters = FavoritesFilter.statusFilters.filter { it in filters }
                 val isFiltered = activeFilters.isNotEmpty()
@@ -673,15 +799,18 @@ internal fun FavoritesSortControl(
                     TextButton(
                         onClick = { filterMenuExpanded = true },
                         enabled = filterEnabled,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         colors = if (isFiltered) ButtonDefaults.textButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         ) else controlColors,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.semantics {
-                            contentDescription = "筛选状态"
-                            stateDescription = summary
-                        }
+                        contentPadding = buttonPadding,
+                        modifier = Modifier
+                            .height(36.dp)
+                            .semantics {
+                                contentDescription = "筛选状态"
+                                stateDescription = summary
+                            }
                     ) {
                         Icon(
                             Icons.Default.FilterList,
@@ -689,7 +818,7 @@ internal fun FavoritesSortControl(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(filterLabel, style = MaterialTheme.typography.labelLarge)
+                        Text(filterLabel, style = actionTextStyle)
                         if (isFiltered) {
                             Spacer(Modifier.width(6.dp))
                             MetadataPill(
@@ -718,21 +847,25 @@ internal fun FavoritesSortControl(
                         onToggle = onFilterToggled
                     )
                 }
-                Spacer(Modifier.width(4.dp))
             }
             TextButton(
                 onClick = { onSortSelected(sort.withDescending(!sort.descending)) },
-                enabled = enabled, colors = controlColors,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.semantics {
-                    contentDescription = if (sort.descending) "切换为升序" else "切换为降序"
-                    stateDescription = direction
-                }
+                enabled = enabled,
+                colors = controlColors,
+                shape = androidx.compose.foundation.shape.CircleShape,
+                contentPadding = buttonPadding,
+                modifier = Modifier
+                    .height(36.dp)
+                    .semantics {
+                        contentDescription = if (sort.descending) "切换为升序" else "切换为降序"
+                        stateDescription = direction
+                    }
             ) {
                 Icon(if (sort.descending) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
                     contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(direction, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Text(direction, style = actionTextStyle)
+            }
             }
         }
 }
@@ -806,14 +939,16 @@ private fun SelectionTopBar(
     enabled: Boolean,
     onClose: () -> Unit,
     onSelectAll: () -> Unit,
-    onInvert: () -> Unit
+    onInvert: () -> Unit,
+    horizontalPadding: Dp = 4.dp,
+    height: Dp = 48.dp
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 4.dp),
+            .height(height)
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onClose, enabled = enabled) {

@@ -431,6 +431,29 @@ class FavoritesSortUiTest {
         onNodeWithText("筛选").assertIsDisplayed()
     }
 
+    @Test fun wideShelfMergesCompactTabsAndSortControlsIntoSingleHeaderRow() = runSkikoComposeUiTest(size = Size(1200f, 800f)) {
+        setShelfContent {
+            FavoritesContent(
+                uiState = FavoritesUiState(isLoggedIn = true, favorites = favorites),
+                onComicClick = {}, onNavigateToProfile = {}, onRefresh = {},
+                onExitSelectionMode = {}, onSelectAll = {}, onInvertSelection = {},
+                onToggleSelection = {}, onEnterSelectionMode = {}, onRemoveSelected = {}
+            )
+        }
+        val comicTab = onNodeWithText("漫画").fetchSemanticsNode().boundsInRoot
+        val novelTab = onNodeWithText("轻小说").fetchSemanticsNode().boundsInRoot
+        val sort = onNodeWithContentDescription("排序方式").fetchSemanticsNode().boundsInRoot
+        val filter = onNodeWithContentDescription("筛选状态").fetchSemanticsNode().boundsInRoot
+        val direction = onNodeWithText("降序").fetchSemanticsNode().boundsInRoot
+
+        assertTrue(novelTab.right < 300f, "Expected compact left-aligned tabs, got novelTab=$novelTab")
+        assertEquals(comicTab.center.y, novelTab.center.y, 4f)
+        assertEquals(comicTab.center.y, sort.center.y, 4f)
+        assertEquals(sort.center.y, filter.center.y, 4f)
+        assertEquals(sort.center.y, direction.center.y, 4f)
+        assertTrue(sort.left > novelTab.right, "Expected sort controls to sit right of tabs")
+    }
+
     private fun ComposeUiTest.saveRender(name: String) {
         val pixels = onRoot().captureToImage().toPixelMap()
         val image = BufferedImage(pixels.width, pixels.height, BufferedImage.TYPE_INT_ARGB)

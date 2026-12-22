@@ -51,16 +51,35 @@ sealed interface DownloadedBookItem {
     }
 }
 
+enum class DownloadsKindFilter(val label: String) {
+    ALL("全部"),
+    COMIC("漫画"),
+    NOVEL("轻小说");
+
+    fun matches(item: DownloadedBookItem): Boolean = when (this) {
+        ALL -> true
+        COMIC -> item is DownloadedBookItem.Comic
+        NOVEL -> item is DownloadedBookItem.Novel
+    }
+}
+
 data class DownloadsUiState(
     val isLoading: Boolean = true,
     val loadError: String? = null,
     val downloadedBooks: List<DownloadedBookItem> = emptyList(),
     val activeDownloads: Map<String, DownloadProgressInfo> = emptyMap(),
+    val kindFilter: DownloadsKindFilter = DownloadsKindFilter.ALL,
     val isSelectionMode: Boolean = false,
     val selectedKeys: Set<String> = emptySet(),
     val message: String? = null,
     val pendingScrollPath: String? = null
 ) {
+    val filteredDownloadedBooks: List<DownloadedBookItem>
+        get() = downloadedBooks.filter { kindFilter.matches(it) }
+
+    fun countFor(filter: DownloadsKindFilter): Int =
+        downloadedBooks.count { filter.matches(it) }
+
     val selectedComicPathWords: Set<String>
         get() = downloadedBooks.filterIsInstance<DownloadedBookItem.Comic>()
             .filter { it.key in selectedKeys }.map { it.info.pathWord }.toSet()
@@ -162,8 +181,26 @@ class DownloadsViewModel(
     fun clearMessage() {
         _uiState.update { it.copy(message = null) }
     }
+    fun selectKindFilter(filter: DownloadsKindFilter) {
+        _uiState.update { state ->
+            if (state.isSelectionMode || state.kindFilter == filter) state
+            else state.copy(kindFilter = filter)
+        }
+    }
     fun focusBook(path: String) {
-        _uiState.update { it.copy(pendingScrollPath = path) }
+        _uiState.update { state ->
+            val targetMatchesCurrentFilter = state.filteredDownloadedBooks.any { item ->
+                when (item) {
+                    is DownloadedBookItem.Comic -> item.info.pathWord == path
+                    is DownloadedBookItem.Novel -> item.info.book.path == path
+                }
+            }
+            val resetFilter = state.kindFilter != DownloadsKindFilter.ALL && !targetMatchesCurrentFilter
+            state.copy(
+                kindFilter = if (resetFilter) DownloadsKindFilter.ALL else state.kindFilter,
+                pendingScrollPath = path
+            )
+        }
     }
     fun clearPendingScroll() {
         _uiState.update { it.copy(pendingScrollPath = null) }
@@ -187,14 +224,13 @@ class DownloadsViewModel(
         }
     }
     fun selectAll() {
-        _uiState.update {
-            it.copy(selectedKeys = it.downloadedBooks.map { book -> book.key }.toSet())
+        _uiState.update { state ->
+            state.copy(selectedKeys = state.filteredDownloadedBooks.map { it.key }.toSet())
         }
     }
     fun invertSelection() {
         _uiState.update { state ->
-            state.copy(selectedKeys = state.downloadedBooks.map { it.key }
-                .toSet() - state.selectedKeys)
+            state.copy(selectedKeys = state.filteredDownloadedBooks.map { it.key }.toSet() - state.selectedKeys)
         }
     }
 

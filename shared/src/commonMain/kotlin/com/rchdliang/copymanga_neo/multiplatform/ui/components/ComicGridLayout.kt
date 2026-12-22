@@ -1,27 +1,41 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.app.LocalRailTransition
 
 val CompactComicWindowMaxWidth = 600.dp
 val CompactComicCardMinWidth = 120.dp
-val RegularComicCardMinWidth = 140.dp
+val RegularComicCardMinWidth = 134.dp
+val CompactComicOverlayMaxWidth = 130.dp
+
+@Composable
+internal fun isWideTopLevelPane(paneWidth: Dp): Boolean =
+    LocalRailTransition.current != null || paneWidth >= 840.dp
 
 fun comicCardMinWidth(compactWindow: Boolean): Dp =
     if (compactWindow) CompactComicCardMinWidth else RegularComicCardMinWidth
 
 internal object ShelfGrid {
-    val sidePadding = 8.dp
-    val spacing = 8.dp
+    fun horizontalPadding(wide: Boolean): Dp = if (wide) 24.dp else 16.dp
+    fun topPadding(wide: Boolean): Dp = if (wide) 20.dp else 12.dp
+    fun spacing(containerWidth: Dp): Dp = if (isCompactComicWindow(containerWidth)) 8.dp else 12.dp
 
-    fun minWidth(containerWidth: Dp): Dp = comicCardMinWidth(isCompactComicWindow(containerWidth))
+    fun columns(containerWidth: Dp, wide: Boolean): Int {
+        val side = horizontalPadding(wide)
+        val gap = spacing(containerWidth)
+        val contentWidth = (containerWidth - side * 2).coerceAtLeast(0.dp)
+        return comicGridColumns(contentWidth, gap, isCompactComicWindow(containerWidth))
+    }
 
-    fun usesCompactOverlay(width: Dp): Boolean {
-        val min = minWidth(width)
-        val available = width - sidePadding * 2
-        val columns = ((available + spacing) / (min + spacing)).toInt().coerceAtLeast(1)
-        val cardWidth = (available - spacing * (columns - 1)) / columns
-        return isCompactComicCard(cardWidth)
+    fun usesCompactOverlay(containerWidth: Dp, wide: Boolean): Boolean {
+        val side = horizontalPadding(wide)
+        val gap = spacing(containerWidth)
+        val cols = columns(containerWidth, wide)
+        val available = (containerWidth - side * 2).coerceAtLeast(0.dp)
+        val cardWidth = (available - gap * (cols - 1)) / cols
+        return isCompactComicCard(cardWidth, isCompactComicWindow(containerWidth))
     }
 }
 
@@ -39,4 +53,4 @@ fun comicGridColumns(
 }
 
 fun isCompactComicCard(cardWidth: Dp, compactWindow: Boolean = false): Boolean =
-    cardWidth < RegularComicCardMinWidth
+    cardWidth < CompactComicOverlayMaxWidth

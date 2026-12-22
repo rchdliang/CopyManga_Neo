@@ -232,16 +232,49 @@ fun HomeContent(
     val awaitingComics = uiState.error == null && (uiState.isLoading || !uiState.filterReady)
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val compact = isCompactComicWindow(windowWidth)
-    val outerHorizontalPadding = homeOuterPadding(compact)
+    val wide = LocalRailTransition.current != null || windowWidth >= 840.dp
+    val outerHorizontalPadding = homeOuterPadding(compact, wide)
 
     Column(modifier = modifier.fillMaxSize().startupLayout(trace, "home")) {
-        SearchEntryBar(
-            onClick = onNavigateToSearch,
-            compact = compact,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = outerHorizontalPadding, vertical = if (compact) 6.dp else 8.dp)
-        )
+        if (wide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = outerHorizontalPadding,
+                        end = outerHorizontalPadding,
+                        top = 17.dp,
+                        bottom = 14.dp
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "首页",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SearchEntryBar(
+                    onClick = onNavigateToSearch,
+                    compact = false,
+                    barHeight = 42.dp,
+                    modifier = Modifier.width(340.dp)
+                )
+            }
+        } else {
+            SearchEntryBar(
+                onClick = onNavigateToSearch,
+                compact = compact,
+                modifier = Modifier
+                    .padding(
+                        start = outerHorizontalPadding,
+                        end = outerHorizontalPadding,
+                        top = if (compact) 8.dp else 12.dp,
+                        bottom = if (compact) 6.dp else 12.dp
+                    )
+                    .fillMaxWidth()
+            )
+        }
 
         ExpressivePullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -534,7 +567,8 @@ fun HomeContent(
 private fun SearchEntryBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    barHeight: Dp = 48.dp
 ) {
     val trace = LocalStartupTrace.current
     val finishSearch = trace.begin("search_entry_compose")
@@ -542,7 +576,7 @@ private fun SearchEntryBar(
         onClick = onClick,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = modifier.height(48.dp).startupLayout(trace, "search_entry")
+        modifier = modifier.height(barHeight).startupLayout(trace, "search_entry")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -582,7 +616,11 @@ private fun HomeSectionContainer(
     }
 }
 
-private fun homeOuterPadding(compact: Boolean) = if (compact) 8.dp else 16.dp
+private fun homeOuterPadding(compact: Boolean, wide: Boolean = false): Dp = when {
+    compact -> 8.dp
+    wide -> 24.dp
+    else -> 16.dp
+}
 
 private fun homeSectionHorizontalPadding(compact: Boolean): Dp =
     if (compact) 8.dp else 12.dp
@@ -613,7 +651,7 @@ private fun homeRowLayout(
     }
     if (rail == null) return layout(sectionPx)
     return with(density) {
-        val total = rail.availablePx - 2 * homeOuterPadding(compact).roundToPx()
+        val total = rail.availablePx - 2 * homeOuterPadding(compact, wide = true).roundToPx()
         val startPx = total - rail.collapsed.roundToPx()
         val endPx = total - rail.expanded.roundToPx()
         val (start, end) = remember(startPx, endPx, density, compact, topicCount) {

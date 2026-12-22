@@ -101,6 +101,8 @@ import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.multiplatform.resources.Res
 import com.rchdliang.copymanga_neo.multiplatform.resources.preview_avatar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import com.rchdliang.copymanga_neo.multiplatform.ui.history.HistoryScreen
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
@@ -324,7 +326,10 @@ internal fun ProfileMainPage(
     val pageScroll = rememberLazyListState()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
+        val wide = isWideTopLevelPane(maxWidth)
+        val twoColumns = maxWidth >= 700.dp
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        val topPadding = ShelfGrid.topPadding(wide)
         ExpressivePullToRefreshBox(
             isRefreshing = uiState.isLoggedIn && uiState.isRefreshing,
             onRefresh = { if (uiState.isLoggedIn) onRefresh() },
@@ -332,13 +337,14 @@ internal fun ProfileMainPage(
             showIndicator = uiState.isLoggedIn,
         ) {
             MouseDragLazyColumn(
-                Modifier
-                    .widthIn(max = 1040.dp)
-                    .fillMaxSize()
-                    .align(Alignment.TopCenter)
-                    ,
+                Modifier.fillMaxSize(),
                 state = pageScroll,
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = topPadding,
+                    bottom = if (wide) 24.dp else 16.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
@@ -358,7 +364,7 @@ internal fun ProfileMainPage(
                         ProfileReadingContentGroup(
                             uiState, onNavigateToHistory, onNavigateToBlacklist, onBlacklistEnabledChange
                         )
-                        if (wide) readingAndDownloads()
+                        readingAndDownloads()
                         ProfileNavigationGroup("账号与连接") {
                             ProfileListItem(
                                 Icons.Outlined.Wifi, "网络与连接", "当前：${uiState.requestMode.profileLabel}",
@@ -366,7 +372,7 @@ internal fun ProfileMainPage(
                             )
                         }
                     }
-                    if (wide) {
+                    if (twoColumns) {
                         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             Column(Modifier.weight(0.9f), verticalArrangement = groupSpacing) { personal() }
                             Box(Modifier.weight(1.1f)) { settingsContent() }
@@ -374,7 +380,6 @@ internal fun ProfileMainPage(
                     } else {
                         Column(verticalArrangement = groupSpacing) {
                             personal()
-                            readingAndDownloads()
                             settingsContent()
                         }
                     }

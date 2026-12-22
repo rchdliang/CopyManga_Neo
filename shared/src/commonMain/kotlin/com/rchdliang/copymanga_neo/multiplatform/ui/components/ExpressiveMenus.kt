@@ -117,7 +117,9 @@ private fun ExpressiveMenuPopup(
 internal fun <T> AppSelectionMenu(
     expanded: Boolean, onDismissRequest: () -> Unit, choices: List<T>, selected: T, label: (T) -> String,
     tagPrefix: String? = null, itemModifier: (T) -> Modifier = { Modifier },
-    icon: (@Composable (T, Boolean) -> Unit)? = null, onSelect: (T) -> Unit
+    icon: (@Composable (T, Boolean) -> Unit)? = null,
+    trailing: (@Composable (T, Boolean) -> Unit)? = null,
+    onSelect: (T) -> Unit
 ) {
     ExpressiveMenuPopup(expanded, onDismissRequest) {
         val initialFocus = remember { FocusRequester() }
@@ -125,7 +127,8 @@ internal fun <T> AppSelectionMenu(
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1), modifier = Modifier.selectableGroup()) {
             choices.forEachIndexed { index, option ->
                 val title = label(option)
-                SelectableDropdownMenuItem(selected = option == selected, onClick = { onDismissRequest(); onSelect(option) },
+                val isSelected = option == selected
+                SelectableDropdownMenuItem(selected = isSelected, onClick = { onDismissRequest(); onSelect(option) },
                     shapes = MenuDefaults.itemShape(index, choices.size),
                     modifier = itemModifier(option)
                         .then(if (tagPrefix == null) Modifier else Modifier.testTag("$tagPrefix$title"))
@@ -135,7 +138,8 @@ internal fun <T> AppSelectionMenu(
                     selectedLeadingIcon = {
                         if (icon != null) icon(option, true)
                         else Icon(Icons.Outlined.Check, null, Modifier.size(MenuDefaults.LeadingIconSize))
-                    })
+                    },
+                    trailingContent = trailing?.let { draw -> { draw(option, isSelected) } })
             }
         }
         LaunchedEffect(expanded) { if (expanded && choices.isNotEmpty()) initialFocus.requestFocus() }
