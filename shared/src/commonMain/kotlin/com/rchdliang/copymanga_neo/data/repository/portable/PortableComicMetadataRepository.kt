@@ -1,5 +1,11 @@
 package com.rchdliang.copymanga_neo.data.repository.portable
 
+import com.rchdliang.copymanga_neo.data.local.portable.PortableThemeBlacklist
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
+import com.rchdliang.copymanga_neo.domain.model.NovelBook
+import com.rchdliang.copymanga_neo.domain.model.asTheme
+import com.rchdliang.copymanga_neo.domain.model.novelCardKey
+import com.rchdliang.copymanga_neo.domain.repository.ComicLoadingSettings
 import com.rchdliang.copymanga_neo.data.remote.ThemeRequestScheduler
 import com.rchdliang.copymanga_neo.data.remote.portable.ComicUnavailableException
 import com.rchdliang.copymanga_neo.data.remote.portable.CopyMangaClient
@@ -21,8 +27,27 @@ class PortableComicMetadataRepository(
     private val cache: PortableComicCardCache? = null,
     private val legacyThemes: PortableComicThemeCache = MemoryComicThemeCache(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val blacklist: PortableThemeBlacklist? = null,
     private val now: () -> Long = ::currentTimeMillis
 ) : ComicMetadataRepository {
+    private enum class Intent(val level: Int) { BATCH(0), CARD(1), PREVIEW(2), USER(2) }
+
+    override val loadingSettings = client.state.snapshots.map {
+        ComicLoadingSettings(it.settings.comicLoadingMode, it.settings.comicRefreshInterval)
+    }.distinctUntilChanged()
+
+    private fun ComicCardMetadata.fresh() = isFresh(now(), client.state.snapshot.settings.comicRefreshInterval)
+
+    private fun allowed(path: String, intent: Intent): Boolean {
+        val mode = client.state.snapshot.settings.comicLoadingMode
+        return when (intent) {
+            Intent.USER -> return true
+            Intent.PREVIEW -> true
+            Intent.BATCH -> mode == ComicLoadingMode.FULL
+            Intent.CARD -> mode != ComicLoadingMode.OFF
+        } && blacklist?.blocks(path, values.value[path]?.themes.takeUnless { mode == ComicLoadingMode.OFF }) != true
+    }
+
     private val api = MangaApiService(client)
     private val scheduler = ThemeRequestScheduler(client.state.snapshots.map { it.settings },
         { client.state.snapshot.settings })
@@ -52,6 +77,22 @@ class PortableComicMetadataRepository(
     private val recent = linkedMapOf<String, Pair<Long, ComicDetailResult>>()
 
     private fun source(): String = "public|"
+
+    /** 只共享公开展示字段的存储与合并写入，轻小说详情始终由轻小说接口获取。 */
+    internal suspend fun rememberNovel(book: NovelBook) {
+        val snapshot = client.state.snapshot
+        prepare(snapshot)
+        val path = novelCardKey(book.path)
+        val key = source() + path
+        val entry = ComicCardMetadata(path, book.themes.map { it.asTheme() }, book.brief,
+            book.popular, book.updated, now())
+        guard.withLock {
+            client.state.requireCurrent(snapshot.generation)
+            stored[key] = entry
+            values.update { it + (path to entry) }
+        }
+        cache?.enqueue(scope, key, entry)
+    }
 
     /** 首次读取延后到需要展示资料时，避免增加冷启动阻塞。 */
     private suspend fun prepare(snapshot: NetworkSnapshot) {
@@ -98,7 +139,7 @@ class PortableComicMetadataRepository(
                     try {
                         client.risk.notice.first { it == null }
                         if (ticket.snapshot.generation == client.state.snapshot.generation) {
-                            load(ticket.path, false, snapshot = ticket.snapshot)
+                            load(ticket.path, false, Intent.BATCH, snapshot = ticket.snapshot)
                         }
                     } catch (cancel: CancellationException) {
                         // 线路切换/风控可取消单次 HTTP 子任务，但不能永久杀掉队列消费者。
@@ -109,7 +150,19 @@ class PortableComicMetadataRepository(
         }
     }
 
-    override fun preload(paths: List<String>, priority: Boolean) {
+    override suspend fun loadCard(path: String) {
+        if (path.isBlank() || path.startsWith("novel:")) return
+        if (values.value[path]?.let { it.fresh() && it.themes != null } == true) return
+        // 使用仓库的后台调度器，保留卡片离开组合时的取消信号。
+        withContext(scope.coroutineContext.minusKey(Job)) {
+            val snapshot = client.state.snapshot
+            client.risk.notice.first { it == null }
+            load(path, false, Intent.CARD, snapshot)
+        }
+    }
+
+    override fun preload(paths: List<String>, preview: Boolean) {
+        val intent = if (preview) Intent.PREVIEW else Intent.BATCH
         val snapshot = client.state.snapshot
         scope.launch {
             try {
@@ -119,20 +172,21 @@ class PortableComicMetadataRepository(
                     val ticket = Ticket(path, snapshot)
                     val accepted = guard.withLock {
                         if (snapshot.generation != client.state.snapshot.generation) return@withLock false
+                        if (!allowed(path, intent)) return@withLock false
                         val cached = values.value[path]
-                        if (cached?.isFresh(now()) == true && cached.themes != null) return@withLock false
+                        if (cached?.fresh() == true && cached.themes != null) return@withLock false
                         if ((retryAfter[path] ?: 0) > now()) return@withLock false
                         if (stoppedUntil > now()) {
                             errors.update { it + (path to "预加载暂缓，请重试") }
                             return@withLock false
                         }
-                        if (priority) promoted.add(ticket.id) else queued.add(ticket.id)
+                        if (preview) promoted.add(ticket.id) else queued.add(ticket.id)
                     }
                     if (accepted) {
-                        if (priority) scope.launch {
+                        if (preview) scope.launch {
                             try {
                                 client.risk.notice.first { it == null }
-                                load(path, false, true, snapshot)
+                                load(path, false, intent, snapshot)
                             } catch (cancel: CancellationException) {
                                 currentCoroutineContext().ensureActive()
                             } finally { guard.withLock { promoted.remove(ticket.id) } }
@@ -145,6 +199,7 @@ class PortableComicMetadataRepository(
     }
 
     override fun retry(path: String) {
+        if (path.startsWith("novel:")) return
         val snapshot = client.state.snapshot
         scope.launch {
             try {
@@ -154,7 +209,7 @@ class PortableComicMetadataRepository(
                     errors.value.keys.toList()
                 }
                 client.risk.notice.first { it == null }
-                load(path, true, true, snapshot)
+                load(path, true, Intent.USER, snapshot)
                 preload(waiting.filter { it != path })
             } catch (cancel: CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -163,7 +218,7 @@ class PortableComicMetadataRepository(
     }
 
     suspend fun detail(path: String): Result<ComicDetailResult> =
-        load(path, true, true, client.state.snapshot)
+        load(path, true, Intent.USER, client.state.snapshot)
 
     /** 禁评开关随详情更新并落盘，查看另一章节或重启应用不重复请求详情。 */
     suspend fun chapterCommentsAllowed(path: String, forceRefresh: Boolean = false): Result<Boolean> {
@@ -191,20 +246,20 @@ class PortableComicMetadataRepository(
         catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { return Result.failure(error) }
         val cached = values.value[path]
-        if (!refresh || cached?.isFresh(now()) == true) cached?.themes?.let { return Result.success(it) }
+        if (!refresh || cached?.fresh() == true) cached?.themes?.let { return Result.success(it) }
         return load(path, false, snapshot = snapshot).fold(
             onSuccess = { result -> result.comicDetail.theme?.map { it.toTheme() }?.let { Result.success(it) }
                 ?: Result.failure(Exception("漫画详情未返回标签信息")) },
             onFailure = { error ->
                 if (snapshot.generation == client.state.snapshot.generation &&
-                    values.value[path]?.let { it.isFresh(now()) && it.themes != null } == true)
+                    values.value[path]?.let { it.fresh() && it.themes != null } == true)
                     Result.success(values.value.getValue(path).themes.orEmpty())
                 else Result.failure(error)
             })
     }
 
     private suspend fun load(
-        path: String, force: Boolean, priority: Boolean = false,
+        path: String, force: Boolean, intent: Intent = Intent.USER,
         snapshot: NetworkSnapshot
     ): Result<ComicDetailResult> {
         if (path.isBlank()) return Result.failure(IllegalArgumentException("漫画标识为空"))
@@ -212,7 +267,7 @@ class PortableComicMetadataRepository(
         val requestKey = "${snapshot.generation}:$path"
         return try {
             prepare(snapshot)
-            scheduler.withKey(requestKey) {
+            scheduler.withKey(requestKey, intent.level) {
                 client.state.requireCurrent(snapshot.generation)
                 val cachedResult = guard.withLock {
                     recent[requestKey]?.takeIf { it.first >= started }?.second
@@ -224,9 +279,10 @@ class PortableComicMetadataRepository(
                 suspend fun skip(): String? = guard.withLock {
                     when {
                         force -> null
+                        !allowed(path, intent) -> "已跳过详情补全"
                         (retryAfter[path] ?: 0) > now() -> "详情请求暂缓"
                         stoppedUntil > now() -> "预加载暂缓，请重试"
-                        values.value[path]?.let { it.isFresh(now()) && it.themes != null } == true -> "已有有效展示缓存"
+                        values.value[path]?.let { it.fresh() && it.themes != null } == true -> "已有有效展示缓存"
                         else -> null
                     }
                 }
@@ -234,7 +290,7 @@ class PortableComicMetadataRepository(
                     if (it == "预加载暂缓，请重试") errors.update { current -> current + (path to it) }
                     return@withKey Result.failure(Exception(it))
                 }
-                scheduler.request(priority) {
+                scheduler.request(key = requestKey) {
                     client.state.requireCurrent(snapshot.generation)
                     skip()?.let {
                         if (it == "预加载暂缓，请重试") errors.update { current -> current + (path to it) }
@@ -266,7 +322,10 @@ class PortableComicMetadataRepository(
                             stored[key] = value
                         }
                     }
-                    if (force) cache?.save(key, value) else cache?.enqueue(scope, key, value)
+                    if (force) cache?.save(key, value) else withContext(NonCancellable) {
+                        // 命中标签会立即移除卡片的加载 effect，仍需把这次命中写入缓存。
+                        cache?.enqueue(scope, key, value)
+                    }
                     client.state.requireCurrent(snapshot.generation)
                     Result.success(result)
                 }

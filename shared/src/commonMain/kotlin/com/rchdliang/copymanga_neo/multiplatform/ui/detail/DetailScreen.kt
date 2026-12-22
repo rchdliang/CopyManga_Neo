@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -131,6 +132,7 @@ fun DetailScreen(
     val risk = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRiskControl.current
     val commentsFeatureEnabled = LocalCommentsEnabled.current
     var pendingTheme by remember(pathWord) { mutableStateOf<Theme?>(null) }
+    var confirmBlock by remember(pathWord) { mutableStateOf(false) }
     var showComments by remember(pathWord) { mutableStateOf(false) }
     LaunchedEffect(commentsFeatureEnabled) {
         if (!commentsFeatureEnabled) showComments = false
@@ -187,18 +189,36 @@ fun DetailScreen(
                 is DetailToastAction.OpenComicShelf -> toastHost.showSnackbar(message, "查看") { onNavigateToFavorites(action.pathWord) }
                 DetailToastAction.UndoRemoveFromShelf -> toastHost.showSnackbar(message, "撤销", viewModel::toggleShelf)
                 is DetailToastAction.UndoBlockTheme -> toastHost.showSnackbar(message, "撤销") { viewModel.setThemeBlocked(action.theme, false) }
+                is DetailToastAction.UndoBlockComic -> toastHost.showSnackbar(message, "撤销") {
+                    viewModel.setComicBlocked(action.path, action.title, false)
+                }
                 null -> toastHost.showToast(message)
             }
             viewModel.clearToastMessage()
         }
     }
 
+    if (confirmBlock) uiState.comicDetail?.let { comic ->
+        val blocked = comic.pathWord in uiState.blockedComics
+        ConfirmationDialog(
+            title = if (blocked) "取消屏蔽漫画" else "屏蔽漫画",
+            description = if (blocked) "将「${metadataText(comic.name)}」移出漫画黑名单？标签过滤仍然生效。"
+                else "所有列表都会保留「${metadataText(comic.name)}」的卡片，模糊封面并跳过详情预载。",
+            confirmLabel = if (blocked) "取消屏蔽" else "屏蔽",
+            onConfirm = {
+                viewModel.setComicBlocked(comic.pathWord, comic.name, !blocked)
+                confirmBlock = false
+            },
+            onDismiss = { confirmBlock = false }
+        )
+    }
+
     pendingTheme?.let { theme ->
         val isBlocked = uiState.blockedThemes.blocks(theme)
         ConfirmationDialog(
             title = if (isBlocked) "移出标签黑名单" else "加入标签黑名单",
-            description = if (isBlocked) "各漫画列表将恢复显示含「${metadataText(theme.name)}」的封面。"
-                else "各漫画列表将模糊含「${metadataText(theme.name)}」的封面，标题和条目保留。",
+            description = if (isBlocked) "不再按「${metadataText(theme.name)}」过滤封面。"
+                else "启用后将模糊含「${metadataText(theme.name)}」的漫画和轻小说封面。按需加载仅过滤详情横卡，关闭详情加载时暂停过滤。",
             confirmLabel = if (isBlocked) "取消屏蔽" else "加入黑名单",
             onConfirm = {
                 viewModel.setThemeBlocked(theme, !isBlocked)
@@ -277,6 +297,8 @@ fun DetailScreen(
                         onAuthorClick = onAuthorClick,
                         onOriginalWorkClick = onOriginalWorkClick,
                         blockedThemes = uiState.blockedThemes,
+                        comicBlocked = uiState.comicDetail!!.pathWord in uiState.blockedComics,
+                        onBlockComic = { if (uiState.isBlacklistReady && !uiState.isSavingBlacklist) confirmBlock = true },
                         onThemeClick = { theme ->
                             if (theme.pathWord.isNullOrBlank()) {
                                 toastHost.showToast("此标签缺少标识，暂时无法跳转")
@@ -430,6 +452,8 @@ fun DetailContent(
     onAuthorClick: (Author) -> Unit = {},
     onOriginalWorkClick: (com.rchdliang.copymanga_neo.domain.model.ComicOriginalWork) -> Unit = {},
     blockedThemes: List<Theme> = emptyList(),
+    comicBlocked: Boolean = false,
+    onBlockComic: (() -> Unit)? = null,
     onThemeClick: (Theme) -> Unit = {},
     onThemeLongClick: (Theme) -> Unit = {},
     chapters: ImmutableList<ChapterInfo>,
@@ -519,6 +543,10 @@ fun DetailContent(
             }
         } else null,
         actions = {
+            if (onBlockComic != null) IconButton(onClick = onBlockComic) {
+                Icon(Icons.Outlined.Block, if (comicBlocked) "取消屏蔽漫画" else "屏蔽漫画",
+                    tint = if (comicBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            }
             BookDetailToolbar(
                 ShareTarget.comic(comicDetail.pathWord, comicDetail.name),
                 onComments, commentsEnabled = comicDetail.uuid.isNotBlank(),

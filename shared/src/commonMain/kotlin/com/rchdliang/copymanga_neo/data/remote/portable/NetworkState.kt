@@ -77,8 +77,7 @@ class PortableNetworkState(initial: NetworkSnapshot = NetworkSnapshot()) {
         while (true) {
             val old = mutable.value
             if (old.generation != generation) return false
-            if (old.settings.copy(themeFetchConcurrency = settings.themeFetchConcurrency,
-                    themeFetchIntervalMillis = settings.themeFetchIntervalMillis) != settings) return false
+            if (old.settings.withLoadingSettings(settings) != settings) return false
             if (mutable.compareAndSet(old, old.copy(settings = settings))) return true
         }
     }

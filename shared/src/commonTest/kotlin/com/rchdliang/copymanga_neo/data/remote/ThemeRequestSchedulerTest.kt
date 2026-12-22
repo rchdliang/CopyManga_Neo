@@ -8,6 +8,29 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ThemeRequestSchedulerTest {
+    @Test fun openingQueuedBookPromotesOriginalRequestAboveVisibleCards() = runTest {
+        val settings = MutableStateFlow(NetworkSettings(themeFetchConcurrency = 1, themeFetchIntervalMillis = 0))
+        val scheduler = ThemeRequestScheduler(settings, { settings.value })
+        val release = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        launch { scheduler.request { release.await() } }
+        runCurrent()
+        fun enqueue(key: String, level: Int) = launch {
+            scheduler.withKey(key, level) {
+                if (key !in order) scheduler.request(key = key) { order.add(key) }
+            }
+        }
+        enqueue("background", 0)
+        enqueue("opened", 0)
+        enqueue("visible", 1)
+        runCurrent()
+        enqueue("opened", 2)
+        runCurrent()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("opened", "visible", "background"), order)
+    }
+
     @Test fun interactiveRequestPrecedesQueuedPrefetch() = runTest {
         val settings = MutableStateFlow(NetworkSettings(themeFetchConcurrency = 1, themeFetchIntervalMillis = 0))
         val scheduler = ThemeRequestScheduler(settings, { settings.value }, { testScheduler.currentTime })

@@ -114,8 +114,7 @@ class PortableNetworkSettings(
         return attempt {
             val publish: suspend () -> Unit = {
                 if (identityChanged) document.update { it.copy(pendingAppSessionClear = false) }.getOrThrow()
-                val loadingOnly = current.settings.copy(themeFetchConcurrency = resolved.themeFetchConcurrency,
-                    themeFetchIntervalMillis = resolved.themeFetchIntervalMillis) == resolved
+                val loadingOnly = current.settings.withLoadingSettings(resolved) == resolved
                 val applied = if (loadingOnly) network.updateThemeLoading(current.generation, resolved)
                 else network.updateIfCurrent(current.generation) { snapshot -> snapshot.copy(settings = resolved,
                     appSession = if (current.settings.officialApp != resolved.officialApp) PortableSession() else snapshot.appSession) }

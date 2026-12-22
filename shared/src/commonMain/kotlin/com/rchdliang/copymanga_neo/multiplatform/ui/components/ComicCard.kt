@@ -94,7 +94,7 @@ fun ComicCard(
     compactOverlay: Boolean = false
 ) {
     val cardShape = if (compactOverlay) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
-    val visibility = comicVisibility(comicPathWord)
+    val visibility = comicVisibility(comicPathWord, novel = novelPreview)
     val presentation = LocalComicPresentation.current
     val instance = remember { Any().toString() }
     val position = remember { CardPosition() }
@@ -193,7 +193,8 @@ fun ComicCard(
                 modifier = coverTransitionModifier
                     .fillMaxSize()
                     .clip(cardShape),
-                shape = cardShape
+                shape = cardShape,
+                visibility = visibility
             )
 
             Surface(

@@ -152,10 +152,7 @@ class DownloadManager(
     init {
         scope.launch {
             networkSettings.settings.map {
-                it.copy(
-                    themeFetchConcurrency = com.rchdliang.copymanga_neo.domain.model.ThemeLoadingPolicy.DEFAULT_CONCURRENCY,
-                    themeFetchIntervalMillis = com.rchdliang.copymanga_neo.domain.model.ThemeLoadingPolicy.DEFAULT_INTERVAL_MILLIS
-                )
+                it.withLoadingSettings(com.rchdliang.copymanga_neo.domain.model.NetworkSettings())
             }.distinctUntilChanged().drop(1).collect { pauseNovelTasks("连接设置已变化，请确认后继续") }
         }
         sessions.let { sessionRepository ->

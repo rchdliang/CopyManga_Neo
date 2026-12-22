@@ -122,9 +122,7 @@ private fun NovelDiscovery(
         applySystemInsets = false
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (!compactLayout) {
-                com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(state.books)
-            }
+            com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(state.books)
             val wide = isWideTopLevelPane(maxWidth)
             val horizontalPadding = ShelfGrid.horizontalPadding(wide)
             val gridSpacing = ShelfGrid.spacing(maxWidth)

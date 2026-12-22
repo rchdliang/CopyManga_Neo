@@ -55,6 +55,8 @@ data class ProfileUiState(
     val toastMessage: String? = null,
     val undoUnblockTheme: Theme? = null,
     val blockedThemes: List<Theme> = emptyList(),
+    val blockedComics: Map<String, String> = emptyMap(),
+    val blockedNovels: Map<String, String> = emptyMap(),
     val isBlacklistEnabled: Boolean = true,
     val isBlacklistLoading: Boolean = true,
     val isBlacklistSaving: Boolean = false,
@@ -212,9 +214,11 @@ class ProfileViewModel(
         viewModelScope.launch(exceptionHandler) {
             combine(
                 themeBlacklistRepository.blockedThemes,
-                themeBlacklistRepository.isEnabled
-            ) { themes, enabled ->
-                themes to enabled
+                themeBlacklistRepository.isEnabled,
+                themeBlacklistRepository.blockedComics,
+                themeBlacklistRepository.blockedNovels
+            ) { themes, enabled, comics, novels ->
+                Triple(themes, enabled, comics to novels)
             }
                 .catch { error ->
                     _uiState.update {
@@ -224,10 +228,12 @@ class ProfileViewModel(
                         )
                     }
                 }
-                .collect { (themes, enabled) ->
+                .collect { (themes, enabled, books) ->
                     _uiState.update {
                         it.copy(
                             blockedThemes = themes,
+                            blockedComics = books.first,
+                            blockedNovels = books.second,
                             isBlacklistEnabled = enabled,
                             isBlacklistLoading = false,
                             blacklistError = null
@@ -285,6 +291,20 @@ class ProfileViewModel(
             }
         }
         // 密码不再通过 Flow 收集到 UiState，避免明文密码驻留内存状态
+    }
+
+    fun removeBlockedBook(path: String, novel: Boolean) {
+        val state = _uiState.value
+        val title = (if (novel) state.blockedNovels else state.blockedComics)[path] ?: return
+        if (_uiState.value.isBlacklistSaving) return
+        _uiState.update { it.copy(isBlacklistSaving = true) }
+        viewModelScope.launch(exceptionHandler) {
+            val result = if (novel) themeBlacklistRepository.setNovelBlocked(path, title, false)
+                else themeBlacklistRepository.setComicBlocked(path, title, false)
+            _uiState.update { it.copy(isBlacklistSaving = false, undoUnblockTheme = null,
+                toastMessage = result.exceptionOrNull()?.let { error -> userFacingError(error, "移除失败") }
+                    ?: "已取消屏蔽「$title」") }
+        }
     }
 
     /** 从本机全局黑名单移除题材。 */

@@ -88,13 +88,16 @@ class PortableNetworkSettingsTest {
         val activeRequest = Job()
         state.register(activeRequest, generation)
         try {
-            repo.save(repo.settings.value.copy(themeFetchConcurrency = 5, themeFetchIntervalMillis = 1200)).getOrThrow()
+            repo.save(repo.settings.value.copy(comicLoadingMode = ComicLoadingMode.OFF,
+                comicRefreshInterval = ComicRefreshInterval.NEVER, themeFetchConcurrency = 5, themeFetchIntervalMillis = 1200)).getOrThrow()
             assertEquals(generation, state.snapshot.generation)
             assertTrue(activeRequest.isActive)
             val restored = repository(storage, PortableNetworkState())
             restored.initialize().getOrThrow()
             assertEquals(5, restored.settings.value.themeFetchConcurrency)
             assertEquals(1200, restored.settings.value.themeFetchIntervalMillis)
+            assertEquals(ComicLoadingMode.OFF, restored.settings.value.comicLoadingMode)
+            assertEquals(ComicRefreshInterval.NEVER, restored.settings.value.comicRefreshInterval)
             repo.rollback().getOrThrow()
             assertEquals(3, repo.settings.value.themeFetchConcurrency)
             assertEquals(500, repo.settings.value.themeFetchIntervalMillis)

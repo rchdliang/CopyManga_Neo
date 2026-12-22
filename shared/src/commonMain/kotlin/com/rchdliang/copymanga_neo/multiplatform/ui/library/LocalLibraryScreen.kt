@@ -278,7 +278,9 @@ private fun ReadingRecordCard(
     val colors = MaterialTheme.colorScheme
     ReadingHistoryRow(
         title = displayBookTitle(record.path, record.title), cover = record.cover, authors = record.authors,
-        comicPathWord = record.path.takeIf { record.kind == "comic" }, allowPendingContent = true,
+        comicPathWord = if (record.kind == "comic") record.path
+            else com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath(record.path),
+        allowPendingContent = true,
         onClick = onOpen,
         trailingContent = {
             Column(

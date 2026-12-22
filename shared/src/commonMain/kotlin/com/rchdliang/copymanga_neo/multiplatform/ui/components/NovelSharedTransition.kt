@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 
-fun novelTransitionPath(path: String): String = "novel:$path"
+fun novelTransitionPath(path: String): String = com.rchdliang.copymanga_neo.domain.model.novelCardKey(path)
 
 /** 来源区分卡片实例，类型前缀避免相同 pathword 与漫画封面碰撞。 */
 @Composable

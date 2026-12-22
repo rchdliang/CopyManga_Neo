@@ -1,5 +1,14 @@
 package com.rchdliang.copymanga_neo.data.text
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataTextHost
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.domain.text.TraditionalChineseConverter
 import com.rchdliang.copymanga_neo.domain.reading.NovelDisplayDocument
@@ -43,6 +52,30 @@ class ChineseDictionaryTest {
         assertEquals("岂", converter.convert("\uF900"))
         assertEquals("ABC 123 👩‍🚀\nかな", converter.convert("ABC 123 👩‍🚀\nかな"))
     }
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun snackbarFollowsDisplayConversionAndKeepsOriginalAction() = runSkikoComposeUiTest {
+        val dictionary = store(read = { bundle() })
+        runBlocking { dictionary.load().getOrThrow() }
+        val enabled = mutableStateOf(false)
+        val tag = Theme("戀愛", "love")
+        var action: Theme? = null
+        setContent {
+            MetadataTextHost(enabled.value, dictionary) {
+                AppToastHost {
+                    val toast = LocalToastHost.current
+                    LaunchedEffect(Unit) {
+                        toast.showSnackbar("已屏蔽「${tag.name}」", "撤銷") { action = tag }
+                    }
+                }
+            }
+        }
+        onNodeWithText("已屏蔽「戀愛」").assertExists()
+        runOnIdle { enabled.value = true }
+        onNodeWithText("已屏蔽「恋爱」").assertExists()
+        onNodeWithText("撤销").performClick()
+        runOnIdle { assertSame(tag, action) }
+    }
+
     @Test fun displayConversionDoesNotChangeBlacklistIdentity() {
         val theme = Theme("戀愛", "love")
         val fallback = Theme("戀愛", null)

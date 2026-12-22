@@ -2,12 +2,24 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkValidation
 import com.rchdliang.copymanga_neo.domain.model.NetworkDefaults
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
+import com.rchdliang.copymanga_neo.domain.model.ComicRefreshInterval
 import com.rchdliang.copymanga_neo.domain.model.NetworkSelection
 import com.rchdliang.copymanga_neo.domain.model.NetworkSettings
 import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import io.ktor.http.Url
 
+internal val ComicLoadingMode.label get() = when (this) {
+    ComicLoadingMode.FULL -> "完整预载"
+    ComicLoadingMode.ON_DEMAND -> "按需加载"
+    ComicLoadingMode.OFF -> "关闭"
+}
+
+internal val ComicRefreshInterval.label get() = days?.let { "$it 天" } ?: "从不自动刷新"
+
 internal fun networkChangeSummary(saved: NetworkSettings, draft: NetworkSettings): List<Pair<String, String>> = buildList {
+    if (saved.comicLoadingMode != draft.comicLoadingMode) add("作品详情加载" to draft.comicLoadingMode.label)
+    if (saved.comicRefreshInterval != draft.comicRefreshInterval) add("缓存刷新周期" to draft.comicRefreshInterval.label)
     if (saved.requestMode != draft.requestMode) add("请求模式" to draft.requestMode.profileLabel)
     val address = draft.proxyAddress.trim()
     if (saved.proxyMode != draft.proxyMode || saved.proxyAddress.trim() != address) {
@@ -25,7 +37,7 @@ internal fun networkChangeSummary(saved: NetworkSettings, draft: NetworkSettings
         } else add("代理" to mode)
     }
     if (saved.themeFetchConcurrency != draft.themeFetchConcurrency || saved.themeFetchIntervalMillis != draft.themeFetchIntervalMillis) {
-        add("漫画详情预加载" to "同时 ${draft.themeFetchConcurrency} 部 · 间隔 ${draft.themeFetchIntervalMillis} 毫秒")
+        add("作品详情预加载" to "同时 ${draft.themeFetchConcurrency} 部 · 间隔 ${draft.themeFetchIntervalMillis} 毫秒")
     }
 
     fun hostChange(name: String, old: String, new: String, empty: String = "待检查"): Pair<String, String>? {

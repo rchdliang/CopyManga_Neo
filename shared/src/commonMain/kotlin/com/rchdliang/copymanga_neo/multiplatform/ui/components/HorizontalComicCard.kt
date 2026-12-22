@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rchdliang.copymanga_neo.domain.model.Author
 import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
+import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchBookRow
 import com.rchdliang.copymanga_neo.domain.model.ComicSummary
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.Theme
@@ -35,9 +37,13 @@ fun HorizontalComicCard(
     comic: ComicSummary, transitionKey: String, onClick: () -> Unit, statusText: String? = null,
     rank: Int? = null
 ) {
-    val visibility = comicVisibility(comic.pathWord)
     val authors = comic.author?.joinToString(" / ") { it.name }?.takeIf { it.isNotBlank() }
         ?: comic.authorAlias
+    if (LocalComicPresentation.current?.loading?.mode == ComicLoadingMode.OFF) {
+        SearchBookRow(comic.name, comic.cover, authors.orEmpty(), transitionKey, comic.pathWord, onClick)
+        return
+    }
+    val visibility = comicVisibility(comic.pathWord, detailed = true)
     val click = rememberComicSharedTransitionClick(
         transitionKey, comic.pathWord, comic.cover,
         comic.name, authors, onClick
@@ -77,7 +83,7 @@ fun HorizontalComicCard(
                         modifier = Modifier
                             .matchParentSize()
                             .comicCoverSharedElement(transitionKey),
-                        shape = cardShape
+                        shape = cardShape, visibility = visibility
                     )
                     if (rank != null && visibility == ComicCoverVisibility.VISIBLE) {
                         Text(
@@ -121,17 +127,20 @@ internal fun HorizontalNovelCard(
     val authors = resolved.authors.joinToString(" / ") { it.name }.ifBlank { "作者信息暂缺" }
     val displayTitle = displayBookTitle(resolved.path, resolved.name)
     val transitionPath = novelTransitionPath(book.path)
-    if (context != null && resolved.brief.isBlank()) {
-        ActiveRouteLaunchedEffect(book.path, context.novelState.epoch) {
-            context.preloadNovels(listOf(book), false)
-        }
+    if (context?.loading?.mode == ComicLoadingMode.OFF) {
+        Box(modifier) { SearchBookRow(displayTitle, resolved.cover, authors, pathWord = transitionPath,
+            transitionKey = transitionKey, onClick = onClick) }
+        return
     }
+    val visibility = comicVisibility(transitionPath, detailed = true, novel = resolved)
+    val blocked = visibility == ComicCoverVisibility.BLURRED
     val click = rememberComicSharedTransitionClick(
         transitionKey, transitionPath, resolved.cover,
         displayTitle, authors, onClick
     )
     val error = context?.novelState?.failures?.get(book.path)
-    val loading = context != null && resolved.brief.isBlank() && error == null
+    val loading = !blocked && context != null && resolved.brief.isBlank() && error == null &&
+        book.path !in context.novelState.books
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val coverWidth = maxWidth / 3
         val height = coverWidth * 4 / 3
@@ -159,7 +168,7 @@ internal fun HorizontalNovelCard(
                         .width(coverWidth)
                         .fillMaxHeight()
                         .comicCoverSharedElement(transitionKey),
-                    shape = cardShape
+                    shape = cardShape, visibility = visibility
                 )
                 BookCardInformation(
                     modifier = Modifier
@@ -172,7 +181,7 @@ internal fun HorizontalNovelCard(
                     popular = resolved.popular,
                     updated = resolved.updated,
                     loading = loading,
-                    error = error.takeIf { resolved.brief.isBlank() },
+                    error = error.takeIf { !blocked && resolved.brief.isBlank() },
                     onRetry = { context?.retryNovel?.invoke(book) }
                 )
             }
@@ -197,6 +206,7 @@ internal fun ComicCardInformation(
     val context = LocalComicPresentation.current
     val info = context?.observe(path) { it.metadata[path] }
     val error = context?.observe(path) { it.failures[path] }
+    val blocked = context?.observe(path) { it.visibility(path, detailed = true) == ComicCoverVisibility.BLURRED } == true
     BookCardInformation(
         modifier = modifier,
         title = title,
@@ -209,8 +219,8 @@ internal fun ComicCardInformation(
         brief = info?.brief,
         popular = summary?.popular ?: info?.popular,
         updated = summary?.lastUpdate ?: info?.lastUpdate,
-        loading = context != null && info == null && error == null,
-        error = error.takeIf { info == null },
+        loading = !blocked && context != null && info == null && error == null,
+        error = error.takeIf { !blocked && info == null },
         onRetry = { context?.retry?.invoke(path) }
     )
 }

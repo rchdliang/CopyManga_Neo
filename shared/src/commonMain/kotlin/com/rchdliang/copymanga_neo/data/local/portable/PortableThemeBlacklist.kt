@@ -15,20 +15,47 @@ internal data class BlockedTheme(val name: String, @SerialName("path_word") val 
 @Serializable
 internal data class BlacklistDocument(
     val enabled: Boolean = true,
-    @SerialName("blocked_themes") val themes: List<BlockedTheme> = emptyList()
-)
+    @SerialName("blocked_themes") val themes: List<BlockedTheme> = emptyList(),
+    @SerialName("blocked_comics") val comics: Map<String, String> = emptyMap(),
+    @SerialName("blocked_novels") val novels: Map<String, String> = emptyMap()
+) {
+    val tags by lazy { themes.map { it.model() } }
+}
 
 /** Disabling filtering retains the saved tags; unknown or corrupt storage never gets overwritten. */
 class PortableThemeBlacklist(storage: DocumentStorage) : ThemeBlacklistRepository {
     private val document = DocumentStore(storage, "theme-blacklist.json", BlacklistDocument.serializer(), BlacklistDocument())
+    override val blockedComics = document.state.map { it.comics }.distinctUntilChanged()
+    override val blockedNovels = document.state.map { it.novels }.distinctUntilChanged()
+
+    override suspend fun setNovelBlocked(path: String, title: String, blocked: Boolean) = document.update {
+        require(path.isNotBlank()) { "轻小说标识无效" }
+        it.copy(novels = if (blocked) it.novels + (path to title.ifBlank { path }) else it.novels - path)
+    }
+
+    internal fun blocks(path: String, themes: List<Theme>?): Boolean {
+        val saved = document.state.value
+        return path in saved.comics || (saved.enabled && saved.themes.isNotEmpty() &&
+            themes.orEmpty().any { tag -> saved.tags.any { it.matches(tag) } })
+    }
+
+    override suspend fun setComicBlocked(path: String, title: String, blocked: Boolean) = document.update {
+        require(path.isNotBlank() && !path.startsWith("novel:")) { "漫画标识无效" }
+        it.copy(comics = if (blocked) it.comics + (path to title.ifBlank { path }) else it.comics - path)
+    }
+
     override val isEnabled = document.state.map { it.enabled }.distinctUntilChanged()
-    override val blockedThemes = document.state.map { value -> value.themes.map { it.model() } }.distinctUntilChanged()
+    override val blockedThemes = document.state.map { value -> value.tags }.distinctUntilChanged()
     val error = document.error
     suspend fun initialize() = document.load()
     override suspend fun setEnabled(enabled: Boolean) = document.update { it.copy(enabled = enabled) }
-    override suspend fun setBlocked(theme: Theme, blocked: Boolean) = document.update { value ->
+    override suspend fun setBlocked(theme: Theme, blocked: Boolean) = document.update {
+        it.copy(themes = it.themes.changed(theme, blocked))
+    }
+
+    private fun List<BlockedTheme>.changed(theme: Theme, blocked: Boolean): List<BlockedTheme> {
         require(theme.name.isNotBlank()) { "标签名称不能为空" }
-        val retained = value.themes.filterNot { it.model().matches(theme) }
-        value.copy(themes = if (blocked) retained + BlockedTheme(theme.name, theme.pathWord) else retained)
+        val retained = filterNot { it.model().matches(theme) }
+        return if (blocked) retained + BlockedTheme(theme.name, theme.pathWord) else retained
     }
 }

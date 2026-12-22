@@ -23,18 +23,34 @@ internal class ThemeRequestScheduler(
     private val currentSettings: () -> NetworkSettings,
     private val nowMillis: () -> Long = defaultClock()
 ) {
-    private class KeyLock(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private class Ticket(var level: Int)
+    private class KeyLock(val mutex: Mutex = Mutex(), var users: Int = 0, var level: Int = 0, var ticket: Ticket? = null)
 
     private val mutex = Mutex()
     private val keys = mutableMapOf<String, KeyLock>()
-    private val queue = ArrayDeque<Any>()
+    private val queues = List(3) { ArrayDeque<Ticket>() }
     private val changed = MutableStateFlow(0L)
     private var active = 0
     private var lastStarted: Long? = null
 
     /** 同一漫画只允许一个刷新者；后来的调用在锁内重新检查缓存和退避时间。 */
-    suspend fun <T> withKey(key: String, block: suspend () -> T): T {
-        val entry = mutex.withLock { keys.getOrPut(key) { KeyLock() }.also { it.users++ } }
+    suspend fun <T> withKey(key: String, level: Int = 0, block: suspend () -> T): T {
+        val entry = mutex.withLock {
+            keys.getOrPut(key) { KeyLock() }.also { entry ->
+                entry.users++
+                // 同一本书已经在等待配额时，提升原任务，避免交互请求在键锁后排队。
+                if (level > entry.level) {
+                    entry.level = level
+                    entry.ticket?.let { ticket ->
+                        if (queues[ticket.level].remove(ticket)) {
+                            ticket.level = level
+                            queues[level].addLast(ticket)
+                            changed.update { it + 1 }
+                        }
+                    }
+                }
+            }
+        }
         try {
             return entry.mutex.withLock { block() }
         } finally {
@@ -44,11 +60,15 @@ internal class ThemeRequestScheduler(
         }
     }
 
-    suspend fun <T> request(priority: Boolean = false, block: suspend () -> T): T {
-        val ticket = Any()
+    suspend fun <T> request(priority: Boolean = false, key: String? = null, block: suspend () -> T): T {
+        val ticket = Ticket(if (priority) 2 else 0)
         var acquired = false
         mutex.withLock {
-            if (priority) queue.addFirst(ticket) else queue.addLast(ticket)
+            keys[key]?.let { entry ->
+                ticket.level = maxOf(entry.level, ticket.level)
+                entry.ticket = ticket
+            }
+            queues[ticket.level].addLast(ticket)
             changed.update { it + 1 }
         }
         try {
@@ -58,13 +78,14 @@ internal class ThemeRequestScheduler(
                 val config = currentSettings()
                 val limits = limits(config)
                 val wait = mutex.withLock {
-                    if (queue.firstOrNull() !== ticket || active >= limits.first) -1L
+                    val next = queues.lastOrNull { it.isNotEmpty() }?.firstOrNull()
+                    if (next !== ticket || active >= limits.first) -1L
                     else {
                         val remaining =
                             lastStarted?.let { (it + limits.second - nowMillis()).coerceAtLeast(0) }
                                 ?: 0L
                         if (remaining == 0L) {
-                            queue.removeFirst()
+                            queues[ticket.level].removeFirst()
                             active++
                             lastStarted = nowMillis()
                             acquired = true
@@ -87,7 +108,8 @@ internal class ThemeRequestScheduler(
         } finally {
             withContext(NonCancellable) {
                 mutex.withLock {
-                    if (acquired) active-- else queue.remove(ticket)
+                    if (acquired) active-- else queues[ticket.level].remove(ticket)
+                    keys[key]?.ticket = null
                     changed.update { it + 1 }
                 }
             }

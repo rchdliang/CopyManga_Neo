@@ -55,7 +55,26 @@ fun AppToastHost(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     CompositionLocalProvider(LocalToastHost provides state) {
         Box(modifier.fillMaxSize()) {
             content()
-            SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 48.dp))
+            AppSnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 48.dp))
         }
+    }
+}
+
+@Composable
+fun AppSnackbarHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(host, modifier) { data ->
+        // 仅转换展示文字，保留原始消息、去重键与操作回调。
+        val message = metadataText(data.visuals.message)
+        val label = data.visuals.actionLabel?.let { metadataText(it) }
+        val display = remember(data, message, label) {
+            if (message == data.visuals.message && label == data.visuals.actionLabel) data
+            else object : SnackbarData by data {
+                override val visuals = object : SnackbarVisuals by data.visuals {
+                    override val message = message
+                    override val actionLabel = label
+                }
+            }
+        }
+        Snackbar(snackbarData = display)
     }
 }

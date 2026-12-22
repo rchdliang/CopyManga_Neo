@@ -4,15 +4,71 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.multiplatform.ui.downloads.DownloadingCard
+import com.rchdliang.copymanga_neo.domain.repository.ComicLoadingSettings
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class ComicPresentationUiTest {
+    @Test fun offUsesSimpleCardEvenWithCachedMetadata() = runSkikoComposeUiTest {
+        val tag = Theme("冒险", "adventure")
+        val state = mutableStateOf(ComicPresentationUiState(
+            ready = true, blocked = listOf(tag),
+            metadata = mapOf("book" to ComicCardMetadata("book", listOf(tag), "简介", null, null, 1)),
+            loading = ComicLoadingSettings(ComicLoadingMode.OFF, ComicRefreshInterval.WEEKLY)
+        ))
+        val context = ComicPresentationContext(state, { _, _ -> fail("unexpected preload") }, {}, {}, null, {},
+            loadCard = { fail("unexpected card load") })
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true, LocalComicPresentation provides context) {
+                HorizontalComicCard(ComicSummary("漫画", "book", null, listOf(Author("作者", null)), 10,
+                    null, null, listOf(tag), null, null), "book", {})
+            }
+        }
+        mainClock.advanceTimeBy(300)
+        onNodeWithText("漫画").assertExists()
+        onNodeWithText("作者").assertExists()
+        onNodeWithText("冒险").assertDoesNotExist()
+        onNodeWithText("简介").assertDoesNotExist()
+        onNodeWithContentDescription("已模糊黑名单封面").assertDoesNotExist()
+    }
+
+    @Test fun onDemandOnlyFiltersAndLoadsDetailedCards() = runSkikoComposeUiTest {
+        val tag = Theme("Blocked", "blocked")
+        val requests = mutableListOf<String>()
+        val settings = ComicLoadingSettings(ComicLoadingMode.ON_DEMAND, ComicRefreshInterval.WEEKLY)
+        fun snapshot(info: Map<String, ComicCardMetadata>) = ComicPresentationUiState(
+            metadata = info, ready = true, blocked = listOf(tag), loading = settings, blockedComics = setOf("manual")
+        )
+        val state = mutableStateOf(snapshot(emptyMap()))
+        val context = ComicPresentationContext(state, { paths, _ -> requests.addAll(paths) }, {}, {}, null, {},
+            loadCard = { requests.add(it) })
+        setContent {
+            CompositionLocalProvider(LocalComicPresentation provides context) {
+                ComicPreloadEffect(listOf("home", "wide"))
+                Text("home=" + comicVisibility("home"))
+                Text("wide=" + comicVisibility("wide", detailed = true))
+                Text("manual=" + comicVisibility("manual"))
+            }
+        }
+        onNodeWithText("wide=VISIBLE").assertExists()
+        mainClock.advanceTimeBy(300)
+        runOnIdle {
+            assertEquals(listOf("wide"), requests)
+            state.value = snapshot(listOf("home", "wide").associateWith {
+                ComicCardMetadata(it, listOf(tag), null, null, null, 1)
+            })
+        }
+        onNodeWithText("home=VISIBLE").assertExists()
+        onNodeWithText("wide=BLURRED").assertExists()
+        onNodeWithText("manual=BLURRED").assertExists()
+    }
+
     @Test fun unrelatedMetadataDoesNotRecomposeVisibleCover() = runSkikoComposeUiTest {
         val blocked = listOf(Theme("Blocked", "blocked"))
         val state = mutableStateOf(ComicPresentationUiState(ready = true, blocked = blocked))

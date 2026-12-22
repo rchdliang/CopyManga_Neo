@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.ChapterDownloadStatus
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
+import com.rchdliang.copymanga_neo.domain.model.Theme
+import com.rchdliang.copymanga_neo.domain.repository.ThemeBlacklistRepository
 import com.rchdliang.copymanga_neo.domain.model.NovelCachedVolume
 import com.rchdliang.copymanga_neo.domain.model.NovelDownloadItem
 import com.rchdliang.copymanga_neo.domain.model.NovelDownloadTask
@@ -32,6 +34,7 @@ internal sealed interface NovelDetailNoticeAction {
     data class OpenNovelShelf(val path: String) : NovelDetailNoticeAction
     data object UndoRemoveFromShelf : NovelDetailNoticeAction
     data class OpenDownloads(val path: String) : NovelDetailNoticeAction
+    data class UndoBlock(val title: String, val tag: Theme?) : NovelDetailNoticeAction
 }
 
 internal data class NovelDetailState(
@@ -41,6 +44,9 @@ internal data class NovelDetailState(
     val error: String? = null,
     val notice: String? = null,
     val noticeAction: NovelDetailNoticeAction? = null,
+    val blockedBook: Boolean = false,
+    val blockedThemes: List<Theme> = emptyList(),
+    val savingBlock: Boolean = false,
     val isLoggedIn: Boolean = false,
     val isInShelf: Boolean = false,
     val shelfLoading: Boolean = false,
@@ -65,12 +71,15 @@ internal class NovelDetailViewModel(
     reading: LocalReadingRepository,
     private val auth: ReadingSessionRepository,
     private val downloads: DownloadRepository,
+    private val blacklist: ThemeBlacklistRepository,
     private val onShelfMembershipChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) : ViewModel() {
     private val mutable = MutableStateFlow(NovelDetailState(detailPath = entry.path, busy = true,
         bookLoading = true, volumesLoading = true))
-    val state = combine(mutable, novelBookDownloads(entry.path, repository, downloads)) { ui, book ->
-        ui.copy(cachedVolumes = book.cached, downloadTask = book.task)
+    val state = combine(mutable, novelBookDownloads(entry.path, repository, downloads),
+        blacklist.blockedNovels, blacklist.blockedThemes) { ui, book, novels, tags ->
+        ui.copy(cachedVolumes = book.cached, downloadTask = book.task,
+            blockedBook = entry.path in novels, blockedThemes = tags)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, mutable.value)
     val localData = reading.snapshot
     private var sessionOwner: String? = null
@@ -104,6 +113,24 @@ internal class NovelDetailViewModel(
     }
 
     fun clearNotice() { mutable.update { it.copy(notice = null, noticeAction = null) } }
+
+    fun setBlocked(title: String, tag: Theme?, blocked: Boolean) {
+        if (mutable.value.savingBlock) return
+        mutable.update { it.copy(savingBlock = true) }
+        viewModelScope.launch {
+            val result = if (tag == null) blacklist.setNovelBlocked(entry.path, title, blocked)
+                else blacklist.setBlocked(tag, blocked)
+            mutable.update { it.copy(
+                savingBlock = false,
+                notice = when {
+                    result.isFailure -> result.exceptionOrNull()?.message ?: "保存黑名单失败"
+                    blocked -> "已屏蔽「$title」"
+                    else -> "已取消屏蔽「$title」"
+                },
+                noticeAction = if (blocked && result.isSuccess) NovelDetailNoticeAction.UndoBlock(title, tag) else null
+            ) }
+        }
+    }
 
     fun retry() {
         if (sessionJob?.isActive == true && sessionOwner != null) loadBook(entry.path, reloadInfo = true, reloadVolumes = true)

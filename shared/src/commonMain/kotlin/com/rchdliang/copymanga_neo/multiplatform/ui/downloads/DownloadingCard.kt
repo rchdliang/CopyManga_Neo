@@ -55,9 +55,9 @@ fun DownloadingCard(
     onRetry: (() -> Unit)? = null,
     unitLabel: String = "章"
 ) {
-    val comicPath = progressInfo.comicPathWord.takeIf {
-        progressInfo.kind == com.rchdliang.copymanga_neo.domain.model.DownloadKind.COMIC
-    }
+    val comicPath = if (progressInfo.kind == com.rchdliang.copymanga_neo.domain.model.DownloadKind.NOVEL)
+        com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath(progressInfo.comicPathWord)
+    else progressInfo.comicPathWord
     // 标签未就绪时只遮住封面，离线也必须能够暂停、取消和重试下载。
     val animatedOverallProgress by animateFloatAsState(
         targetValue = progressInfo.overallProgress.coerceIn(0f, 1f),

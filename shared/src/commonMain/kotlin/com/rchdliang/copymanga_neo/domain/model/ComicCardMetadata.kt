@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.domain.model
 
-/** 展示字段长期保留；25 小时只决定动态详情何时允许再次补全。 */
+/** 展示字段长期保留，刷新周期仅限制自动补全。 */
 @kotlinx.serialization.Serializable
 data class ComicCardMetadata(
     val pathWord: String,
@@ -12,11 +12,8 @@ data class ComicCardMetadata(
     /** 公开的章节禁评开关；旧缓存缺失时需补取详情。 */
     val closeRoast: Boolean? = null
 ) {
-    fun isFresh(now: Long): Boolean = now - fetchedAt in 0 until CACHE_MILLIS
-
-    companion object {
-        const val CACHE_MILLIS = 25L * 60 * 60 * 1000
-    }
+    fun isFresh(now: Long, interval: ComicRefreshInterval = ComicRefreshInterval.WEEKLY): Boolean =
+        fetchedAt > 0 && now >= fetchedAt && now < interval.expiresAt(fetchedAt)
 }
 
 enum class ComicCoverVisibility { PENDING, VISIBLE, BLURRED }

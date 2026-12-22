@@ -210,6 +210,7 @@ fun HomeContent(
 ) {
     val trace = LocalStartupTrace.current
     val finishContent = trace.begin("home_content_compose")
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(novels.books)
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         (uiState.recComicList + uiState.hotComics + uiState.newComics + uiState.finishComics + uiState.rankComics).map { it.pathWord })
     // 页面持有滚动位置，刷新或暂时隐藏分区时保留各行的独立进度。

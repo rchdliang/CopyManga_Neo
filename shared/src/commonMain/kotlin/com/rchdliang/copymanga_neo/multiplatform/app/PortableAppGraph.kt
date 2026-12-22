@@ -203,14 +203,14 @@ class PortableAppGraph private constructor(
                 withContext(Dispatchers.Default) {
                     probe.measure("theme_catalogs") { themes.initialize().onFailure { warn("题材缓存无法读取，将暂用内存资料：${it.message}") } }
                 }
-                val metadata = PortableComicMetadataRepository(client, PortableComicCardCache(documents), themes, appScope)
+                val metadata = PortableComicMetadataRepository(client, PortableComicCardCache(documents), themes, appScope, blacklist = blacklist)
                 val manga = PortableMangaRepository(client, themeCache = themes, downloadClient = { boundClient() }, metadata = metadata)
                 val discovery = PortableComicDiscoveryRepository(client, themeCatalog = themes)
                 val debugStore = com.rchdliang.copymanga_neo.domain.reading.NovelImagePositionDebugStore()
                 val novels = PortableNovelRepository(client, novelCache,
                     requireDownloadNetwork = { requireDownloadNetwork() }, downloadClient = { boundClient() },
                     imagePositionDebug = debugStore, imagePositionDebugEnabled = { services.debugBuild }, themeCatalog = themes,
-                    inspectImage = services.readerImageIo::inspect)
+                    onDetail = metadata::rememberNovel, inspectImage = services.readerImageIo::inspect)
                 val novelShelf = PortableNovelShelfRepository(client)
                 val progress = PortableReadingProgress(documents, state, manga, appScope)
                 val shelfReading = PortableShelfReading(documents, session, localReading, appScope, progress) { key ->

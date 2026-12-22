@@ -19,6 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rchdliang.copymanga_neo.domain.model.NetworkSelection
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
+import com.rchdliang.copymanga_neo.domain.model.ComicRefreshInterval
 import com.rchdliang.copymanga_neo.domain.model.NetworkSettings
 import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
@@ -31,6 +33,31 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UnsavedChangesDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
+
+@Composable
+private fun <T> LoadingChoice(
+    title: String, value: String, choices: List<T>, enabled: Boolean,
+    label: (T) -> String, select: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Box {
+            TextButton(onClick = { expanded = true }, enabled = enabled) {
+                Text(value)
+                Icon(Icons.Outlined.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                choices.forEach { choice ->
+                    DropdownMenuItem(text = { Text(label(choice)) }, onClick = {
+                        expanded = false
+                        select(choice)
+                    })
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun NetworkSettingsScreen(
@@ -106,9 +133,21 @@ internal fun NetworkSettingsScreen(
                         showMode = state.draft.requestMode != state.saved.requestMode ||
                             state.draft.proxyMode != state.saved.proxyMode)
                     val preload: @Composable () -> Unit = {
-                        NetworkPanel("漫画详情预加载", Icons.Outlined.Speed) {
+                        NetworkPanel("作品详情加载", Icons.Outlined.Speed) {
                             Column(verticalArrangement = Arrangement.spacedBy(GroupedListGap)) {
-                                ThemeLoadingControls(state.draft, enabled,
+                                val mode = state.draft.comicLoadingMode
+                                LoadingChoice("加载方式", mode.label, ComicLoadingMode.entries, enabled,
+                                    { it.label }, { value -> viewModel.edit { it.copy(comicLoadingMode = value) } })
+                                Text(when (mode) {
+                                    ComicLoadingMode.FULL -> "预载列表中的漫画和轻小说。启用标签黑名单后，所有卡片都会等待标签确认。"
+                                    ComicLoadingMode.ON_DEMAND -> "仅为详情横卡加载。标签黑名单仅对详情横卡生效，首次加载时可能先显示封面。"
+                                    ComicLoadingMode.OFF -> "横卡仅显示封面、标题和作者。标签黑名单暂停，手动屏蔽仍生效。"
+                                }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (mode != ComicLoadingMode.OFF) LoadingChoice(
+                                    "缓存刷新周期", state.draft.comicRefreshInterval.label, ComicRefreshInterval.entries, enabled,
+                                    { it.label }, { value -> viewModel.edit { it.copy(comicRefreshInterval = value) } })
+                                if (mode != ComicLoadingMode.OFF) ThemeLoadingControls(state.draft, enabled,
                                     onConcurrency = { count -> viewModel.edit { it.copy(themeFetchConcurrency = count) } },
                                     onInterval = { interval -> viewModel.edit { it.copy(themeFetchIntervalMillis = interval) } }
                                 )

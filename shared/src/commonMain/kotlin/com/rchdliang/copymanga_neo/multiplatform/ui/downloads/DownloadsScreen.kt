@@ -423,6 +423,7 @@ internal fun DownloadsContent(
                                 isSelected = item.key in uiState.selectedKeys,
                                 sharedTransitionKey = if (uiState.isSelectionMode) null else "novel:downloads:${book.path}",
                                 comicPathWord = novelTransitionPath(book.path),
+                                novelPreview = book,
                                 onClick = {
                                     if (uiState.isSelectionMode) onToggleSelection(item.key)
                                     else onNovelClick(book.path)

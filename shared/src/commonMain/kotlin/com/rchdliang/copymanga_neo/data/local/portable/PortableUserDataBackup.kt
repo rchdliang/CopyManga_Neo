@@ -132,7 +132,11 @@ internal fun validateUserDataValue(key: String, model: Any?) {
             val value = model as AppPreferenceDocument
             require(value.ranks == value.ranks.normalized() && value.app.comicImageConcurrency in 1..10 && value.app.comicDownloadLimitKiB >= 0)
         }
-        "theme-blacklist.json" -> require((model as BlacklistDocument).themes.all { it.name.isNotBlank() || !it.path.isNullOrBlank() })
+        "theme-blacklist.json" -> with(model as BlacklistDocument) {
+            require(themes.all { it.name.isNotBlank() || !it.path.isNullOrBlank() })
+            require(comics.keys.all { it.isNotBlank() && !it.startsWith("novel:") })
+            require(novels.keys.all { it.isNotBlank() })
+        }
         "comic-reader-settings.json" -> {
             val preferences = model as ComicPreferenceDocument
             require(preferences.global == preferences.global.normalized())

@@ -26,6 +26,7 @@ class PortableNovelRepository(
     private val imagePositionDebugEnabled: () -> Boolean = { false },
     private val themeCatalog:PortableNovelThemeCatalog = MemoryNovelThemeCatalog(),
     private val inspectImage: suspend (ByteArray) -> ReaderImageMetadata = { error("此平台尚未配置小说插图校验") },
+    private val onDetail: suspend (NovelBook) -> Unit = {},
 ) : NovelRepository {
     private val indexMutex = Mutex()
     private class BookAccess {
@@ -72,7 +73,12 @@ class PortableNovelRepository(
     }
     override fun cachedTags(mode:RequestMode)=themeCatalog.get(mode)
     override suspend fun detail(mode:RequestMode,owner:String,path:String):Result<NovelBook> = result {
-        PortableNovelJson.book(requireNotNull(api(mode,owner,listOf("book",path))["book"] as? JsonObject)).also{remember(listOf(it))}
+        val book = PortableNovelJson.book(requireNotNull(api(mode,owner,listOf("book",path))["book"] as? JsonObject))
+        if (book.path == path) {
+            remember(listOf(book))
+            onDetail(book)
+        }
+        book
     }
     override suspend fun volumes(mode:RequestMode,owner:String,path:String,guestOnly:Boolean):Result<List<NovelVolume>> = result {
         requireNotNull(api(mode,owner,listOf("book",path,"volumes"),guestOnly=guestOnly)["list"] as? JsonArray).map{PortableNovelJson.volume(it.jsonObject)}.sortedBy{it.index}

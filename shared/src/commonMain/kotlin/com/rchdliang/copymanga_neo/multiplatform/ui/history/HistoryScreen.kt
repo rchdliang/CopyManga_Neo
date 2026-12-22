@@ -226,7 +226,8 @@ private fun HistoryPage(
 private fun HistoryRow(item: BrowseHistoryItem, kind: BrowseHistoryKind, enabled: Boolean, onClick: () -> Unit) {
     val unit = if (kind == BrowseHistoryKind.NOVEL) "分卷" else "章节"
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingHistoryRow(
-        comicPathWord = item.pathWord.takeIf { kind == BrowseHistoryKind.COMIC },
+        comicPathWord = if (kind == BrowseHistoryKind.COMIC) item.pathWord
+            else com.rchdliang.copymanga_neo.multiplatform.ui.components.novelTransitionPath(item.pathWord),
         title = item.name,
         cover = item.cover,
         authors = item.authors.joinToString(" / ") { it.name },

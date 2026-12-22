@@ -1,7 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
@@ -14,6 +13,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalComicPresentation
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,15 +55,21 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 internal fun ThemeBlacklistPage(
     uiState: ProfileUiState,
     onRemove: (Theme) -> Unit,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onRemoveBook: (String, Boolean) -> Unit = { _, _ -> },
+    onEnabledChange: (Boolean) -> Unit = {}
 ) {
     var pendingRemoval by remember { mutableStateOf<Theme?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val novel = tab == 2
+    val kind = if (novel) "轻小说" else "漫画"
+    val books = if (novel) uiState.blockedNovels else uiState.blockedComics
+    var pendingBook by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
-                val count = if (!uiState.isBlacklistLoading && uiState.blacklistError == null) "${uiState.blockedThemes.size} 个" else null
-                LabelWithPill("标签黑名单", count, style = MaterialTheme.typography.titleLarge)
+                Text("内容黑名单", style = MaterialTheme.typography.titleLarge)
             },
             navigationIcon = {
                 IconButton(onClick = onNavigateBack) {
@@ -65,6 +79,24 @@ internal fun ThemeBlacklistPage(
             // 父级主页面已处理状态栏边距。
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
+        PrimaryTabRow(selectedTabIndex = tab) {
+            Tab(tab == 0, { tab = 0 }, text = { Text("标签 (${uiState.blockedThemes.size})") })
+            Tab(tab == 1, { tab = 1 }, text = { Text("漫画 (${uiState.blockedComics.size})") })
+            Tab(tab == 2, { tab = 2 }, text = { Text("轻小说 (${uiState.blockedNovels.size})") })
+        }
+        if (tab == 0 && !uiState.isBlacklistLoading && uiState.blacklistError == null) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("启用标签黑名单")
+                    Text(when (LocalComicPresentation.current?.loading?.mode) {
+                        ComicLoadingMode.ON_DEMAND -> "按需加载仅过滤详情横卡，首页紧凑卡不受影响。"
+                        ComicLoadingMode.OFF -> "已关闭详情加载，标签过滤暂停。可在网络与连接中调整。"
+                        else -> "完整预载会过滤漫画和轻小说的所有卡片。"
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(uiState.isBlacklistEnabled, onEnabledChange, enabled = !uiState.isBlacklistSaving)
+            }
+        }
         when {
             uiState.isBlacklistLoading -> Box(
                 Modifier.fillMaxSize(),
@@ -85,6 +117,20 @@ internal fun ThemeBlacklistPage(
                 )
             }
 
+            tab != 0 && books.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("在${kind}详情页点击屏蔽按钮即可加入黑名单")
+            }
+            tab != 0 -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(books.keys.toList(), key = { it }) { path ->
+                    val title = metadataText(books.getValue(path))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        IconButton({ pendingBook = path }, enabled = !uiState.isBlacklistSaving) {
+                            Icon(Icons.Outlined.Close, "取消屏蔽$title")
+                        }
+                    }
+                }
+            }
             uiState.blockedThemes.isEmpty() -> Box(
                 Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -104,7 +150,7 @@ internal fun ThemeBlacklistPage(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "在漫画详情页长按标签即可加入黑名单",
+                        "在漫画或轻小说详情页长按标签即可加入黑名单",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -148,6 +194,16 @@ internal fun ThemeBlacklistPage(
         }
     }
 
+    pendingBook?.let { path ->
+        ConfirmationDialog(
+            title = "取消屏蔽$kind",
+            description = "是否将「${metadataText(books[path] ?: path)}」移出黑名单？",
+            confirmLabel = "移除",
+            onConfirm = { onRemoveBook(path, novel); pendingBook = null },
+            onDismiss = { pendingBook = null },
+            confirmEnabled = !uiState.isBlacklistSaving
+        )
+    }
     pendingRemoval?.let { theme ->
         ConfirmationDialog(
             title = "取消屏蔽标签",

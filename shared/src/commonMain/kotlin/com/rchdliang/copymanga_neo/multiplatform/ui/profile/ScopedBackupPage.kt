@@ -45,7 +45,7 @@ private val BackupScope.icon get() = when (this) {
     BackupScope.ACCOUNTS -> Icons.Outlined.Key
 }
 private val BackupScope.detail get() = when (this) {
-    BackupScope.PREFERENCES -> "应用、阅读器与标签黑名单"
+    BackupScope.PREFERENCES -> "应用、阅读器与内容黑名单"
     BackupScope.BOOKMARKS -> "漫画和小说书签、小说标注"
     BackupScope.HISTORY -> "历史、进度与书架阅读状态"
     BackupScope.COMICS -> "章节图片与已保存的评论"

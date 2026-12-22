@@ -361,7 +361,7 @@ fun CopyMangaApp(
                         }
                     }
                     val presentation = models.get("application") { startupTrace.measureSync("presentation_model") { ComicPresentationViewModel(repositories.comicMetadata, repositories.blacklist) } }
-                    val novelPreview = models.get("application") { startupTrace.measureSync("novel_preview_model") { NovelPreviewViewModel(repositories.novels, repositories.sessions, repositories.network) } }
+                    val novelPreview = models.get("application") { startupTrace.measureSync("novel_preview_model") { NovelPreviewViewModel(repositories.novels, repositories.sessions, repositories.network, presentation.uiState) } }
                     ComicPresentationHost(presentation, novelPreview) {
                     BoxWithConstraints(Modifier.fillMaxSize().startupLayout(startupTrace, "root").startupDraw(startupTrace, "shell_draw")) {
                         val finishRoot = startupTrace.begin("root_subcompose")
@@ -727,7 +727,7 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
         NovelDetailRoute -> {
             val entry = route.novelEntry() as NovelEntry.Detail
             NovelDetailScreen(models.get(route.id) {
-                NovelDetailViewModel(entry, r.novels, r.novelShelf, r.localReading, r.sessions, r.downloads) { path, added ->
+                NovelDetailViewModel(entry, r.novels, r.novelShelf, r.localReading, r.sessions, r.downloads, r.blacklist) { path, added ->
                     favorites.onMembershipChanged(FavoritesKind.NOVEL, path, added)
                 }
             }, comments("novel"), onVolume = { id, record, seed ->

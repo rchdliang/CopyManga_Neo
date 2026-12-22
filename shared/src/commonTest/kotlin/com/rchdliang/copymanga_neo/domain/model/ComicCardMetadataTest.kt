@@ -8,11 +8,13 @@ class ComicCardMetadataTest {
         ComicCardMetadata("sample", themes, "简介", 10, "2026-10-19", 1000)
 
     @Test
-    fun cacheExpiresAtTwentyFiveHours() {
+    fun cacheExpiresAtConfiguredInterval() {
         val value = metadata(emptyList())
-        assertTrue(value.isFresh(1000 + ComicCardMetadata.CACHE_MILLIS - 1))
-        assertFalse(value.isFresh(1000 + ComicCardMetadata.CACHE_MILLIS))
+        assertTrue(value.isFresh(1000 + ComicRefreshInterval.WEEKLY.expiresAt(0) - 1))
+        assertFalse(value.isFresh(1000 + ComicRefreshInterval.WEEKLY.expiresAt(0)))
         assertFalse(value.isFresh(999))
+        assertFalse(value.isFresh(1000 + 86_400_000L, ComicRefreshInterval.DAILY))
+        assertTrue(value.isFresh(1000 + 365L * 86_400_000L, ComicRefreshInterval.NEVER))
     }
 
     @Test
@@ -37,7 +39,7 @@ class ComicCardMetadataTest {
     @Test
     fun expiredMetadataStillProtectsCoverAndKeepsStaticFields() {
         val value = metadata(listOf(Theme("不同译名", "horror")))
-        assertFalse(value.isFresh(1000 + ComicCardMetadata.CACHE_MILLIS))
+        assertFalse(value.isFresh(1000 + ComicRefreshInterval.WEEKLY.expiresAt(0)))
         assertEquals(ComicCoverVisibility.BLURRED, comicCoverVisibility(true, blocked, value))
         assertEquals("简介", value.brief)
     }

@@ -64,7 +64,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
@@ -222,7 +221,6 @@ private fun ProfileScreenContent(
                         settingsContent = appPreferences,
                         onNavigateToNetwork = { open(ProfilePage.NETWORK) },
                         onNavigateToBlacklist = { open(ProfilePage.BLACKLIST) },
-                        onBlacklistEnabledChange = viewModel::setBlacklistEnabled
                     )
 
                 }
@@ -287,6 +285,8 @@ private fun ProfileScreenContent(
             ProfilePage.BLACKLIST -> ThemeBlacklistPage(
                 uiState = uiState,
                 onRemove = viewModel::removeBlockedTheme,
+                onRemoveBook = viewModel::removeBlockedBook,
+                onEnabledChange = viewModel::setBlacklistEnabled,
                 onNavigateBack = back
             )
         }
@@ -310,7 +310,6 @@ internal fun ProfileMainPage(
     settingsContent: @Composable () -> Unit = {},
     onNavigateToNetwork: () -> Unit = {},
     onNavigateToBlacklist: () -> Unit = {},
-    onBlacklistEnabledChange: (Boolean) -> Unit = {},
     onRegisterClick: () -> Unit = {},
     onRegister: (String, String, String) -> Unit = { _, _, _ -> },
     onDismissRegister: () -> Unit = {},
@@ -362,7 +361,7 @@ internal fun ProfileMainPage(
                             onExport = onExportCredential, onImport = onImportCredential
                         )
                         ProfileReadingContentGroup(
-                            uiState, onNavigateToHistory, onNavigateToBlacklist, onBlacklistEnabledChange
+                            uiState, onNavigateToHistory, onNavigateToBlacklist
                         )
                         readingAndDownloads()
                         ProfileNavigationGroup("账号与连接") {
@@ -572,7 +571,6 @@ private fun ProfileReadingContentGroup(
     uiState: ProfileUiState,
     onNavigateToHistory: () -> Unit,
     onNavigateToBlacklist: () -> Unit,
-    onBlacklistEnabledChange: (Boolean) -> Unit
 ) {
     ProfileNavigationGroup("阅读与内容") {
         ProfileListItem(
@@ -583,22 +581,13 @@ private fun ProfileReadingContentGroup(
             onClick = onNavigateToHistory
         )
         ProfileListItem(
-            Icons.Outlined.Block, "标签黑名单",
+            Icons.Outlined.Block, "内容黑名单",
             when {
-                uiState.isBlacklistLoading -> "正在读取标签"
+                uiState.isBlacklistLoading -> "正在读取黑名单"
                 uiState.blacklistError != null -> "读取失败，点击查看"
-                else -> null
+                else -> "标签 ${uiState.blockedThemes.size} 个 · 漫画 ${uiState.blockedComics.size} 部 · 轻小说 ${uiState.blockedNovels.size} 部"
             },
             index = 1, count = 2, onClick = onNavigateToBlacklist,
-            badge = if (uiState.isBlacklistLoading || uiState.blacklistError != null) null else "${uiState.blockedThemes.size} 个",
-            trailingContent = {
-                Switch(
-                    checked = uiState.isBlacklistEnabled,
-                    onCheckedChange = onBlacklistEnabledChange,
-                    enabled = !uiState.isBlacklistLoading && !uiState.isBlacklistSaving && uiState.blacklistError == null,
-                    modifier = Modifier.semantics { contentDescription = "启用标签黑名单" }
-                )
-            }
         )
     }
 }

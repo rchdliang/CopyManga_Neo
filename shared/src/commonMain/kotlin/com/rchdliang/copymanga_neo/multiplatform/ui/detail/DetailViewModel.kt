@@ -62,6 +62,7 @@ sealed interface DetailToastAction {
     data class OpenComicShelf(val pathWord: String) : DetailToastAction
     data object UndoRemoveFromShelf : DetailToastAction
     data class UndoBlockTheme(val theme: Theme) : DetailToastAction
+    data class UndoBlockComic(val path: String, val title: String) : DetailToastAction
 }
 
 data class DetailUiState(
@@ -92,6 +93,7 @@ data class DetailUiState(
     val chapterDownloadProgresses: Map<String, Float> = emptyMap(),
     val hasLocalCache: Boolean = false,
     val blockedThemes: List<Theme> = emptyList(),
+    val blockedComics: Set<String> = emptySet(),
     val isBlacklistReady: Boolean = false,
     val isSavingBlacklist: Boolean = false,
     val completedChapters: Set<String> = emptySet(),
@@ -214,8 +216,10 @@ class DetailViewModel(
 
     init {
         viewModelScope.launch(exceptionHandler) {
-            themeBlacklistRepository.blockedThemes.collect { themes ->
-                _uiState.update { it.copy(blockedThemes = themes, isBlacklistReady = true) }
+            combine(themeBlacklistRepository.blockedThemes, themeBlacklistRepository.blockedComics) { themes, comics ->
+                themes to comics.keys
+            }.collect { (themes, comics) ->
+                _uiState.update { it.copy(blockedThemes = themes, blockedComics = comics, isBlacklistReady = true) }
             }
         }
         viewModelScope.launch(exceptionHandler) {
@@ -229,6 +233,23 @@ class DetailViewModel(
                     changeGroup(group)
                 }
             }
+        }
+    }
+
+    fun setComicBlocked(path: String, title: String, blocked: Boolean) {
+        if (_uiState.value.isSavingBlacklist || !_uiState.value.isBlacklistReady) return
+        _uiState.update { it.copy(isSavingBlacklist = true) }
+        viewModelScope.launch(exceptionHandler) {
+            val result = themeBlacklistRepository.setComicBlocked(path, title, blocked)
+            _uiState.update { it.copy(
+                isSavingBlacklist = false,
+                toastMessage = when {
+                    result.isFailure -> result.exceptionOrNull()?.message ?: "保存黑名单失败"
+                    blocked -> "已屏蔽「$title」"
+                    else -> "已取消屏蔽「$title」"
+                },
+                toastAction = if (blocked && result.isSuccess) DetailToastAction.UndoBlockComic(path, title) else null
+            ) }
         }
     }
 

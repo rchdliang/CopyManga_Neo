@@ -8,6 +8,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.rchdliang.copymanga_neo.domain.model.Theme
+import com.rchdliang.copymanga_neo.domain.model.blocks
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +89,9 @@ internal fun NovelDetailScreen(
                 is NovelDetailNoticeAction.OpenNovelShelf -> toast.showSnackbar(message, "查看") { onNavigateToFavorites(action.path) }
                 NovelDetailNoticeAction.UndoRemoveFromShelf -> toast.showSnackbar(message, "撤销", viewModel::toggleShelf)
                 is NovelDetailNoticeAction.OpenDownloads -> toast.showSnackbar(message, "查看") { onNavigateToDownloads(action.path) }
+                is NovelDetailNoticeAction.UndoBlock -> toast.showSnackbar(message, "撤销") {
+                    viewModel.setBlocked(action.title, action.tag, false)
+                }
                 null -> toast.showToast(message)
             }
             viewModel.clearNotice()
@@ -95,6 +105,7 @@ internal fun NovelDetailScreen(
                 state.volumes.takeUnless { state.volumesLoading || state.volumesError != null }.orEmpty()))
         },
             onAuthor = onAuthor, onTheme = onTheme, onAddToShelf = viewModel::toggleShelf,
+            onBlock = viewModel::setBlocked,
             onEnterDownloadMode = viewModel::enterDownloadManagement, onExitDownloadMode = viewModel::exitDownloadManagement,
             onToggleVolumeSelection = viewModel::toggleVolumeSelection, onSelectAllVolumes = viewModel::selectAllVolumes,
             onInvertVolumeSelection = viewModel::invertVolumeSelection, onClearVolumeSelection = viewModel::clearVolumeSelection, onSelectVolumeRange = viewModel::selectVolumeRange,
@@ -109,6 +120,7 @@ private fun NovelDetailContent(
     state: NovelDetailState, records: List<LocalReadingRecord>,
     commentsViewModel: CommentsViewModel? = null,
     onAuthor: (NovelTag) -> Unit = {}, onTheme: (NovelTag) -> Unit = {},
+    onBlock: (String, Theme?, Boolean) -> Unit = { _, _, _ -> },
     onVolume: (String, LocalReadingRecord?) -> Unit = { _, _ -> },
     onAddToShelf: () -> Unit = {},
     onEnterDownloadMode: (String?) -> Unit = {},
@@ -125,6 +137,28 @@ private fun NovelDetailContent(
     val book = state.book
     val originalCover = rememberDetailCoverOriginal(book?.cover)
     val path = book?.path ?: state.detailPath
+    val blockedBook = state.blockedBook
+    var confirmBook by remember(path) { mutableStateOf(false) }
+    var pendingTag by remember(path) { mutableStateOf<Theme?>(null) }
+    if (confirmBook || pendingTag != null) {
+        val tag = pendingTag
+        val name = tag?.name ?: displayBookTitle(path, book?.name)
+        val blocked = if (tag == null) blockedBook else state.blockedThemes.blocks(tag)
+        val kind = if (tag == null) "轻小说" else "标签"
+        val dismiss = { confirmBook = false; pendingTag = null }
+        ConfirmationDialog(
+            title = if (blocked) "取消屏蔽$kind" else "屏蔽$kind",
+            description = when {
+                blocked -> "将「${metadataText(name)}」移出${kind}黑名单？"
+                tag == null -> "保留「${metadataText(name)}」的卡片，模糊封面并跳过详情预载。"
+                else -> "模糊含「${metadataText(name)}」的漫画和轻小说封面。按需加载仅过滤详情横卡，关闭详情加载时暂停标签过滤。"
+            },
+            confirmLabel = if (blocked) "取消屏蔽" else "屏蔽",
+            confirmEnabled = !state.savingBlock,
+            onConfirm = { onBlock(name, tag, !blocked); dismiss() },
+            onDismiss = dismiss
+        )
+    }
     val grid = rememberLazyGridState()
     val commentsFeatureEnabled = com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnabled.current
     var showComments by rememberSaveable(path) { mutableStateOf(false) }
@@ -263,6 +297,10 @@ private fun NovelDetailContent(
                     }
                 } else null,
                 actions = {
+                    if (book != null) IconButton({ confirmBook = true }, enabled = !state.savingBlock) {
+                        Icon(Icons.Outlined.Block, if (blockedBook) "取消屏蔽轻小说" else "屏蔽轻小说",
+                            tint = if (blockedBook) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    }
                     BookDetailToolbar(
                         ShareTarget.novel(path, displayBookTitle(path, headerBook?.name)),
                         onComments = if (commentsFeatureEnabled) ({ showComments = true }) else null,
@@ -275,6 +313,7 @@ private fun NovelDetailContent(
                 header = { titleModifier ->
                     if (headerBook != null) BookDetailHeader(
                         title = displayBookTitle(path, headerBook.name),
+                        comicPathWord = transitionPath,
                         cover = if (transitioning && transition != null) transition.cover else headerBook.cover,
                         prefetchedCover = originalCover,
                         coverModifier = Modifier.comicCoverSharedElement(transitionKey),
@@ -320,10 +359,12 @@ private fun NovelDetailContent(
                                 BookDetailTag(
                                     it.name,
                                     it.path,
-                                    enabled = it.path.isNotBlank()
+                                    blocked = state.blockedThemes.blocks(Theme(it.name, it.path)),
+                                    enabled = it.name.isNotBlank()
                                 )
                             },
-                            onClick = { onTheme(NovelTag(it.name, it.key)) })
+                            onClick = { if (it.key.isNotBlank()) onTheme(NovelTag(it.name, it.key)) },
+                            onLongClick = { pendingTag = Theme(it.name, it.key) })
                         val brief = remember(book.brief) {
                             platform?.plainTextFromHtml(book.brief) ?: book.brief
                         }

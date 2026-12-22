@@ -21,7 +21,8 @@ data class NovelPreviewUiState(
 class NovelPreviewViewModel(
     private val repository: NovelRepository,
     private val sessions: ReadingSessionRepository,
-    private val network: NetworkSettingsRepository
+    private val network: NetworkSettingsRepository,
+    private val presentation: StateFlow<ComicPresentationUiState>? = null
 ) : ViewModel() {
     private data class Context(val session: LocalReadingSession?, val settings: NetworkSettings)
     private data class Cached(val book: NovelBook, val time: Long)
@@ -71,7 +72,7 @@ class NovelPreviewViewModel(
     private fun freshCached(book: NovelBook): Cached? {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         return cache.remove(book.path)?.takeIf {
-            now - it.time in 0 until 25L * 60 * 60 * 1000 &&
+            now >= it.time && now < network.settings.value.comicRefreshInterval.expiresAt(it.time) &&
                 (book.updated.isBlank() || book.updated == it.book.updated)
         }?.also { cache[book.path] = it }
     }
@@ -81,16 +82,35 @@ class NovelPreviewViewModel(
         while (cache.size > 128) cache.remove(cache.keys.first())
     }
 
+    private fun blocked(book: NovelBook) = presentation?.value?.visibility(
+        novelCardKey(book.path), detailed = true, novel = book
+    ) == ComicCoverVisibility.BLURRED
+
+    private fun saved(book: NovelBook): NovelBook? {
+        val entry = presentation?.value?.metadata?.get(novelCardKey(book.path)) ?: return null
+        if (!entry.isFresh(kotlin.time.Clock.System.now().toEpochMilliseconds(), network.settings.value.comicRefreshInterval) ||
+            (book.updated.isNotBlank() && book.updated != entry.lastUpdate)) return null
+        return book.copy(themes = entry.themes.orEmpty().map { NovelTag(it.name, it.pathWord.orEmpty()) },
+            brief = entry.brief.orEmpty(), popular = entry.popular, updated = entry.lastUpdate.orEmpty()).withFallback(book)
+    }
+
+    private fun needsTags(book: NovelBook): Boolean {
+        val state = presentation?.value ?: return false
+        return state.loading.mode != ComicLoadingMode.OFF && state.blocked.isNotEmpty() &&
+            book.themes.isEmpty() && state.metadata[novelCardKey(book.path)]?.themes == null
+    }
+
     fun preload(items: List<NovelBook>, priority: Boolean = false) {
+        val mode = network.settings.value.comicLoadingMode
+        if (mode == ComicLoadingMode.OFF || (!priority && mode != ComicLoadingMode.FULL)) return
         updateContext(currentContext())
         val captured = context
         val capturedEpoch = mutable.value.epoch
         items.distinctBy { it.path }.forEach { book ->
-            if (book.path.isBlank()) return@forEach
-            val cached = freshCached(book)
-            val existing = mutable.value.books[book.path]
-            val available = (cached?.book ?: existing)?.withFallback(book) ?: book
-            if (cached != null || available.brief.isNotBlank()) {
+            if (book.path.isBlank() || blocked(book)) return@forEach
+            val cached = freshCached(book)?.book ?: saved(book)
+            val available = cached?.withFallback(book) ?: book
+            if (cached != null || (available.brief.isNotBlank() && !needsTags(book))) {
                 mutable.update {
                     it.copy(
                         books = it.books + (book.path to available),
@@ -106,7 +126,7 @@ class NovelPreviewViewModel(
     }
 
     fun retryBook(book: NovelBook) {
-        if (book.path.isBlank()) return
+        if (book.path.isBlank() || blocked(book)) return
         updateContext(currentContext())
         cache.remove(book.path)
         preloadJobs.remove(book.path)?.cancel()
@@ -157,6 +177,10 @@ class NovelPreviewViewModel(
                                     )
                                 }
                             }
+                            return@request
+                        }
+                        if (blocked(book)) {
+                            mutable.update { it.copy(loadingPaths = it.loadingPaths - path) }
                             return@request
                         }
                         repository.detail(session.mode, owner, path).fold(
@@ -215,9 +239,8 @@ class NovelPreviewViewModel(
             mutable.update { it.copy(loading = false) }
             return
         }
-        val cached = freshCached(book)
-        val existing = mutable.value.books[book.path]
-        val available = (cached?.book ?: existing)?.withFallback(book) ?: book
+        val cached = freshCached(book)?.book ?: saved(book)
+        val available = cached?.withFallback(book) ?: book
         mutable.update {
             it.copy(
                 book = available,
@@ -226,12 +249,13 @@ class NovelPreviewViewModel(
                 books = if (cached != null || available.brief.isNotBlank()) it.books + (book.path to available) else it.books
             )
         }
-        if (cached != null || available.brief.isNotBlank()) return
+        if (blocked(book) || cached != null || (available.brief.isNotBlank() && !needsTags(book))) return
         load(book, version, context)
     }
 
     fun retry() {
         val book = seed ?: return
+        if (blocked(book)) return
         updateContext(currentContext())
         if (seed == null) return
         cache.remove(book.path)

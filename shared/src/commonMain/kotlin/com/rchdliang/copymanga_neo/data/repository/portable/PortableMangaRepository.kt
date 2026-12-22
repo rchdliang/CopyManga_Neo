@@ -32,7 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
@@ -146,8 +146,11 @@ class PortableMangaRepository(
             }
         }
 
-    override val cachedComicThemes = metadata.metadata.map { values ->
-        values.mapNotNull { (path, value) -> value.themes?.let { path to CachedComicThemes(it, value.fetchedAt + com.rchdliang.copymanga_neo.domain.model.ComicCardMetadata.CACHE_MILLIS) } }.toMap()
+    override val cachedComicThemes = combine(metadata.metadata, metadata.loadingSettings) { values, settings ->
+        values.mapNotNull { (path, value) ->
+            if (path.startsWith("novel:")) return@mapNotNull null
+            value.themes?.let { path to CachedComicThemes(it, settings.interval.expiresAt(value.fetchedAt)) }
+        }.toMap()
     }
 
     override suspend fun getComicThemes(pathWord: String): Result<List<Theme>> =

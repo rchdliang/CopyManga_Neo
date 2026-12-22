@@ -56,6 +56,15 @@ object NetworkDefaults {
         if (value.trim() == "2026.08.24") WEB_VERSION else value.trim()
 }
 
+enum class ComicLoadingMode { FULL, ON_DEMAND, OFF }
+
+enum class ComicRefreshInterval(val days: Int?) {
+    DAILY(1), THREE_DAYS(3), WEEKLY(7), TWO_WEEKS(14), MONTHLY(30), NEVER(null);
+
+    fun expiresAt(fetchedAt: Long): Long =
+        days?.let { fetchedAt + it * 86_400_000L } ?: Long.MAX_VALUE
+}
+
 /** 网络配置单独持久化；登录域名留空时跟随 API。 */
 @kotlinx.serialization.Serializable
 data class NetworkSettings(
@@ -75,8 +84,17 @@ data class NetworkSettings(
     val requestMode: RequestMode = RequestMode.OFFICIAL_APP,
     val officialApp: OfficialAppSettings = OfficialAppSettings(),
     val themeFetchConcurrency: Int = ThemeLoadingPolicy.DEFAULT_CONCURRENCY,
-    val themeFetchIntervalMillis: Int = ThemeLoadingPolicy.DEFAULT_INTERVAL_MILLIS
+    val themeFetchIntervalMillis: Int = ThemeLoadingPolicy.DEFAULT_INTERVAL_MILLIS,
+    val comicLoadingMode: ComicLoadingMode = ComicLoadingMode.ON_DEMAND,
+    val comicRefreshInterval: ComicRefreshInterval = ComicRefreshInterval.WEEKLY
 ) {
+    fun withLoadingSettings(other: NetworkSettings) = copy(
+        themeFetchConcurrency = other.themeFetchConcurrency,
+        themeFetchIntervalMillis = other.themeFetchIntervalMillis,
+        comicLoadingMode = other.comicLoadingMode,
+        comicRefreshInterval = other.comicRefreshInterval
+    )
+
     /** 普通 API 请求的候选主机。登录和 WWW 页面各自有独立的入口。 */
     fun apiHosts(mode: RequestMode = requestMode): List<String> = when {
         mode == RequestMode.OFFICIAL_APP -> listOf(officialApp.apiHost)
