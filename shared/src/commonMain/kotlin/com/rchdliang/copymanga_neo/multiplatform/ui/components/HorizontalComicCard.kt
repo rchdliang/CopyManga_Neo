@@ -195,8 +195,8 @@ internal fun ComicCardInformation(
     compact: Boolean = false
 ) {
     val context = LocalComicPresentation.current
-    val info = context?.state?.metadata?.get(path)
-    val error = context?.state?.failures?.get(path)
+    val info = context?.observe(path) { it.metadata[path] }
+    val error = context?.observe(path) { it.failures[path] }
     BookCardInformation(
         modifier = modifier,
         title = title,

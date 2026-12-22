@@ -22,8 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -45,6 +45,15 @@ import coil3.request.ImageRequest
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
+
+private class CardPosition {
+    var coordinates: LayoutCoordinates? = null
+    var expandedBounds: Rect? = null
+
+    fun bounds(): Rect? = coordinates?.takeIf { it.isAttached }?.let {
+        Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+    }
+}
 
 /**
  * 通用漫画卡片组件，支持标题、副标题、可选状态文本、长按多选
@@ -88,7 +97,16 @@ fun ComicCard(
     val visibility = comicVisibility(comicPathWord)
     val presentation = LocalComicPresentation.current
     val instance = remember { Any().toString() }
-    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val position = remember { CardPosition() }
+    val expanded = !floating && presentation?.expandedId == instance
+    val positionModifier = when {
+        expanded -> Modifier.onGloballyPositioned {
+            position.coordinates = it
+            if (position.bounds() != position.expandedBounds) presentation.onSourceMovedOrRemoved(instance)
+        }
+        enableExpansion && onLongClick == null -> Modifier.onPlaced { position.coordinates = it }
+        else -> Modifier
+    }
     val latestPresentation by androidx.compose.runtime.rememberUpdatedState(presentation)
     androidx.compose.runtime.DisposableEffect(instance) {
         onDispose {
@@ -124,20 +142,8 @@ fun ComicCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(3f / 4f)
-            .onGloballyPositioned {
-                val next = Rect(
-                    it.positionInRoot(),
-                    androidx.compose.ui.geometry.Size(
-                        it.size.width.toFloat(),
-                        it.size.height.toFloat()
-                    )
-                )
-                if (!floating && bounds != Rect.Zero && next != bounds && presentation?.expandedId == instance) {
-                    presentation.onSourceMovedOrRemoved(instance)
-                }
-                bounds = next
-            }
-            .graphicsLayer { if (!floating && presentation?.expandedId == instance) alpha = 0f }
+            .then(positionModifier)
+            .then(if (expanded) Modifier.graphicsLayer { alpha = 0f } else Modifier)
             .clip(cardShape)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -145,7 +151,9 @@ fun ComicCard(
                 enabled = allowPendingContent || visibility != ComicCoverVisibility.PENDING,
                 onClick = transitionOnClick,
                 onLongClick = if (enableExpansion && onLongClick == null && presentation != null && comicPathWord != null) {
-                    {
+                    expand@{
+                        val bounds = position.bounds() ?: return@expand
+                        position.expandedBounds = bounds
                         presentation.expand(
                             ComicExpansion(
                                 instance, comicPathWord, name, cover,
@@ -171,13 +179,15 @@ fun ComicCard(
                     .clip(cardShape)
             ) {}
 
+            val platform = LocalPlatformContext.current
             ComicCoverImage(
                 path = comicPathWord,
-                model = ImageRequest
-                    .Builder(LocalPlatformContext.current)
-                    .crossfade(sharedTransitionKey == null)
-                    .data(cover)
-                    .build(),
+                model = remember(platform, cover, sharedTransitionKey == null) {
+                    ImageRequest.Builder(platform)
+                        .crossfade(sharedTransitionKey == null)
+                        .data(cover)
+                        .build()
+                },
                 contentDescription = metadataText(name),
                 contentScale = ContentScale.Crop,
                 modifier = coverTransitionModifier

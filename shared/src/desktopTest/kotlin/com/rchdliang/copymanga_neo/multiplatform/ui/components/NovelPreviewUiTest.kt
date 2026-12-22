@@ -30,7 +30,7 @@ class NovelPreviewUiTest {
         setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
-                    BookPresentationHost(ComicPresentationUiState(ready = true),
+                    BookPresentationHost(remember { mutableStateOf(ComicPresentationUiState(ready = true)) },
                         { paths, _ -> comicRequests += paths }, {}, preview,
                         { book -> preview = preview.copy(book = book?.let { detail }) }, {}) {
                         Box(Modifier.padding(24.dp)) {
@@ -61,7 +61,7 @@ class NovelPreviewUiTest {
         setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
-                    BookPresentationHost(ComicPresentationUiState(ready = true), { _, _ -> }, {},
+                    BookPresentationHost(remember { mutableStateOf(ComicPresentationUiState(ready = true)) }, { _, _ -> }, {},
                         NovelPreviewUiState(), {}, {}) {
                         Box(Modifier.padding(24.dp)
                             .offset { IntOffset(0, sourceOffset) }
@@ -101,7 +101,7 @@ class NovelPreviewUiTest {
         setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
-                    BookPresentationHost(ComicPresentationUiState(ready = true), { _, _ -> error("Comic request") }, {},
+                    BookPresentationHost(remember { mutableStateOf(ComicPresentationUiState(ready = true)) }, { _, _ -> error("Comic request") }, {},
                         preview, { book -> preview = preview.copy(book = book, error = if (book == null) null else "offline") },
                         { retries++; preview = preview.copy(book = detail, error = null) }) {
                         Box(Modifier.padding(24.dp)) {
@@ -124,7 +124,7 @@ class NovelPreviewUiTest {
         setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
-                    BookPresentationHost(ComicPresentationUiState(ready = true), { _, _ -> error("Comic request") }, {},
+                    BookPresentationHost(remember { mutableStateOf(ComicPresentationUiState(ready = true)) }, { _, _ -> error("Comic request") }, {},
                         NovelPreviewUiState(), { if (it != null) previews++ }, {}) {
                         NovelTransitionCard(seed, "bookshelf", {}, Modifier.width(144.dp),
                             onLongClick = { selections++ })

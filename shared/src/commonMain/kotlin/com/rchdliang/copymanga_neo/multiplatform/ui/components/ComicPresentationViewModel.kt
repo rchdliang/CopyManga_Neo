@@ -7,7 +7,8 @@ import com.rchdliang.copymanga_neo.domain.repository.ComicMetadataRepository
 import com.rchdliang.copymanga_neo.domain.repository.ThemeBlacklistRepository
 import kotlinx.coroutines.flow.*
 
-data class ComicPresentationUiState(
+// 每次发射是独立快照。避免在主线程对整张元数据表做结构比较，展示字段由消费者按路径判等。
+class ComicPresentationUiState(
     val metadata: Map<String, ComicCardMetadata> = emptyMap(),
     val blocked: List<Theme> = emptyList(),
     val ready: Boolean = false,

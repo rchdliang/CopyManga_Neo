@@ -9,12 +9,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -91,6 +97,45 @@ class HomeCompactLayoutUiTest {
             authorAlias = null
         )
     )
+
+    @Test
+    fun verticalRoundTripKeepsRecommendedRowPosition() = runSkikoComposeUiTest(size = Size(384f, 520f)) {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalInspectionMode provides true) {
+                CopyManga_NeoTheme(dynamicColor = false) {
+                    HomeContent(
+                        uiState = HomeUiState(
+                            recComicList = sampleComics,
+                            hotComics = listOf(sampleComics.first().copy(name = "热门作品")),
+                            newComics = listOf(sampleComics.first().copy(name = "新作")),
+                            finishComics = listOf(sampleComics.first().copy(name = "完结作品")),
+                            filterReady = true,
+                            readyShelves = HomeShelf.entries.toSet()
+                        ),
+                        onComicClick = {},
+                        onNavigateToSearch = {},
+                        onRefresh = {}
+                    )
+                }
+            }
+        }
+        onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(sampleComics.first().name)))
+            .performScrollToIndex(sampleComics.lastIndex)
+        val last = onNodeWithText(sampleComics.last().name)
+        last.assertIsDisplayed()
+        val before = last.getBoundsInRoot().left
+        // 卡片最近的滚动容器是横向书单，显式操作外层的纵向滚动轴。
+        val page = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, 2_000f)) }
+        waitForIdle()
+        onNodeWithText("完结作品").assertIsDisplayed()
+        last.assertIsNotDisplayed()
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, -2_000f)) }
+        waitForIdle()
+        onNodeWithText("漫画推荐").assertIsDisplayed()
+        last.assertIsDisplayed()
+        assertEquals(before, last.getBoundsInRoot().left)
+    }
 
     @Test
     fun phoneHomeUsesCompactHorizontalPaddingAndShowsLongTitlesWithoutHeavyOverlay() =

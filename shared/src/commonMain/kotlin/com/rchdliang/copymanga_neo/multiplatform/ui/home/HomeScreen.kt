@@ -1,8 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.home
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.explore.RankPeriodButtonGroup
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalRailTransition
@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +55,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToR
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -210,8 +212,8 @@ fun HomeContent(
     val finishContent = trace.begin("home_content_compose")
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
         (uiState.recComicList + uiState.hotComics + uiState.newComics + uiState.finishComics + uiState.rankComics).map { it.pathWord })
-    // 横向分区的状态由页面持有，避免 LazyColumn 回收分区后丢失位置。
-    val pageScroll = rememberLazyListState()
+    // 页面持有滚动位置，刷新或暂时隐藏分区时保留各行的独立进度。
+    val pageScroll = rememberScrollState()
     val recommendedScroll = rememberLazyListState()
     val hotScroll = rememberLazyListState()
     val newestScroll = rememberLazyListState()
@@ -348,16 +350,16 @@ fun HomeContent(
                 }
 
                 else -> {
-                    MouseDragLazyColumn(
+                    HomeSectionList(
+                        compact = compact,
+                        topicCount = uiState.topics.size,
                         state = pageScroll,
                         modifier = Modifier
                             .fillMaxSize().startupLayout(trace, "home_list")
                             .padding(horizontal = outerHorizontalPadding),
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
-                    ) {
+                    ) { booksLayout, topicsLayout ->
                         if (uiState.riskControl != null || uiState.error != null) {
-                            item(key = "home_refresh_error") {
+                            key("home_refresh_error") {
                                 val blocked = uiState.riskControl != null
                                 Surface(
                                     shape = MaterialTheme.shapes.large,
@@ -381,7 +383,7 @@ fun HomeContent(
                             }
                         }
                         uiState.filterWarning?.let { warning ->
-                            item(key = "filter_warning") {
+                            key("filter_warning") {
                                 Surface(
                                     shape = MaterialTheme.shapes.extraLarge,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -415,9 +417,7 @@ fun HomeContent(
                                 awaitingComics,
                                 uiState.paging[HomeShelf.RECOMMENDED]
                             )
-                        ) item(
-                            key = "recommended"
-                        ) {
+                        ) key("recommended") {
                             HomeComicSection(
                                 "漫画推荐",
                                 uiState.recComicList,
@@ -431,16 +431,18 @@ fun HomeContent(
                                 filterReady = HomeShelf.RECOMMENDED in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
                                 onLoadMore = onLoadMore,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
-                        item(key = "novels") {
+                        key("novels") {
                             HomeNovelSection(
                                 novels,
                                 onNovelClick,
                                 onMoreNovels,
                                 onNovelRetry,
                                 novelsScroll,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
@@ -448,7 +450,7 @@ fun HomeContent(
                                 uiState.hotComics.size,
                                 awaitingComics
                             )
-                        ) item(key = "hot") {
+                        ) key("hot") {
                             HomeComicSection(
                                 "热门更新",
                                 uiState.hotComics,
@@ -456,6 +458,7 @@ fun HomeContent(
                                 onComicClick,
                                 listState = hotScroll,
                                 initialLoading = awaitingComics,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
@@ -464,9 +467,7 @@ fun HomeContent(
                                 awaitingComics,
                                 uiState.paging[HomeShelf.NEWEST]
                             )
-                        ) item(
-                            key = "newest"
-                        ) {
+                        ) key("newest") {
                             HomeComicSection(
                                 "最新上架",
                                 uiState.newComics,
@@ -480,6 +481,7 @@ fun HomeContent(
                                 filterReady = HomeShelf.NEWEST in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
                                 onLoadMore = onLoadMore,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
@@ -488,9 +490,7 @@ fun HomeContent(
                                 awaitingComics,
                                 uiState.paging[HomeShelf.RANKS]
                             )
-                        ) item(
-                            key = "ranks"
-                        ) {
+                        ) key("ranks") {
                             HomeComicSection(
                                 "排行榜",
                                 uiState.rankComics,
@@ -510,6 +510,7 @@ fun HomeContent(
                                 rankPeriod = uiState.rankPeriod,
                                 onRankAudienceSelected = onRankAudienceSelected,
                                 onRankPeriodSelected = onRankPeriodSelected,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
@@ -518,7 +519,7 @@ fun HomeContent(
                                 awaitingComics,
                                 uiState.topicPaging
                             )
-                        ) item(key = "topics") {
+                        ) key("topics") {
                             HomeTopicsSection(
                                 listState = topicsScroll,
                                 topics = uiState.topics,
@@ -529,6 +530,7 @@ fun HomeContent(
                                 onLoadMore = onLoadMoreTopics,
                                 onTopicClick = { onNavigateToTopic(it.pathWord, it.title) },
                                 onMore = { onNavigateToExplore("topics") },
+                                rowLayout = topicsLayout,
                                 compact = compact)
                         }
                         if (showHomeSection(
@@ -536,9 +538,7 @@ fun HomeContent(
                                 awaitingComics,
                                 uiState.paging[HomeShelf.FINISHED]
                             )
-                        ) item(
-                            key = "finished"
-                        ) {
+                        ) key("finished") {
                             HomeComicSection(
                                 "完结漫画",
                                 uiState.finishComics,
@@ -552,6 +552,7 @@ fun HomeContent(
                                 filterReady = HomeShelf.FINISHED in uiState.readyShelves,
                                 onViewportChanged = onViewportChanged,
                                 onLoadMore = onLoadMore,
+                                rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
@@ -631,6 +632,26 @@ private fun homeSectionCardSpacing(compact: Boolean): Dp =
 private data class HomeRowLayout(val count: Int, val width: Dp)
 
 @Composable
+private fun HomeSectionList(
+    compact: Boolean,
+    topicCount: Int,
+    state: ScrollState,
+    modifier: Modifier,
+    content: @Composable (HomeRowLayout, HomeRowLayout) -> Unit
+) {
+    BoxWithConstraints(modifier) {
+        val padding = homeSectionHorizontalPadding(compact)
+        val books = homeRowLayout(constraints.maxWidth, padding, homeSectionCardSpacing(compact), compact)
+        val topics = homeRowLayout(constraints.maxWidth, padding, 12.dp, compact, topicCount)
+        // 分区数量固定，纵向滚动时保留整行组合，横向仍按需加载卡片。
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScrollWithMouse(state).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
+        ) { content(books, topics) }
+    }
+}
+
+@Composable
 private fun homeRowLayout(
     sectionPx: Int,
     horizontalPadding: Dp,
@@ -708,6 +729,7 @@ private fun HomeComicSection(
     onRankAudienceSelected: (String) -> Unit = {},
     onRankPeriodSelected: (String) -> Unit = {},
     initialLoading: Boolean = false,
+    rowLayout: HomeRowLayout,
     compact: Boolean = false
 ) {
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
@@ -731,60 +753,56 @@ private fun HomeComicSection(
         } else {
             Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cardSpacing = homeSectionCardSpacing(compact)
-            val (visibleCards, cardWidth) = homeRowLayout(
-                constraints.maxWidth, sectionHorizontalPadding, cardSpacing, compact
-            )
-            val compactCard = isCompactComicCard(cardWidth, compact)
-            ActiveRouteLaunchedEffect(shelf, visibleCards) {
-                if (shelf != null) onViewportChanged(shelf, visibleCards)
-            }
-            ActiveRouteLaunchedEffect(
-                shelf, visibleCards, comics.size, filterReady,
-                paging?.nextOffset, paging?.isLoading, paging?.error, paging?.requiredCount
-            ) {
-                if (shelf != null && filterReady && paging?.nextOffset != null &&
-                    !paging.isLoading && paging.error == null &&
-                    comics.size < maxOf(visibleCards + 1, paging.requiredCount)
-                ) {
-                    onLoadMore(shelf, true)
-                }
-            }
-            ActiveRouteLaunchedEffect(
-                shelf,
-                comics.size,
-                filterReady,
-                paging?.nextOffset,
-                paging?.isLoading,
-                paging?.error
-            ) {
-                if (shelf != null && filterReady && paging?.nextOffset != null && !paging.isLoading && paging.error == null) {
-                    snapshotFlow {
-                        listState.firstVisibleItemIndex > 0 &&
-                                (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                                    ?: -1) >= comics.lastIndex - 1
-                    }.distinctUntilChanged().collect { nearEnd ->
-                        if (nearEnd) onLoadMore(shelf, false)
-                    }
-                }
-            }
-            ComicGrid(
-                comics = comics,
-                transitionGroupKey = transitionGroupKey,
-                onComicClick = onComicClick,
-                ranked = ranked,
-                rankPositions = rankPositions,
-                cardWidth = cardWidth,
-                cardSpacing = cardSpacing,
-                compactOverlay = compactCard,
-                contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
-                placeholderCount = if (initialLoading || paging?.nextOffset != null || paging?.isLoading == true)
-                    (visibleCards - comics.size).coerceAtLeast(0) else 0,
-                state = listState,
-                modifier = Modifier.fillMaxWidth()
-            )
+        val cardSpacing = homeSectionCardSpacing(compact)
+        val (visibleCards, cardWidth) = rowLayout
+        val compactCard = isCompactComicCard(cardWidth, compact)
+        ActiveRouteLaunchedEffect(shelf, visibleCards) {
+            if (shelf != null) onViewportChanged(shelf, visibleCards)
         }
+        ActiveRouteLaunchedEffect(
+            shelf, visibleCards, comics.size, filterReady,
+            paging?.nextOffset, paging?.isLoading, paging?.error, paging?.requiredCount
+        ) {
+            if (shelf != null && filterReady && paging?.nextOffset != null &&
+                !paging.isLoading && paging.error == null &&
+                comics.size < maxOf(visibleCards + 1, paging.requiredCount)
+            ) {
+                onLoadMore(shelf, true)
+            }
+        }
+        ActiveRouteLaunchedEffect(
+            shelf,
+            comics.size,
+            filterReady,
+            paging?.nextOffset,
+            paging?.isLoading,
+            paging?.error
+        ) {
+            if (shelf != null && filterReady && paging?.nextOffset != null && !paging.isLoading && paging.error == null) {
+                snapshotFlow {
+                    listState.firstVisibleItemIndex > 0 &&
+                            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                                ?: -1) >= comics.lastIndex - 1
+                }.distinctUntilChanged().collect { nearEnd ->
+                    if (nearEnd) onLoadMore(shelf, false)
+                }
+            }
+        }
+        ComicGrid(
+            comics = comics,
+            transitionGroupKey = transitionGroupKey,
+            onComicClick = onComicClick,
+            ranked = ranked,
+            rankPositions = rankPositions,
+            cardWidth = cardWidth,
+            cardSpacing = cardSpacing,
+            compactOverlay = compactCard,
+            contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
+            placeholderCount = if (initialLoading || paging?.nextOffset != null || paging?.isLoading == true)
+                (visibleCards - comics.size).coerceAtLeast(0) else 0,
+            state = listState,
+            modifier = Modifier.fillMaxWidth()
+        )
         if (paging?.error != null) {
             TextButton(
                 onClick = { if (shelf != null) onLoadMore(shelf, false) },
@@ -874,6 +892,7 @@ private fun HomeTopicsSection(
     initialLoading: Boolean = false,
     refreshing: Boolean = false,
     canLoadMore: Boolean = true,
+    rowLayout: HomeRowLayout,
     compact: Boolean = false
 ) {
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
@@ -884,57 +903,53 @@ private fun HomeTopicsSection(
             modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
         )
         Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val (visibleCards, cardWidth) = homeRowLayout(
-                constraints.maxWidth, sectionHorizontalPadding, 12.dp, compact, topics.size
-            )
-            ActiveRouteLaunchedEffect(
-                topics.size,
-                canLoadMore,
-                visibleCards,
-                paging.nextOffset,
-                paging.isLoading,
-                paging.error
-            ) {
-                if (canLoadMore && paging.nextOffset != null && !paging.isLoading && paging.error == null) {
-                    snapshotFlow {
-                        val layout = listState.layoutInfo
-                        layout.visibleItemsInfo.isNotEmpty() &&
-                                (topics.size <= visibleCards || listState.firstVisibleItemIndex > 0) &&
-                                (layout.visibleItemsInfo.lastOrNull()?.index
-                                    ?: -1) >= topics.lastIndex - 1
-                    }.distinctUntilChanged().collect { nearEnd -> if (nearEnd) onLoadMore() }
+        val (visibleCards, cardWidth) = rowLayout
+        ActiveRouteLaunchedEffect(
+            topics.size,
+            canLoadMore,
+            visibleCards,
+            paging.nextOffset,
+            paging.isLoading,
+            paging.error
+        ) {
+            if (canLoadMore && paging.nextOffset != null && !paging.isLoading && paging.error == null) {
+                snapshotFlow {
+                    val layout = listState.layoutInfo
+                    layout.visibleItemsInfo.isNotEmpty() &&
+                            (topics.size <= visibleCards || listState.firstVisibleItemIndex > 0) &&
+                            (layout.visibleItemsInfo.lastOrNull()?.index
+                                ?: -1) >= topics.lastIndex - 1
+                }.distinctUntilChanged().collect { nearEnd -> if (nearEnd) onLoadMore() }
+            }
+        }
+        MouseDragLazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+        ) {
+            if (topics.isEmpty() && (initialLoading || paging.nextOffset != null || paging.isLoading)) {
+                items(visibleCards, key = { "topic-placeholder-$it" }) {
+                    HomeBookPlaceholder(cardWidth, aspectRatio = 16f / 9f)
                 }
             }
-            MouseDragLazyRow(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-            ) {
-                if (topics.isEmpty() && (initialLoading || paging.nextOffset != null || paging.isLoading)) {
-                    items(visibleCards, key = { "topic-placeholder-$it" }) {
-                        HomeBookPlaceholder(cardWidth, aspectRatio = 16f / 9f)
-                    }
-                }
-                items(topics, key = { it.pathWord }) { topic ->
-                    TopicCard(
-                        topic,
-                        onClick = { onTopicClick(topic) },
-                        modifier = Modifier.width(cardWidth)
-                    )
-                }
-                if (!refreshing && (paging.isLoading || paging.error != null)) item(key = "topic-pagination") {
-                    Column(
-                        Modifier
-                            .width(128.dp)
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (paging.isLoading) LoadingIndicator(Modifier.size(28.dp))
-                        else TextButton(onClick = onLoadMore) {
-                            Text("${paging.error}，重试", color = MaterialTheme.colorScheme.primary)
-                        }
+            items(topics, key = { it.pathWord }) { topic ->
+                TopicCard(
+                    topic,
+                    onClick = { onTopicClick(topic) },
+                    modifier = Modifier.width(cardWidth)
+                )
+            }
+            if (!refreshing && (paging.isLoading || paging.error != null)) item(key = "topic-pagination") {
+                Column(
+                    Modifier
+                        .width(128.dp)
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (paging.isLoading) LoadingIndicator(Modifier.size(28.dp))
+                    else TextButton(onClick = onLoadMore) {
+                        Text("${paging.error}，重试", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -1225,31 +1240,29 @@ private fun HomeRanksAndTopicsPreview() {
     val state = rememberHomePreviewState()
     CopyManga_NeoTheme(dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            MouseDragLazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    HomeComicSection(
-                        title = "排行榜",
-                        comics = state.rankComics,
-                        transitionGroupKey = "preview-ranks",
-                        onComicClick = {},
-                        onMore = {},
-                        ranked = true,
-                        rankAudience = "male",
-                        rankPeriod = "week"
-                    )
-                }
-                item {
-                    HomeTopicsSection(
-                        topics = state.topics,
-                        paging = HomeShelfPaging(),
-                        onLoadMore = {},
-                        onTopicClick = {},
-                        onMore = {}
-                    )
-                }
+            HomeSectionList(
+                compact = false, topicCount = state.topics.size,
+                state = rememberScrollState(), modifier = Modifier.fillMaxSize().padding(16.dp)
+            ) { booksLayout, topicsLayout ->
+                HomeComicSection(
+                    rowLayout = booksLayout,
+                    title = "排行榜",
+                    comics = state.rankComics,
+                    transitionGroupKey = "preview-ranks",
+                    onComicClick = {},
+                    onMore = {},
+                    ranked = true,
+                    rankAudience = "male",
+                    rankPeriod = "week"
+                )
+                HomeTopicsSection(
+                    rowLayout = topicsLayout,
+                    topics = state.topics,
+                    paging = HomeShelfPaging(),
+                    onLoadMore = {},
+                    onTopicClick = {},
+                    onMore = {}
+                )
             }
         }
     }
@@ -1291,6 +1304,7 @@ private fun HomeRiskDialogPreview() {
 private fun HomeNovelSection(
     state: HomeNovelUiState, onOpen: (String) -> Unit, onMore: () -> Unit, onRetry: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
+    rowLayout: HomeRowLayout,
     compact: Boolean = false
 ) {
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
@@ -1303,11 +1317,9 @@ private fun HomeNovelSection(
         )
         Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         when {
-            state.books.isNotEmpty() || state.loading -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+            state.books.isNotEmpty() || state.loading -> {
                 val cardSpacing = homeSectionCardSpacing(compact)
-                val (count, width) = homeRowLayout(
-                    constraints.maxWidth, sectionHorizontalPadding, cardSpacing, compact
-                )
+                val (count, width) = rowLayout
                 val compactCard = isCompactComicCard(width, compact)
                 if (state.books.isEmpty()) HomePlaceholderRow(
                     count,
@@ -1352,14 +1364,18 @@ private fun HomeNovelSection(
 @Composable
 private fun HomeNovelPreview() {
     CopyManga_NeoTheme {
-        HomeNovelSection(
-            HomeNovelUiState(
-                books = listOf(
-                    com.rchdliang.copymanga_neo.domain.model.NovelBook(
-                        "spice-and-wolf", "狼与香辛料", "preview://novel-cover",
-                        listOf(com.rchdliang.copymanga_neo.domain.model.NovelTag("支仓冻砂", ""))
-                    )
-                ), loading = false
-            ), {}, {}, {})
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            HomeNovelSection(
+                HomeNovelUiState(
+                    books = listOf(
+                        com.rchdliang.copymanga_neo.domain.model.NovelBook(
+                            "spice-and-wolf", "狼与香辛料", "preview://novel-cover",
+                            listOf(com.rchdliang.copymanga_neo.domain.model.NovelTag("支仓冻砂", ""))
+                        )
+                    ), loading = false
+                ), {}, {}, {},
+                rowLayout = homeRowLayout(constraints.maxWidth, 12.dp, 12.dp, false)
+            )
+        }
     }
 }

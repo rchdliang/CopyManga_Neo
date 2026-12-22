@@ -13,8 +13,35 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class ComicPresentationUiTest {
+    @Test fun unrelatedMetadataDoesNotRecomposeVisibleCover() = runSkikoComposeUiTest {
+        val blocked = listOf(Theme("Blocked", "blocked"))
+        val state = mutableStateOf(ComicPresentationUiState(ready = true, blocked = blocked))
+        val context = ComicPresentationContext(state, { _, _ -> }, {}, {}, null, {})
+        var commits = 0
+        @Composable fun Cover() {
+            val visibility = comicVisibility("book")
+            SideEffect { commits++ }
+            Text(visibility.name)
+        }
+        setContent { CompositionLocalProvider(LocalComicPresentation provides context) { Cover() } }
+        onNodeWithText("PENDING").assertExists()
+        val initial = commits
+        fun resolve(path: String) {
+            state.value = ComicPresentationUiState(
+                metadata = mapOf(path to ComicCardMetadata(path, emptyList(), null, null, null, 1)),
+                ready = true, blocked = blocked
+            )
+        }
+        runOnIdle { resolve("other") }
+        runOnIdle {
+            assertEquals(initial, commits)
+            resolve("book")
+        }
+        onNodeWithText("VISIBLE").assertExists()
+    }
+
     private val pending = ComicPresentationContext(
-        ComicPresentationUiState(ready = true, blocked = listOf(Theme("Blocked", "blocked"))),
+        mutableStateOf(ComicPresentationUiState(ready = true, blocked = listOf(Theme("Blocked", "blocked")))),
         { _, _ -> }, {}, {}, null, {})
 
     @Test fun pendingMetadataKeepsLocalCardAndRecordClickable() = runSkikoComposeUiTest {

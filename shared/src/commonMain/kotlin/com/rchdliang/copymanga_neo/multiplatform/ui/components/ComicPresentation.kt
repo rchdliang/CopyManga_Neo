@@ -54,8 +54,8 @@ internal data class ComicExpansion(
     val statusContainerColor: Color = Color.Unspecified
 )
 
-internal data class ComicPresentationContext(
-    val state: ComicPresentationUiState,
+internal class ComicPresentationContext(
+    val state: State<ComicPresentationUiState>,
     val preload: (List<String>, Boolean) -> Unit,
     val retry: (String) -> Unit,
     val expand: (ComicExpansion) -> Unit,
@@ -64,7 +64,16 @@ internal data class ComicPresentationContext(
     val novelState: NovelPreviewUiState = NovelPreviewUiState(),
     val preloadNovels: (List<NovelBook>, Boolean) -> Unit = { _, _ -> },
     val retryNovel: (NovelBook) -> Unit = {}
-)
+) {
+    val cacheScope by derivedStateOf { state.value.cacheScope }
+
+    // 只有当前卡片实际展示的字段变化时才使它失效。
+    @Composable
+    fun <T> observe(path: String?, select: (ComicPresentationUiState) -> T): T =
+        remember(state, path, select) {
+            derivedStateOf(structuralEqualityPolicy()) { select(state.value) }
+        }.value
+}
 
 internal val LocalComicPresentation = staticCompositionLocalOf<ComicPresentationContext?> { null }
 
@@ -75,7 +84,7 @@ fun ComicPresentationHost(
     novelPreview: NovelPreviewViewModel,
     content: @Composable () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = viewModel.uiState.collectAsStateWithLifecycle()
     val novelState by novelPreview.state.collectAsStateWithLifecycle()
     BookPresentationHost(
         state, viewModel::preload, viewModel::retry,
@@ -88,7 +97,7 @@ fun ComicPresentationHost(
 
 @Composable
 internal fun BookPresentationHost(
-    state: ComicPresentationUiState,
+    state: State<ComicPresentationUiState>,
     preload: (List<String>, Boolean) -> Unit,
     retry: (String) -> Unit,
     novelState: NovelPreviewUiState,
@@ -121,16 +130,21 @@ internal fun BookPresentationHost(
             }
         }
     }
-    LaunchedEffect(state.cacheScope, novelState.epoch) { clearPreview() }
+    val cacheScope by remember(state) { derivedStateOf { state.value.cacheScope } }
+    LaunchedEffect(cacheScope, novelState.epoch) { clearPreview() }
     LaunchedEffect(opened, expansion?.id) {
         onNovelPreview(expansion?.novel.takeIf { opened })
     }
-    val context = ComicPresentationContext(state, preload, retry, {
-        expansion = it
-        opened = true
-        if (it.novel == null && !it.path.startsWith("novel:")) preload(listOf(it.path), true)
-    }, selected?.id, { sourceId -> if (expansion?.id == sourceId) clearPreview() },
-        novelState = novelState, preloadNovels = onNovelPreload, retryNovel = onNovelBookRetry)
+    val context = remember(
+        state, preload, retry, selected?.id, novelState, onNovelPreload, onNovelBookRetry
+    ) {
+        ComicPresentationContext(state, preload, retry, {
+            expansion = it
+            opened = true
+            if (it.novel == null && !it.path.startsWith("novel:")) preload(listOf(it.path), true)
+        }, selected?.id, { sourceId -> if (expansion?.id == sourceId) clearPreview() },
+            novelState = novelState, preloadNovels = onNovelPreload, retryNovel = onNovelBookRetry)
+    }
     CompositionLocalProvider(LocalComicPresentation provides context) {
         BoxWithConstraints(
             Modifier
@@ -273,7 +287,7 @@ internal fun BookPresentationHost(
 @Composable
 fun ComicPreloadEffect(paths: List<String>) {
     val context = LocalComicPresentation.current
-    ActiveRouteLaunchedEffect(paths, context?.state?.cacheScope) { context?.preload?.invoke(paths, false) }
+    ActiveRouteLaunchedEffect(paths, context?.cacheScope) { context?.preload?.invoke(paths, false) }
 }
 
 /** 轻小说横卡列表进入后限速补全当前已加载作品的标签、简介与更新时间。 */
@@ -288,10 +302,10 @@ fun NovelPreloadEffect(books: List<NovelBook>) {
 @Composable
 internal fun comicVisibility(path: String?): ComicCoverVisibility {
     val context = LocalComicPresentation.current
-    ActiveRouteLaunchedEffect(path, context?.state?.cacheScope) {
+    ActiveRouteLaunchedEffect(path, context?.cacheScope) {
         path?.takeUnless { it.startsWith("novel:") }?.let { context?.preload?.invoke(listOf(it), true) }
     }
-    return context?.state?.visibility(path) ?: ComicCoverVisibility.VISIBLE
+    return context?.observe(path) { it.visibility(path) } ?: ComicCoverVisibility.VISIBLE
 }
 
 /** 未确认时只显示占位；失败后可主动重试，不泄露封面或标题。 */
@@ -299,7 +313,7 @@ internal fun comicVisibility(path: String?): ComicCoverVisibility {
 @Composable
 internal fun ComicPending(path: String?, modifier: Modifier = Modifier) {
     val context = LocalComicPresentation.current
-    val failed = context?.state?.failures?.containsKey(path) == true
+    val failed = context?.observe(path) { it.failures.containsKey(path) } == true
     Box(
         modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center
