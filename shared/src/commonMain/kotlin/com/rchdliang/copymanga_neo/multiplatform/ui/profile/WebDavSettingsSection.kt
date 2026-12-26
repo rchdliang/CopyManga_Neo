@@ -39,7 +39,7 @@ internal fun WebDavSettingsSection(repository: WebDavSyncRepository) {
     val configured = settings.directory.isNotEmpty()
     ProfileSectionTitle("WebDAV 同步")
     ProfileListItem(Icons.Outlined.Cloud, "连接设置",
-        if (configured) settings.directory else "在多台设备间同步阅读进度、书签和标注",
+        if (configured) settings.directory else "同步阅读进度、书签、标注和内容黑名单",
         index = 0, count = 2, enabled = !state.syncing,
         onClick = { scope.launch { if (repository.load().isSuccess) editing = true } })
     val status = when {
@@ -90,13 +90,13 @@ private fun WebDavConnectionDialog(repository: WebDavSyncRepository, settings: W
         title = { Text("WebDAV 连接") },
         text = {
             Column(Modifier.verticalScrollWithMouse(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("各设备填写同一可写目录，阅读数据会同步到其中的「CopyManga Neo」文件夹。",
+                Text("各设备填写同一可写目录，阅读数据和内容黑名单会同步到其中的「CopyManga Neo」文件夹。",
                     style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(directory, { directory = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                     label = { Text("WebDAV 目录地址") }, placeholder = { Text("https://example.com/dav/") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 if (directory.trimStart().startsWith("http://", true)) {
-                    Text("HTTP 会明文传输阅读数据和密码。Android 版需要 HTTPS 地址。", style = MaterialTheme.typography.bodySmall)
+                    Text("HTTP 会明文传输阅读数据、黑名单和密码。Android 版需要 HTTPS 地址。", style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                     label = { Text("用户名") }, placeholder = { Text("匿名访问可留空") })

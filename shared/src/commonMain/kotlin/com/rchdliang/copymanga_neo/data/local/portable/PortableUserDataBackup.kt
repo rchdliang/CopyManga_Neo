@@ -133,6 +133,7 @@ internal fun validateUserDataValue(key: String, model: Any?) {
             require(value.ranks == value.ranks.normalized() && value.app.comicImageConcurrency in 1..10 && value.app.comicDownloadLimitKiB >= 0)
         }
         "theme-blacklist.json" -> with(model as BlacklistDocument) {
+            require(versions.all { (key, value) -> key.isNotBlank() && value in 1..Long.MAX_VALUE / 2 })
             require(themes.all { it.name.isNotBlank() || !it.path.isNullOrBlank() })
             require(comics.keys.all { it.isNotBlank() && !it.startsWith("novel:") })
             require(novels.keys.all { it.isNotBlank() })

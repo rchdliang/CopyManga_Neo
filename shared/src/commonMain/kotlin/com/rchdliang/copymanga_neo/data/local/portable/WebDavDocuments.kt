@@ -57,6 +57,8 @@ internal class WebDavSection<T : Any>(
 
     fun merged(base: JsonObject, local: JsonObject, remote: JsonObject): JsonObject = when {
         remote === base || local == remote -> local
+        // Even a peer that has seen our snapshot may have no blacklist support.
+        key == WebDavRows.BLACKLIST -> encode(mergeValues(decode(base), decode(local), decode(remote)))
         local == base -> remote
         remote == base -> local
         else -> encode(mergeValues(decode(base), decode(local), decode(remote)))
@@ -102,12 +104,12 @@ internal class WebDavDocuments(private val sections: List<WebDavSection<*>>) {
     }
 
     fun pack(data: JsonObject) = JsonObject(sections.associate {
-        it.key to WebDavRows.document(it.key, data.getValue(it.key).jsonObject)
+        it.key to WebDavRows.document(it.key, (data[it.key] ?: WebDavRows.empty.getValue(it.key)).jsonObject)
     })
 
     fun unpack(data: JsonObject): JsonObject {
-        require(data.keys == WebDavRows.empty.keys)
-        return JsonObject(sections.associate { it.key to it.unpack(data.getValue(it.key)) }).also(::validate)
+        require(data.keys + WebDavRows.BLACKLIST == WebDavRows.empty.keys)
+        return JsonObject(sections.associate { it.key to it.unpack(data[it.key] ?: JsonObject(emptyMap())) }).also(::validate)
     }
 
     fun normalize(data: JsonObject): JsonObject = unpack(pack(data))

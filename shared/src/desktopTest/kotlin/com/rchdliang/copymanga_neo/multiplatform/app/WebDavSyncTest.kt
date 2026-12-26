@@ -325,6 +325,56 @@ class WebDavSyncTest {
         assertEquals(count, dav.puts.get())
     }
 
+    @Test fun blacklistMergesOfflineEditsWithoutSharingPreferencesOrRevivingRemovedBooks() = exercise {
+        val a = open("a")
+        val b = open("b")
+        val stale = open("stale")
+        val tag = com.rchdliang.copymanga_neo.domain.model.Theme("测试", "test")
+        a.blacklist.setEnabled(false).getOrThrow()
+        a.blacklist.setHideBlocked(true).getOrThrow()
+        a.blacklist.setBlocked(tag, true).getOrThrow()
+        a.blacklist.setComicBlocked("same", "漫画", true).getOrThrow()
+        b.blacklist.setNovelBlocked("same", "小说", true).getOrThrow()
+        for (device in listOf(a, b, stale)) {
+            connect(device)
+            device.webDav.sync().getOrThrow()
+        }
+        assertEquals(listOf(tag), b.blacklist.blockedThemes.first())
+        assertTrue(b.blacklist.isEnabled.first())
+        assertFalse(b.blacklist.hideBlocked.first())
+        assertEquals("漫画", b.blacklist.blockedComics.first()["same"])
+        b.blacklist.setComicBlocked("same", "", false).getOrThrow()
+        b.blacklist.setBlocked(tag, false).getOrThrow()
+        b.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertTrue(a.blacklist.blockedThemes.first().isEmpty())
+        assertTrue(a.blacklist.blockedComics.first().isEmpty())
+        assertEquals("小说", a.blacklist.blockedNovels.first()["same"])
+        assertFalse(a.blacklist.isEnabled.first())
+        assertTrue(a.blacklist.hideBlocked.first())
+        val fresh = open("fresh")
+        connect(fresh)
+        fresh.webDav.sync().getOrThrow()
+        assertTrue(fresh.blacklist.blockedComics.first().isEmpty())
+        assertTrue(fresh.blacklist.blockedThemes.first().isEmpty())
+        stale.webDav.sync().getOrThrow()
+        assertTrue(stale.blacklist.blockedComics.first().isEmpty())
+        stale.blacklist.setComicBlocked("same", "重新屏蔽", true).getOrThrow()
+        stale.webDav.sync().getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals("重新屏蔽", a.blacklist.blockedComics.first()["same"])
+        val count = dav.puts.get()
+        a.blacklist.setHideBlocked(false).getOrThrow()
+        a.blacklist.setEnabled(true).getOrThrow()
+        a.webDav.sync().getOrThrow()
+        assertEquals(count, dav.puts.get())
+        for (name in dav.deviceNames()) {
+            val body = assertNotNull(dav.body(name))
+            assertFalse(body.contains("hideBlocked"))
+            assertFalse(body.contains("enabled"))
+        }
+    }
+
     @Test fun freshSyncUsesOnlyTheApplicationFolderAndFormatTwo() = exercise {
         val first = open("first")
         first.localReading.toggleBookmark(sample).getOrThrow()

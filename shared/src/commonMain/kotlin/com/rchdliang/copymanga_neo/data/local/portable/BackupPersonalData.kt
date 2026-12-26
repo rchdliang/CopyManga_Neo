@@ -120,6 +120,18 @@ internal class BackupPersonalData(private val storage: DocumentStorage, private 
             for ((key, incoming) in part.documents) {
                 val local = if (key in result) result[key] else storage.read(key)
                 result[key] = when {
+                    key == blacklistFile -> {
+                        val current = local?.let { readBackupDocument<BlacklistDocument>(key, it) } ?: BlacklistDocument()
+                        val saved = incoming?.let { readBackupDocument<BlacklistDocument>(key, it) } ?: BlacklistDocument()
+                        // 先合并双方的版本和解除记录。替换时仅对与合并结果不同的条目递增版本。
+                        val merged = mergeBlacklists(current, saved)
+                        val restored = if (mode == RestoreMode.REPLACE) {
+                            merged.recordChanges(saved)
+                        } else {
+                            merged.copy(enabled = saved.enabled, hideBlocked = saved.hideBlocked)
+                        }
+                        backupDocument(key, restored)
+                    }
                     key == libraryFile -> {
                         val a = local?.let { readBackupDocument<LocalReadingSnapshot>(key, it) } ?: LocalReadingSnapshot()
                         val b = incoming?.let { readBackupDocument<LocalReadingSnapshot>(key, it) } ?: LocalReadingSnapshot()
@@ -178,11 +190,6 @@ internal class BackupPersonalData(private val storage: DocumentStorage, private 
             val a = readBackupDocument<ReaderToolsSettings>(key, local)
             val b = readBackupDocument<ReaderToolsSettings>(key, incoming)
             backupDocument(key, b.copy(pairingRestarts = a.pairingRestarts + b.pairingRestarts))
-        }
-        blacklistFile -> {
-            val a = readBackupDocument<BlacklistDocument>(key, local)
-            val b = readBackupDocument<BlacklistDocument>(key, incoming)
-            backupDocument(key, b.copy(themes = (b.themes + a.themes).distinctBy { it.path ?: it.name }))
         }
         annotationsFile -> backupDocument(key, mergeWebDavAnnotations(emptyList(), readBackupDocument(key, local), readBackupDocument(key, incoming)))
         progressFile -> backupDocument(key, mergeWebDavProgress(ProgressDocument(), readBackupDocument(key, local), readBackupDocument(key, incoming)))

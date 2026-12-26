@@ -239,10 +239,11 @@ internal class ScopedRestore(
 
     private suspend fun recordReplacedReadingGroups(ticket: RestoreTicket) {
         val replaced = mutableSetOf<String>()
-        for (scope in listOf(BackupScope.HISTORY, BackupScope.BOOKMARKS)) {
+        for (scope in listOf(BackupScope.HISTORY, BackupScope.BOOKMARKS, BackupScope.PREFERENCES)) {
             if (ticket.choices[scope] != RestoreMode.REPLACE) continue
             val part = backupJson.decodeFromString<PersonalPart>(incoming(ticket.id).json(scope.memberName()))
             for (key in part.documents.keys) {
+                if (scope == BackupScope.PREFERENCES && key != WebDavRows.BLACKLIST) continue
                 replaced += if (key == WebDavRows.LIBRARY) {
                     if (scope == BackupScope.HISTORY) "history" else "bookmarks"
                 } else key

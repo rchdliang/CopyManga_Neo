@@ -57,11 +57,17 @@ internal data class WebDavDeviceFile(
     val updatedAt: Long,
     val data: JsonObject,
     val encoding: String = "documents",
-    val seen: Map<String, String> = emptyMap()
+    val seen: Map<String, String> = emptyMap(),
+    // Older v2 readers ignore unknown envelope fields but require exactly four reading documents.
+    val blacklist: JsonObject? = null
 ) {
     fun encode(documents: WebDavDocuments): ByteArray {
         val packed = documents.pack(data)
-        val json = checkedWebDavBody(webDavJson.encodeToString(copy(data = packed, encoding = "documents")))
+        val json = checkedWebDavBody(webDavJson.encodeToString(copy(
+            data = JsonObject(packed - WebDavRows.BLACKLIST),
+            blacklist = packed[WebDavRows.BLACKLIST] as? JsonObject,
+            encoding = "documents"
+        )))
         return gzipCompress(json.encodeToByteArray())
     }
 
@@ -83,7 +89,10 @@ internal data class WebDavDeviceFile(
                 if (!wire.writer.matches(idPattern) || wire.writer != expectedWriter) invalid("invalid_writer")
                 if (!wire.revision.matches(idPattern)) invalid("invalid_revision")
                 when (wire.encoding) {
-                    "documents" -> wire.copy(data = documents.unpack(wire.data))
+                    "documents" -> {
+                        val data = wire.blacklist?.let { JsonObject(wire.data + (WebDavRows.BLACKLIST to it)) } ?: wire.data
+                        wire.copy(data = documents.unpack(data), blacklist = null)
+                    }
                     "rows" -> wire.copy(data = documents.normalize(wire.data))
                     else -> invalid("unsupported_encoding")
                 }

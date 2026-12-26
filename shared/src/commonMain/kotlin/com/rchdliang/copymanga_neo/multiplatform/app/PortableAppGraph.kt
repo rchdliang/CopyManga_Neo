@@ -148,7 +148,7 @@ class PortableAppGraph private constructor(
                 )
                 val novelPreferences = PortableNovelPreferences(documents)
                 val annotations = PortableNovelAnnotations(documents) { syncEvents.tryEmit(WebDavSyncTrigger.IMMEDIATE) }
-                val blacklist = PortableThemeBlacklist(documents)
+                val blacklist = PortableThemeBlacklist(documents) { syncEvents.tryEmit(WebDavSyncTrigger.IMMEDIATE) }
                 val logs = PortableNetworkLog(documents, appScope, services.dataDirectory)
                 val reads: List<suspend () -> Unit> = listOf(
                     { probe.measure("blacklist") { blacklist.initialize().getOrThrow() } },
@@ -219,7 +219,7 @@ class PortableAppGraph private constructor(
                 val cloudReading = PortableCloudReadingSync(state, manga, progress, localReading, shelfReading, appScope)
                 val backupMutex = Mutex()
                 val webDav = PortableWebDavSync(documents, services.secureCredentials.webDav,
-                    WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav)),
+                    WebDavDocuments(listOf(localReading.webDav, annotations.webDav, progress.webDav, shelfReading.webDav, blacklist.webDav)),
                     WebDavTransport(logs::record) { engine() }, scopedRestore::blocksSync, backupMutex, syncEvents)
                 val records = DownloadRecords(documents, cache)
                 val comments = PortableCommentRepository(client, DownloadedCommentStore(records)) { latestSettings.value.commentsEnabled }

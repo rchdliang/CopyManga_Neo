@@ -10,6 +10,8 @@ interface ThemeBlacklistRepository {
     val blockedThemes: Flow<List<Theme>>
     val blockedComics: Flow<Map<String, String>>
     suspend fun setComicBlocked(path: String, title: String, blocked: Boolean): Result<Unit>
+    val hideBlocked: Flow<Boolean>
+    suspend fun setHideBlocked(hide: Boolean): Result<Unit>
     val isEnabled: Flow<Boolean>
     suspend fun setEnabled(enabled: Boolean): Result<Unit>
     suspend fun setBlocked(theme: Theme, blocked: Boolean): Result<Unit>

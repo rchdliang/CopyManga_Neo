@@ -8,11 +8,13 @@ import kotlinx.serialization.json.*
 
 /** Each section contains named maps of independently replaceable records. JSON null deletes a record. */
 internal object WebDavRows {
+    const val BLACKLIST = "theme-blacklist.json"
     const val LIBRARY = "reading-library.json"
     const val NOTES = "novel-annotations.json"
     const val PROGRESS = "reading-progress.json"
     const val SHELF = "shelf-reading.json"
     private val groups = mapOf(
+        BLACKLIST to setOf("blocked_themes", "blocked_comics", "blocked_novels", "versions"),
         LIBRARY to setOf("records", "bookmarks", "deleted", "deletedBooks", "clearedOwners"),
         NOTES to setOf("annotations"), PROGRESS to setOf("positions", "cleared"), SHELF to setOf("records")
     )
@@ -107,6 +109,8 @@ internal object WebDavRows {
         }
     }
 
+    private fun themeKey(value: JsonElement) = webDavJson.decodeFromJsonElement<BlockedTheme>(value).syncKey()
+
     fun index(section: String, value: JsonElement): JsonObject = when (section) {
         LIBRARY -> {
             val obj = value.jsonObject
@@ -116,6 +120,13 @@ internal object WebDavRows {
                 put("deleted", obj["deleted"]?.jsonObject ?: JsonObject(emptyMap()))
                 put("deletedBooks", obj["deletedBooks"]?.jsonObject ?: JsonObject(emptyMap()))
                 put("clearedOwners", obj["clearedOwners"]?.jsonObject ?: JsonObject(emptyMap()))
+            }
+        }
+        BLACKLIST -> buildJsonObject {
+            val obj = value.jsonObject
+            for (name in groups.getValue(BLACKLIST)) {
+                if (name == "blocked_themes") put(name, index(obj[name]?.jsonArray ?: JsonArray(emptyList()), ::themeKey))
+                else put(name, obj[name]?.jsonObject ?: JsonObject(emptyMap()))
             }
         }
         NOTES -> buildJsonObject { put("annotations", index(value.jsonArray, ::annotation)) }
@@ -160,6 +171,7 @@ internal object WebDavRows {
                     put("cleared", rows.getValue("cleared"))
                 }
             }
+            BLACKLIST -> JsonObject(rows + ("blocked_themes" to list(rows.getValue("blocked_themes"), ::themeKey)))
             SHELF -> rows
             else -> error("未知同步分区")
         }

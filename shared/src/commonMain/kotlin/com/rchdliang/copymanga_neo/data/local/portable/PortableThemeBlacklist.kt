@@ -15,6 +15,8 @@ internal data class BlockedTheme(val name: String, @SerialName("path_word") val 
 @Serializable
 internal data class BlacklistDocument(
     val enabled: Boolean = true,
+    val hideBlocked: Boolean = false,
+    val versions: Map<String, Long> = emptyMap(),
     @SerialName("blocked_themes") val themes: List<BlockedTheme> = emptyList(),
     @SerialName("blocked_comics") val comics: Map<String, String> = emptyMap(),
     @SerialName("blocked_novels") val novels: Map<String, String> = emptyMap()
@@ -23,12 +25,24 @@ internal data class BlacklistDocument(
 }
 
 /** Disabling filtering retains the saved tags; unknown or corrupt storage never gets overwritten. */
-class PortableThemeBlacklist(storage: DocumentStorage) : ThemeBlacklistRepository {
-    private val document = DocumentStore(storage, "theme-blacklist.json", BlacklistDocument.serializer(), BlacklistDocument())
+class PortableThemeBlacklist(storage: DocumentStorage, private val onChanged: () -> Unit = {}) : ThemeBlacklistRepository {
+    private val document = DocumentStore(storage, WebDavRows.BLACKLIST, BlacklistDocument.serializer(), BlacklistDocument())
+    internal val webDav = WebDavSection(
+        document,
+        portable = { it.copy(enabled = true, hideBlocked = false) },
+        restoreLocal = { current, merged -> merged.copy(enabled = current.enabled, hideBlocked = current.hideBlocked) },
+        mergeValues = { _, local, remote -> mergeBlacklists(local, remote) }
+    )
+    override val hideBlocked = document.state.map { it.hideBlocked }.distinctUntilChanged()
+    override suspend fun setHideBlocked(hide: Boolean) = document.update { it.copy(hideBlocked = hide) }
+
+    private suspend fun change(transform: (BlacklistDocument) -> BlacklistDocument) =
+        document.update { old -> old.recordChanges(transform(old)) }.onSuccess { onChanged() }
+
     override val blockedComics = document.state.map { it.comics }.distinctUntilChanged()
     override val blockedNovels = document.state.map { it.novels }.distinctUntilChanged()
 
-    override suspend fun setNovelBlocked(path: String, title: String, blocked: Boolean) = document.update {
+    override suspend fun setNovelBlocked(path: String, title: String, blocked: Boolean) = change {
         require(path.isNotBlank()) { "轻小说标识无效" }
         it.copy(novels = if (blocked) it.novels + (path to title.ifBlank { path }) else it.novels - path)
     }
@@ -39,7 +53,7 @@ class PortableThemeBlacklist(storage: DocumentStorage) : ThemeBlacklistRepositor
             themes.orEmpty().any { tag -> saved.tags.any { it.matches(tag) } })
     }
 
-    override suspend fun setComicBlocked(path: String, title: String, blocked: Boolean) = document.update {
+    override suspend fun setComicBlocked(path: String, title: String, blocked: Boolean) = change {
         require(path.isNotBlank() && !path.startsWith("novel:")) { "漫画标识无效" }
         it.copy(comics = if (blocked) it.comics + (path to title.ifBlank { path }) else it.comics - path)
     }
@@ -49,7 +63,7 @@ class PortableThemeBlacklist(storage: DocumentStorage) : ThemeBlacklistRepositor
     val error = document.error
     suspend fun initialize() = document.load()
     override suspend fun setEnabled(enabled: Boolean) = document.update { it.copy(enabled = enabled) }
-    override suspend fun setBlocked(theme: Theme, blocked: Boolean) = document.update {
+    override suspend fun setBlocked(theme: Theme, blocked: Boolean) = change {
         it.copy(themes = it.themes.changed(theme, blocked))
     }
 

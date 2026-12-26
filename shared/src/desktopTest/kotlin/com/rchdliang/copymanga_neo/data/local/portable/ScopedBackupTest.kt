@@ -299,6 +299,66 @@ class ScopedBackupTest {
         } }
     }
 
+    @Test fun restoredBlacklistKeepsRemovalsAndReblocksAgainstStalePeers() = runTest {
+        val key = WebDavRows.BLACKLIST
+        val tag = BlockedTheme("标签", "tag")
+        val stale = BlacklistDocument(
+            themes = listOf(tag), comics = mapOf("book" to "漫画"),
+            versions = mapOf("path:tag" to 1L, "comic:book" to 1L, "novel:book" to 2L)
+        )
+        val saved = BlacklistDocument(
+            enabled = false, hideBlocked = true, novels = mapOf("book" to "小说"),
+            versions = mapOf("path:tag" to 2L, "comic:book" to 2L, "novel:book" to 3L)
+        )
+        Device().use { source ->
+            source.docs.write(key, backupDocument(key, saved))
+            val zip = source.archive(BackupScope.PREFERENCES)
+            for (mode in listOf(RestoreMode.MERGE, RestoreMode.REPLACE)) {
+                Device().use { target ->
+                    target.restore(zip, BackupScope.PREFERENCES to mode)
+                    target.transaction.recover()
+                    val restored = readBackupDocument<BlacklistDocument>(key, assertNotNull(target.docs.read(key)))
+                    assertEquals(saved, restored)
+                    val synced = mergeBlacklists(restored, stale)
+                    assertTrue(synced.themes.isEmpty())
+                    assertTrue(synced.comics.isEmpty())
+                    assertEquals(saved.novels, synced.novels)
+                }
+            }
+        }
+    }
+
+    @Test fun blacklistRestoreResolvesConflictsWithoutRollingBackLocalRevisions() = runTest {
+        val key = WebDavRows.BLACKLIST
+        val local = BlacklistDocument(
+            comics = mapOf("local" to "本机", "old" to "旧记录"),
+            versions = mapOf("comic:local" to 5L, "comic:old" to 1L, "novel:book" to 4L)
+        )
+        val saved = BlacklistDocument(
+            novels = mapOf("book" to "小说"),
+            versions = mapOf("comic:old" to 2L, "novel:book" to 3L)
+        )
+        Device().use { source -> Device().use { target ->
+            source.docs.write(key, backupDocument(key, saved))
+            val zip = source.archive(BackupScope.PREFERENCES)
+            suspend fun restore(mode: RestoreMode): BlacklistDocument {
+                target.restore(zip, BackupScope.PREFERENCES to mode)
+                target.transaction.recover()
+                return readBackupDocument(key, assertNotNull(target.docs.read(key)))
+            }
+            target.docs.write(key, backupDocument(key, local))
+            val merged = restore(RestoreMode.MERGE)
+            assertEquals(mapOf("local" to "本机"), merged.comics)
+            assertTrue(merged.novels.isEmpty())
+            val replaced = restore(RestoreMode.REPLACE)
+            assertEquals(saved.copy(versions = mapOf(
+                "comic:local" to 6L, "comic:old" to 2L, "novel:book" to 5L
+            )), replaced)
+            assertEquals(replaced, mergeBlacklists(replaced, local))
+            assertEquals(replaced, restore(RestoreMode.REPLACE))
+        } }
+    }
+
     @Test fun appGraphRecoversSelectedDataBeforePublishingItsRepositories() = runTest {
         val root = Files.createTempDirectory("copymanga-backup-graph")
         try {
