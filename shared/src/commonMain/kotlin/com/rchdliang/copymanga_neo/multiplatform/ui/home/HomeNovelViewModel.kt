@@ -25,7 +25,8 @@ import com.rchdliang.copymanga_neo.multiplatform.app.measure
 data class HomeNovelUiState(
     val books: List<NovelBook> = emptyList(),
     val loading: Boolean = true,
-    val error: String? = null
+    val error: String? = null,
+    val refreshRevision: Int = 0
 )
 
 /** 小说预览独立加载，失败不影响漫画首页；会话变化取消旧请求。 */
@@ -67,7 +68,7 @@ class HomeNovelViewModel(
                         result.fold(
                             onSuccess = { page ->
                                 mutable.value =
-                                    HomeNovelUiState(books = page.books.take(12), loading = false)
+                                    HomeNovelUiState(books = page.books.take(12), loading = false, refreshRevision = mutable.value.refreshRevision + 1)
                             },
                             onFailure = { error ->
                                 if (error is CancellationException) throw error

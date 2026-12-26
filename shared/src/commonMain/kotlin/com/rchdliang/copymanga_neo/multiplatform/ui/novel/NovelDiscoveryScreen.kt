@@ -1,5 +1,10 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalFallbackCards
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPageLimit
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
 import androidx.compose.foundation.layout.Arrangement
@@ -109,10 +114,18 @@ private fun NovelDiscovery(
             scrollRevision = state.browseRevision
         }
     }
+    val criteria = listOf(state.mode, state.query, state.searchType, state.ordering, state.theme, state.author)
+    val window = key(criteria, compactLayout) {
+        novelWindow(state.books, state.browseRevision, 20, detailed = !compactLayout) { grid.isScrollInProgress }
+    }
+    val books = window.items
+    val limit = rememberPageLimit(criteria, state.busy)
+    val paused = limit?.paused(state.books, window.current) == true
     GridLoadMoreEffect(
-        grid, state.hasMore && state.books.isNotEmpty() && !state.busy &&
+        grid, state.hasMore && !paused && state.books.isNotEmpty() && !state.busy &&
                 !state.loadingMore && state.error == null && state.loadMoreError == null,
-        state.books.size, onMore
+        state.books.size, onMore = { limit?.requested(state.books.size); onMore() },
+        fallbackCount = (books.size - window.current.size).coerceAtLeast(0)
     )
     val submit: (String) -> Unit = { onFilter(it.trim(), state.searchType, state.ordering, "") }
     val share = if (resultMode) ShareTarget.novelSearch(state.query, queryType) else null
@@ -124,7 +137,8 @@ private fun NovelDiscovery(
         applySystemInsets = false
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(state.books)
+            com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(state.books, state.browseRevision)
+
             val wide = isWideTopLevelPane(maxWidth)
             val horizontalPadding = ShelfGrid.horizontalPadding(wide)
             val gridSpacing = ShelfGrid.spacing(maxWidth)
@@ -192,7 +206,7 @@ private fun NovelDiscovery(
                         }
                     }
                 }
-                if (state.books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                if (state.books.isEmpty() || (books.isEmpty() && !state.hasMore && state.loadMoreError == null)) item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -215,13 +229,15 @@ private fun NovelDiscovery(
                         }
                     }
                 }
-                items(state.books, key = { it.path }) { book ->
-                    NovelTransitionCard(
-                        book = book, source = "browse", compact = compactLayout,
-                        compactOverlay = compactCard,
-                        onClick = { onOpen(book.path) })
+                items(books, key = { it.path }) { book ->
+                    CompositionLocalProvider(LocalFallbackCards provides window.fallbackKeys) {
+                        NovelTransitionCard(
+                            book = book, source = "browse", compact = compactLayout,
+                            compactOverlay = compactCard,
+                            onClick = { onOpen(book.path) })
+                    }
                 }
-                if (state.books.isNotEmpty()) item(
+                if (books.isNotEmpty() || state.loadingMore || state.loadMoreError != null || paused) item(
                     key = "page_status",
                     span = { GridItemSpan(maxLineSpan) }) {
                     Column(
@@ -242,6 +258,9 @@ private fun NovelDiscovery(
                                 }
                             }
 
+                            paused && state.hasMore -> FilledTonalButton(
+                                onClick = loadingAction { limit.reset(); onMore() }
+                            ) { Text("加载更多") }
                             !state.hasMore -> Text(
                                 "已加载全部作品",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

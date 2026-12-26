@@ -292,6 +292,7 @@ private fun ProfileScreenContent(
                 onRemove = viewModel::removeBlockedTheme,
                 onRemoveBook = viewModel::removeBlockedBook,
                 onEnabledChange = viewModel::setBlacklistEnabled,
+                onHideChange = viewModel::setHideBlocked,
                 onComicClick = onComicClick,
                 onNovelClick = { onNavigateToNovel(it, null) },
                 onNavigateBack = back

@@ -1,5 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.search
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalFallbackCards
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPageLimit
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
@@ -66,6 +70,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -462,7 +467,7 @@ internal fun ComicResultsGrid(
     enableExpansion: Boolean = true,
     header: @Composable () -> Unit
 ) {
-    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(state.searchResults.map { it.pathWord })
+
     val grid = rememberLazyGridState()
     val criteria = listOf(
         criteriaKey,
@@ -478,11 +483,24 @@ internal fun ComicResultsGrid(
             appliedCriteria = criteria
         }
     }
+    com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
+        state.searchResults.map { it.pathWord }, criteria to state.refreshRevision
+    )
+    val window = key(criteria, state.compactLayout) {
+        comicWindow(state.searchResults, state.refreshRevision, 20, detailed = !state.compactLayout) {
+            grid.isScrollInProgress
+        }
+    }
+    val results = window.items
+    val limit = rememberPageLimit(criteria, state.isLoading)
+    val paused = limit?.paused(state.searchResults, window.current) == true
     GridLoadMoreEffect(
         grid,
-        state.hasMore && !state.isLoading && !state.isLoadingMore &&
+        state.hasMore && !paused && !state.isLoading && !state.isLoadingMore &&
                 state.loadMoreError == null && state.error == null,
-        state.searchResults.size, onMore
+        state.searchResults.size,
+        onMore = { limit?.requested(state.searchResults.size); onMore() },
+        fallbackCount = (results.size - window.current.size).coerceAtLeast(0)
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = isWideTopLevelPane(maxWidth)
@@ -505,21 +523,23 @@ internal fun ComicResultsGrid(
             verticalArrangement = Arrangement.spacedBy(gridSpacing)
         ) {
             item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { header() }
-            items(state.searchResults, key = { it.pathWord }) { comic ->
-                if (state.compactLayout) ComicCard(
-                    name = comic.name,
-                    cover = comic.cover,
-                    subtitle = comic.author?.firstOrNull()?.name,
-                    comicPathWord = comic.pathWord,
-                    enableExpansion = enableExpansion,
-                    compactOverlay = compactCard,
-                    sharedTransitionKey = "$transitionGroup:${comic.pathWord}",
-                    onClick = { onComic(comic.pathWord) }
-                ) else com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
-                    comic = comic,
-                    transitionKey = "$transitionGroup:${comic.pathWord}",
-                    onClick = { onComic(comic.pathWord) }
-                )
+            items(results, key = { it.pathWord }) { comic ->
+                CompositionLocalProvider(LocalFallbackCards provides window.fallbackKeys) {
+                    if (state.compactLayout) ComicCard(
+                        name = comic.name,
+                        cover = comic.cover,
+                        subtitle = comic.author?.firstOrNull()?.name,
+                        comicPathWord = comic.pathWord,
+                        enableExpansion = enableExpansion,
+                        compactOverlay = compactCard,
+                        sharedTransitionKey = "$transitionGroup:${comic.pathWord}",
+                        onClick = { onComic(comic.pathWord) }
+                    ) else com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
+                        comic = comic,
+                        transitionKey = "$transitionGroup:${comic.pathWord}",
+                        onClick = { onComic(comic.pathWord) }
+                    )
+                }
             }
             item(key = "status", span = { GridItemSpan(maxLineSpan) }) {
                 val error = state.loadMoreError ?: state.error
@@ -554,13 +574,13 @@ internal fun ComicResultsGrid(
                             }
                         }
 
-                        state.searchResults.isEmpty() -> EmptyContent(
+                        results.isEmpty() && !state.hasMore -> EmptyContent(
                             icon = Icons.Outlined.SearchOff,
                             title = if (state.isKeywordSearch) "没有找到相关漫画" else "暂无作品",
                             description = if (state.isKeywordSearch) "试试其他关键词。" else "试试其他筛选条件。"
                         )
 
-                        state.hasMore -> TextButton(onClick = loadingAction(onMore)) {
+                        state.hasMore -> TextButton(onClick = loadingAction { limit?.reset(); onMore() }) {
                             Text(
                                 "加载更多",
                                 color = MaterialTheme.colorScheme.primary

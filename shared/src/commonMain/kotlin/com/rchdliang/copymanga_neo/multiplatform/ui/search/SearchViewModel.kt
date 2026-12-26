@@ -46,7 +46,8 @@ data class SearchUiState(
     val selectedDiscoveryTheme: ComicFilterOption? = null,
     val selectedDiscoveryTop: ComicFilterOption? = null,
     val discoveryOptionsError: String? = null,
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    val refreshRevision: Int = 0
 ) {
     val isKeywordSearch: Boolean get() = submittedQuery.isNotBlank()
 }
@@ -403,6 +404,7 @@ class SearchViewModel(
             it.copy(
                 searchResults = (if (append) it.searchResults + comics else comics)
                     .distinctBy { comic -> comic.pathWord },
+                refreshRevision = if (append) it.refreshRevision else it.refreshRevision + 1,
                 isLoading = false, isRefreshing = false, isLoadingMore = false,
                 error = null, loadMoreError = null, currentPage = page,
                 nextOffset = next, hasMore = next != null, total = total

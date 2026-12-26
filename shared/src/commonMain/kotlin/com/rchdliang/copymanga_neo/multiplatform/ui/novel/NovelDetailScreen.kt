@@ -150,8 +150,8 @@ private fun NovelDetailContent(
             title = if (blocked) "取消屏蔽$kind" else "屏蔽$kind",
             description = when {
                 blocked -> "将「${metadataText(name)}」移出${kind}黑名单？"
-                tag == null -> "保留「${metadataText(name)}」的卡片，模糊封面并跳过详情预载。"
-                else -> "模糊含「${metadataText(name)}」的漫画和轻小说封面。按需加载仅过滤详情横卡，关闭详情加载时暂停标签过滤。"
+                tag == null -> "将跳过「${metadataText(name)}」的详情预载。浏览和搜索时，按黑名单设置模糊封面或隐藏作品。"
+                else -> "含「${metadataText(name)}」的漫画和轻小说将按黑名单设置模糊封面或隐藏。按需加载仅过滤详情横卡，关闭详情加载时暂停标签过滤。"
             },
             confirmLabel = if (blocked) "取消屏蔽" else "屏蔽",
             confirmEnabled = !state.savingBlock,

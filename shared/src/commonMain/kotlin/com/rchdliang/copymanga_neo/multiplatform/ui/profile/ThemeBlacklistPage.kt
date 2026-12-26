@@ -63,6 +63,7 @@ internal fun ThemeBlacklistPage(
     onRemove: (Theme) -> Unit,
     onNavigateBack: () -> Unit,
     onRemoveBook: (String, Boolean) -> Unit = { _, _ -> },
+    onHideChange: (Boolean) -> Unit = {},
     onEnabledChange: (Boolean) -> Unit = {},
     onComicClick: ((String) -> Unit)? = null,
     onNovelClick: ((String) -> Unit)? = null
@@ -86,6 +87,23 @@ internal fun ThemeBlacklistPage(
             // 父级主页面已处理状态栏边距。
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (!uiState.isBlacklistLoading && uiState.blacklistError == null) {
+                Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    ProfileSwitchItem(
+                        icon = Icons.Outlined.Block,
+                        label = "完全隐藏命中的作品",
+                        supportingText = if (uiState.hideBlocked) "从浏览和搜索列表移除，书架、历史和下载仍保留。"
+                            else "仅模糊封面，保留作品卡片。",
+                        index = 0,
+                        count = 1,
+                        checked = uiState.hideBlocked,
+                        enabled = !uiState.isBlacklistSaving,
+                        onChange = onHideChange
+                    )
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             PrimaryTabRow(
                 selectedTabIndex = activeTab,

@@ -1,5 +1,12 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.home
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalFallbackCards
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.novelWindow
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPageLimit
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.visibleComics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
@@ -110,6 +117,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicCar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.isCompactComicWindow
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlin.math.floor
 
 /**
@@ -229,7 +237,7 @@ fun HomeContent(
     onNavigateToTopic: (String, String) -> Unit = { _, _ -> },
     onLoadMoreTopics: () -> Unit = {},
     onViewportChanged: (HomeShelf, Int) -> Unit = { _, _ -> },
-    onLoadMore: (HomeShelf, Boolean) -> Unit = { _, _ -> },
+    onLoadMore: (HomeShelf, Boolean, Int) -> Unit = { _, _, _ -> },
     onRankAudienceSelected: (String) -> Unit = {},
     onRankPeriodSelected: (String) -> Unit = {},
     onRetryAfterRisk: () -> Unit = {},
@@ -246,12 +254,15 @@ fun HomeContent(
     val finishContent = trace.begin("home_content_compose")
     com.rchdliang.copymanga_neo.multiplatform.ui.components.NovelPreloadEffect(novels.books)
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(
-        (uiState.recComicList + uiState.hotComics + uiState.newComics + uiState.finishComics + uiState.rankComics).map { it.pathWord })
+        (uiState.recComicList + uiState.hotComics + uiState.newComics + uiState.finishComics + uiState.rankComics).map { it.pathWord },
+        uiState.refreshRevision
+    )
     // 页面持有滚动位置，刷新或暂时隐藏分区时保留各行的独立进度。
     val pageScroll = rememberScrollState()
     val recommendedScroll = rememberLazyListState()
     val hotScroll = rememberLazyListState()
     val newestScroll = rememberLazyListState()
+    val ranks = visibleComics(uiState.rankComics)
     val ranksScroll = rememberLazyListState()
     val topicsScroll = rememberLazyListState()
     val finishedScroll = rememberLazyListState()
@@ -480,6 +491,21 @@ fun HomeContent(
                             .fillMaxSize().startupLayout(trace, "home_list")
                             .padding(horizontal = outerHorizontalPadding),
                     ) { booksLayout, topicsLayout ->
+                        val recommended = comicWindow(uiState.recComicList, uiState.refreshRevision, booksLayout.count) {
+                            pageScroll.isScrollInProgress || recommendedScroll.isScrollInProgress
+                        }
+                        val hot = comicWindow(uiState.hotComics, uiState.refreshRevision, booksLayout.count) {
+                            pageScroll.isScrollInProgress || hotScroll.isScrollInProgress
+                        }
+                        val newest = comicWindow(uiState.newComics, uiState.refreshRevision, booksLayout.count) {
+                            pageScroll.isScrollInProgress || newestScroll.isScrollInProgress
+                        }
+                        val finished = comicWindow(uiState.finishComics, uiState.refreshRevision, booksLayout.count) {
+                            pageScroll.isScrollInProgress || finishedScroll.isScrollInProgress
+                        }
+                        val visibleBooks = novelWindow(novels.books, novels.refreshRevision, booksLayout.count) {
+                            pageScroll.isScrollInProgress || novelsScroll.isScrollInProgress
+                        }
                         if (uiState.riskControl != null || uiState.error != null) {
                             key("home_refresh_error") {
                                 val blocked = uiState.riskControl != null
@@ -535,17 +561,21 @@ fun HomeContent(
                             }
                         }
                         if (showHomeSection(
-                                uiState.recComicList.size,
+                                recommended.items.size,
                                 awaitingComics,
                                 uiState.paging[HomeShelf.RECOMMENDED]
                             )
                         ) key("recommended") {
                             HomeComicSection(
                                 "漫画推荐",
-                                uiState.recComicList,
+                                recommended.items,
                                 "home-recommended",
                                 onComicClick,
                                 listState = recommendedScroll,
+                                rawComics = uiState.recComicList,
+                                currentComics = recommended.current,
+                                fallbackKeys = recommended.fallbackKeys,
+                                revision = uiState.refreshRevision,
                                 onMore = { onNavigateToExplore("recommended") },
                                 shelf = HomeShelf.RECOMMENDED,
                                 paging = uiState.paging[HomeShelf.RECOMMENDED],
@@ -558,44 +588,54 @@ fun HomeContent(
                             )
                         }
                         key("novels") {
-                            HomeNovelSection(
-                                novels,
-                                onNovelClick,
-                                onMoreNovels,
-                                onNovelRetry,
-                                novelsScroll,
-                                rowLayout = booksLayout,
-                                compact = compact
-                            )
+                            CompositionLocalProvider(LocalFallbackCards provides visibleBooks.fallbackKeys) {
+                                HomeNovelSection(
+                                    novels.copy(books = visibleBooks.items),
+                                    onNovelClick,
+                                    onMoreNovels,
+                                    onNovelRetry,
+                                    novelsScroll,
+                                    rowLayout = booksLayout,
+                                    compact = compact
+                                )
+                            }
                         }
                         if (showHomeSection(
-                                uiState.hotComics.size,
+                                hot.items.size,
                                 awaitingComics
                             )
                         ) key("hot") {
                             HomeComicSection(
                                 "热门更新",
-                                uiState.hotComics,
+                                hot.items,
                                 "home-hot",
                                 onComicClick,
                                 listState = hotScroll,
+                                rawComics = uiState.hotComics,
+                                currentComics = hot.current,
+                                fallbackKeys = hot.fallbackKeys,
+                                revision = uiState.refreshRevision,
                                 initialLoading = awaitingComics,
                                 rowLayout = booksLayout,
                                 compact = compact
                             )
                         }
                         if (showHomeSection(
-                                uiState.newComics.size,
+                                newest.items.size,
                                 awaitingComics,
                                 uiState.paging[HomeShelf.NEWEST]
                             )
                         ) key("newest") {
                             HomeComicSection(
                                 "最新上架",
-                                uiState.newComics,
+                                newest.items,
                                 "home-new",
                                 onComicClick,
                                 listState = newestScroll,
+                                rawComics = uiState.newComics,
+                                currentComics = newest.current,
+                                fallbackKeys = newest.fallbackKeys,
+                                revision = uiState.refreshRevision,
                                 onMore = { onNavigateToExplore("newest") },
                                 shelf = HomeShelf.NEWEST,
                                 paging = uiState.paging[HomeShelf.NEWEST],
@@ -608,17 +648,19 @@ fun HomeContent(
                             )
                         }
                         if (showHomeSection(
-                                uiState.rankComics.size,
+                                ranks.size,
                                 awaitingComics,
                                 uiState.paging[HomeShelf.RANKS]
                             )
                         ) key("ranks") {
                             HomeComicSection(
                                 "排行榜",
-                                uiState.rankComics,
+                                ranks,
                                 "home-ranks",
                                 onComicClick,
                                 listState = ranksScroll,
+                                rawComics = uiState.rankComics,
+                                revision = uiState.refreshRevision,
                                 onMore = { onNavigateToExplore("ranks?audience=${uiState.rankAudience}&period=${uiState.rankPeriod}") },
                                 shelf = HomeShelf.RANKS,
                                 paging = uiState.paging[HomeShelf.RANKS],
@@ -656,17 +698,21 @@ fun HomeContent(
                                 compact = compact)
                         }
                         if (showHomeSection(
-                                uiState.finishComics.size,
+                                finished.items.size,
                                 awaitingComics,
                                 uiState.paging[HomeShelf.FINISHED]
                             )
                         ) key("finished") {
                             HomeComicSection(
                                 "完结漫画",
-                                uiState.finishComics,
+                                finished.items,
                                 "home-finished",
                                 onComicClick,
                                 listState = finishedScroll,
+                                rawComics = uiState.finishComics,
+                                currentComics = finished.current,
+                                fallbackKeys = finished.fallbackKeys,
+                                revision = uiState.refreshRevision,
                                 onMore = { onNavigateToExplore("finished") },
                                 shelf = HomeShelf.FINISHED,
                                 paging = uiState.paging[HomeShelf.FINISHED],
@@ -912,11 +958,15 @@ private fun HomeComicSection(
     onComicClick: (String) -> Unit,
     listState: LazyListState = rememberLazyListState(),
     onMore: (() -> Unit)? = null,
+    rawComics: List<ComicSummary> = comics,
+    currentComics: List<ComicSummary> = comics,
+    fallbackKeys: Set<String> = emptySet(),
+    revision: Int = 0,
     shelf: HomeShelf? = null,
     paging: HomeShelfPaging? = null,
     filterReady: Boolean = true,
     onViewportChanged: (HomeShelf, Int) -> Unit = { _, _ -> },
-    onLoadMore: (HomeShelf, Boolean) -> Unit = { _, _ -> },
+    onLoadMore: (HomeShelf, Boolean, Int) -> Unit = { _, _, _ -> },
     ranked: Boolean = false,
     rankPositions: Map<String, Int> = emptyMap(),
     rankAudience: String = "male",
@@ -957,56 +1007,53 @@ private fun HomeComicSection(
         ActiveRouteLaunchedEffect(shelf, visibleCards) {
             if (shelf != null) onViewportChanged(shelf, visibleCards)
         }
+        val limit = rememberPageLimit(Triple(revision, rankPeriod, rankAudience), initialLoading)
+        val paused = limit?.paused(rawComics, currentComics) == true
+        val count = currentComics.size
         ActiveRouteLaunchedEffect(
-            shelf, visibleCards, comics.size, filterReady,
-            paging?.nextOffset, paging?.isLoading, paging?.error, paging?.requiredCount
+            shelf, visibleCards, count, filterReady, paging, paused, limit
         ) {
-            if (shelf != null && filterReady && paging?.nextOffset != null &&
-                !paging.isLoading && paging.error == null &&
-                comics.size < maxOf(visibleCards + 1, paging.requiredCount)
-            ) {
-                onLoadMore(shelf, true)
-            }
-        }
-        ActiveRouteLaunchedEffect(
-            shelf,
-            comics.size,
-            filterReady,
-            paging?.nextOffset,
-            paging?.isLoading,
-            paging?.error
-        ) {
-            if (shelf != null && filterReady && paging?.nextOffset != null && !paging.isLoading && paging.error == null) {
+            if (shelf == null || !filterReady || paging?.nextOffset == null ||
+                paging.isLoading || paging.error != null || paused
+            ) return@ActiveRouteLaunchedEffect
+            if (count < maxOf(visibleCards + 1, paging.requiredCount)) {
+                limit?.requested(rawComics.size)
+                onLoadMore(shelf, true, count)
+            } else {
                 snapshotFlow {
                     listState.firstVisibleItemIndex > 0 &&
-                            (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                                ?: -1) >= comics.lastIndex - 1
-                }.distinctUntilChanged().collect { nearEnd ->
-                    if (nearEnd) onLoadMore(shelf, false)
-                }
+                        (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= count - 2
+                }.first { it }
+                limit?.requested(rawComics.size)
+                onLoadMore(shelf, false, count)
             }
         }
-        ComicGrid(
-            comics = comics,
-            transitionGroupKey = transitionGroupKey,
-            onComicClick = onComicClick,
-            ranked = ranked,
-            rankPositions = rankPositions,
-            cardWidth = cardWidth,
-            cardSpacing = cardSpacing,
-            compactOverlay = compactCard,
-            contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
-            placeholderCount = if (initialLoading || paging?.nextOffset != null || paging?.isLoading == true)
-                (visibleCards - comics.size).coerceAtLeast(0) else 0,
-            state = listState,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (paging?.error != null) {
+        CompositionLocalProvider(LocalFallbackCards provides fallbackKeys) {
+            ComicGrid(
+                comics = comics,
+                transitionGroupKey = transitionGroupKey,
+                onComicClick = onComicClick,
+                ranked = ranked,
+                rankPositions = rankPositions,
+                cardWidth = cardWidth,
+                cardSpacing = cardSpacing,
+                compactOverlay = compactCard,
+                contentPadding = PaddingValues(horizontal = sectionHorizontalPadding),
+                placeholderCount = if (!paused && (initialLoading || paging?.nextOffset != null || paging?.isLoading == true))
+                    (visibleCards - comics.size).coerceAtLeast(0) else 0,
+                state = listState,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (paging?.error != null || (paused && paging?.nextOffset != null && !paging.isLoading)) {
             TextButton(
-                onClick = loadingAction { if (shelf != null) onLoadMore(shelf, false) },
+                onClick = loadingAction {
+                    limit?.reset()
+                    if (shelf != null) onLoadMore(shelf, false, count)
+                },
                 modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
             ) {
-                Text("${paging.error}，点击重试", color = MaterialTheme.colorScheme.primary)
+                Text(paging.error?.let { "$it，点击重试" } ?: "加载更多", color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1155,6 +1202,18 @@ private fun HomeTopicsSection(
     }
 }
 
+// LazyRow 默认按旧首项的 key 保持位置。位于行首时应展示新插入的作品，已横滑则保留锚点。
+@Composable
+private fun KeepRowStart(state: LazyListState, firstKey: String?) {
+    var previous by remember(state) { mutableStateOf(firstKey) }
+    SideEffect {
+        if (previous != null && previous != firstKey && !state.isScrollInProgress &&
+            state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
+        ) state.requestScrollToItem(0)
+        previous = firstKey
+    }
+}
+
 @Composable
 private fun ComicGrid(
     comics: List<ComicSummary>,
@@ -1170,6 +1229,7 @@ private fun ComicGrid(
     placeholderCount: Int = 0,
     state: LazyListState = rememberLazyListState()
 ) {
+    KeepRowStart(state, comics.firstOrNull()?.pathWord)
     // 首次加载只有一屏静态占位，不建立嵌套懒列表；真实内容仍保留原 LazyRow 和滚动状态。
     if (comics.isEmpty() && placeholderCount > 0) {
         HomePlaceholderRow(
@@ -1505,6 +1565,7 @@ private fun HomeNovelSection(
     rowLayout: HomeRowLayout,
     compact: Boolean = false
 ) {
+    KeepRowStart(listState, state.books.firstOrNull()?.path)
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
     val rowContentPadding = PaddingValues(horizontal = sectionHorizontalPadding)
     HomeSectionContainer(compact = compact) {

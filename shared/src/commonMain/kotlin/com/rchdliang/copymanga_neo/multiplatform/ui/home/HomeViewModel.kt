@@ -70,7 +70,8 @@ data class HomeUiState(
     val toastMessage: String? = null,
     val filterWarning: String? = null,
     val riskControl: RiskControlNotice? = null,
-    val showRiskDialog: Boolean = false
+    val showRiskDialog: Boolean = false,
+    val refreshRevision: Int = 0
 ) {
     val hasComics: Boolean get() = recComicList.isNotEmpty() || hotComics.isNotEmpty() ||
         newComics.isNotEmpty() || finishComics.isNotEmpty() || rankComics.isNotEmpty() || topics.isNotEmpty()
@@ -261,14 +262,14 @@ class HomeViewModel(
         desiredCounts[shelf] = max(visibleCards + 1, desiredCounts[shelf] ?: 0)
     }
 
-    fun loadMore(shelf: HomeShelf, automatic: Boolean = false) {
+    fun loadMore(shelf: HomeShelf, automatic: Boolean = false, displayedCount: Int? = null) {
         if (riskControl.notice.value != null) return
         val state = _uiState.value
         val paging = state.paging[shelf] ?: return
         val offset = paging.nextOffset ?: return
         if (state.isLoading || paging.isLoading || automatic && (paging.error != null || shelf !in uiState.value.readyShelves)) return
         val visibleCount = if (offset == 0) 0
-        else uiState.value.comicsFor(shelf).size
+        else displayedCount ?: uiState.value.comicsFor(shelf).size
         val viewportTarget = desiredCounts[shelf] ?: 4
         val targetCount = if (automatic) max(viewportTarget, paging.requiredCount)
         else max(max(viewportTarget, paging.requiredCount), visibleCount + viewportTarget - 1)
@@ -427,6 +428,7 @@ private fun HomeUiState.withShelf(shelf: HomeShelf, comics: List<ComicSummary>):
     }
 
 private fun HomeUiState.withComics(data: HomeComicsData): HomeUiState = copy(
+    refreshRevision = refreshRevision + 1,
     recComicList = data.recComics,
     hotComics = data.hotComics,
     newComics = data.newComics,

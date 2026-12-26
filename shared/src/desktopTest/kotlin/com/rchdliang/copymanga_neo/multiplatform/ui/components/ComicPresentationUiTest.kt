@@ -17,6 +17,44 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class ComicPresentationUiTest {
+    @Test fun previousRowWaitsForMetadataAndScrollWithoutReRequestingFallback() = runSkikoComposeUiTest {
+        fun books(ids: String) = ids.map { ComicSummary(it.toString(), it.toString(), null, null, null, null, null, null, null) }
+        fun state(known: String, blocked: Set<String> = emptySet()) = ComicPresentationUiState(
+            ready = true, hideBlocked = true, blocked = listOf(Theme("标签", "tag")), blockedComics = blocked,
+            metadata = known.associate { it.toString() to ComicCardMetadata(it.toString(), emptyList(), null, null, null, 0) }
+        )
+        val presentation = mutableStateOf(state("ABC"))
+        val requests = mutableListOf<String>()
+        val context = ComicPresentationContext(presentation, { paths, _ -> requests.addAll(paths) }, {}, {}, null, {})
+        var ids by mutableStateOf("ABC")
+        var revision by mutableIntStateOf(0)
+        var scrolling by mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalComicPresentation provides context) {
+                val window = comicWindow(books(ids), revision, 3) { scrolling }
+                ComicPreloadEffect(ids.map { it.toString() }, revision)
+                CompositionLocalProvider(LocalFallbackCards provides window.fallbackKeys) {
+                    window.fallbackKeys.forEach { comicVisibility(it) }
+                }
+                Text(window.items.joinToString("") { it.pathWord })
+            }
+        }
+        onNodeWithText("ABC").assertExists()
+        runOnIdle { revision++; ids = "DEF" }
+        onNodeWithText("ABC").assertExists()
+        runOnIdle { presentation.value = state("ABCD") }
+        onNodeWithText("DAB").assertExists()
+        runOnIdle { scrolling = true; presentation.value = state("ABCDEF") }
+        onNodeWithText("DAB").assertExists()
+        runOnIdle { presentation.value = state("ABCDEF", setOf("B")) }
+        onNodeWithText("DA").assertExists()
+        runOnIdle { scrolling = false }
+        onNodeWithText("DEF").assertExists()
+        runOnIdle { ids = "DEFA" }
+        onNodeWithText("DEFA").assertExists()
+        runOnIdle { assertEquals("ABCDEFA", requests.joinToString("")) }
+    }
+
     @Test fun briefUsesRemainingHeightWithoutMovingFooter() = runSkikoComposeUiTest {
         val brief = "一段很长的作品简介。".repeat(80)
         var title by mutableStateOf("标题")

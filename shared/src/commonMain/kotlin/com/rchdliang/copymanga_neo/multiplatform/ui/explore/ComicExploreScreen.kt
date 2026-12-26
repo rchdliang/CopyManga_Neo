@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.explore
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPageLimit
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.visibleComics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
@@ -63,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -326,6 +329,7 @@ fun ComicExploreContent(
                     ExploreSection.FINISHED,
                     ExploreSection.RANKS
                 )
+                val comics = visibleComics(state.comics, detailed = horizontalCards)
                 val topicsOnly = state.topic == null && state.section == ExploreSection.TOPICS
                 val horizontalPadding = ShelfGrid.horizontalPadding(wide)
                 val gridSpacing = ShelfGrid.spacing(maxWidth)
@@ -348,17 +352,23 @@ fun ComicExploreContent(
                     ) { page ->
                         val period = RankPeriodOptions[page].first
                         val pageState = state.rankPage(period)
+                        val ranked = visibleComics(pageState.comics, detailed = true)
+                        val positions = remember(pageState.comics) {
+                            pageState.comics.mapIndexed { index, book -> book.pathWord to index + 1 }.toMap()
+                        }
                         val pageGridState = key(state.rankAudience) { rememberLazyGridState() }
                         val isActivePage = period == state.rankPeriod
+                        val limit = rememberPageLimit(state.rankAudience to period, pageState.isLoading)
+                        val paused = limit?.paused(pageState.comics, ranked) == true
                         ActiveRouteLaunchedEffect(
-                            isActivePage,
+                            isActivePage, paused, limit,
                             pageState.nextOffset,
                             pageState.isLoading,
                             pageState.isLoadingMore,
                             pageState.error,
                             columns
                         ) {
-                            if (isActivePage && pageState.nextOffset != null &&
+                            if (isActivePage && !paused && pageState.nextOffset != null &&
                                 !pageState.isLoading && !pageState.isLoadingMore && pageState.error == null
                             ) {
                                 snapshotFlow {
@@ -366,7 +376,10 @@ fun ComicExploreContent(
                                     layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index
                                         ?: -1) >= layout.totalItemsCount - columns * 2 - 1
                                 }.distinctUntilChanged()
-                                    .collect { nearEnd -> if (nearEnd) onLoadMore() }
+                                    .collect { nearEnd -> if (nearEnd) {
+                                        limit?.requested(pageState.comics.size)
+                                        onLoadMore()
+                                    } }
                             }
                         }
                         MouseDragLazyVerticalGrid(
@@ -399,7 +412,7 @@ fun ComicExploreContent(
                                     ErrorMessage(pageState.error, onRefresh)
                                 }
                             }
-                            if (!pageState.isLoading && pageState.error == null && pageState.comics.isEmpty()) {
+                            if (!pageState.isLoading && pageState.error == null && ranked.isEmpty() && pageState.nextOffset == null) {
                                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                                     EmptyContent(
                                         icon = Icons.Outlined.SearchOff,
@@ -409,14 +422,14 @@ fun ComicExploreContent(
                                 }
                             }
                             itemsIndexed(
-                                pageState.comics,
+                                ranked,
                                 key = { _, comic -> "comic:${comic.pathWord}" }
                             ) { index, comic ->
                                 com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
                                     comic,
                                     "explore-ranks-$period:${comic.pathWord}",
                                     { onComicClick(comic.pathWord) },
-                                    rank = index + 1
+                                    rank = positions[comic.pathWord] ?: (index + 1)
                                 )
                             }
                             if (pageState.nextOffset != null || pageState.isLoadingMore ||
@@ -430,6 +443,7 @@ fun ComicExploreContent(
                                         if (pageState.isLoadingMore) LoadingIndicator()
                                         else TextButton(
                                             onClick = loadingAction {
+                                                limit?.reset()
                                                 if (pageState.nextOffset != null) onLoadMore()
                                                 else onPullToRefresh()
                                             },
@@ -446,21 +460,28 @@ fun ComicExploreContent(
                         }
                     }
                 } else {
+                    val limit = rememberPageLimit(
+                        listOf(state.section, state.topic, state.theme, state.top, state.ordering), state.isLoading
+                    ).takeUnless { topicsOnly }
+                    val paused = limit?.paused(state.comics, comics) == true
                     ActiveRouteLaunchedEffect(
-                        state.nextOffset,
+                        paused, limit, state.nextOffset,
                         state.isLoading,
                         state.isLoadingMore,
                         state.error,
                         columns
                     ) {
-                        if (state.nextOffset != null && !state.isLoading && !state.isLoadingMore && state.error == null) {
+                        if (!paused && state.nextOffset != null && !state.isLoading && !state.isLoadingMore && state.error == null) {
                             snapshotFlow {
                                 val layout = gridState.layoutInfo
                                 layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index
                                     ?: -1) >=
                                         layout.totalItemsCount - columns * 2 - 1
                             }.distinctUntilChanged()
-                                .collect { nearEnd -> if (nearEnd) onLoadMore() }
+                                .collect { nearEnd -> if (nearEnd) {
+                                    limit?.requested(state.comics.size)
+                                    onLoadMore()
+                                } }
                         }
                     }
                     MouseDragLazyVerticalGrid(
@@ -515,7 +536,7 @@ fun ComicExploreContent(
                                 )
                             }
                         }
-                        if (!state.isLoading && state.error == null && state.comics.isEmpty() && state.topics.isEmpty()) {
+                        if (!state.isLoading && state.error == null && comics.isEmpty() && state.nextOffset == null && state.topics.isEmpty()) {
                             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                                 EmptyContent(
                                     icon = Icons.Outlined.SearchOff,
@@ -530,7 +551,7 @@ fun ComicExploreContent(
                             }
                         } else {
                             itemsIndexed(
-                                state.comics,
+                                comics,
                                 key = { _, comic -> "comic:${comic.pathWord}" }) { _, comic ->
                                 if (horizontalCards) {
                                     com.rchdliang.copymanga_neo.multiplatform.ui.components.HorizontalComicCard(
@@ -562,6 +583,7 @@ fun ComicExploreContent(
                                     if (state.isLoadingMore) LoadingIndicator()
                                     else TextButton(
                                         onClick = loadingAction {
+                                            limit?.reset()
                                             if (state.nextOffset != null) onLoadMore()
                                             else onPullToRefresh()
                                         },

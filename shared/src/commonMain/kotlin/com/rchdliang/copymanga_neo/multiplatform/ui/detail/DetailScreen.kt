@@ -206,7 +206,7 @@ fun DetailScreen(
         ConfirmationDialog(
             title = if (blocked) "取消屏蔽漫画" else "屏蔽漫画",
             description = if (blocked) "将「${metadataText(comic.name)}」移出漫画黑名单？标签过滤仍然生效。"
-                else "所有列表都会保留「${metadataText(comic.name)}」的卡片，模糊封面并跳过详情预载。",
+                else "将跳过「${metadataText(comic.name)}」的详情预载。浏览和搜索时，按黑名单设置模糊封面或隐藏作品。",
             confirmLabel = if (blocked) "取消屏蔽" else "屏蔽",
             onConfirm = {
                 viewModel.setComicBlocked(comic.pathWord, comic.name, !blocked)
@@ -221,7 +221,7 @@ fun DetailScreen(
         ConfirmationDialog(
             title = if (isBlocked) "移出标签黑名单" else "加入标签黑名单",
             description = if (isBlocked) "不再按「${metadataText(theme.name)}」过滤封面。"
-                else "启用后将模糊含「${metadataText(theme.name)}」的漫画和轻小说封面。按需加载仅过滤详情横卡，关闭详情加载时暂停过滤。",
+                else "含「${metadataText(theme.name)}」的漫画和轻小说将按黑名单设置模糊封面或隐藏。按需加载仅过滤详情横卡，关闭详情加载时暂停标签过滤。",
             confirmLabel = if (isBlocked) "取消屏蔽" else "加入黑名单",
             onConfirm = {
                 viewModel.setThemeBlocked(theme, !isBlocked)

@@ -57,6 +57,7 @@ data class ProfileUiState(
     val blockedThemes: List<Theme> = emptyList(),
     val blockedComics: Map<String, String> = emptyMap(),
     val blockedNovels: Map<String, String> = emptyMap(),
+    val hideBlocked: Boolean = false,
     val isBlacklistEnabled: Boolean = true,
     val isBlacklistLoading: Boolean = true,
     val isBlacklistSaving: Boolean = false,
@@ -216,9 +217,10 @@ class ProfileViewModel(
                 themeBlacklistRepository.blockedThemes,
                 themeBlacklistRepository.isEnabled,
                 themeBlacklistRepository.blockedComics,
-                themeBlacklistRepository.blockedNovels
-            ) { themes, enabled, comics, novels ->
-                Triple(themes, enabled, comics to novels)
+                themeBlacklistRepository.blockedNovels,
+                themeBlacklistRepository.hideBlocked
+            ) { themes, enabled, comics, novels, hide ->
+                Triple(themes, enabled to hide, comics to novels)
             }
                 .catch { error ->
                     _uiState.update {
@@ -234,7 +236,8 @@ class ProfileViewModel(
                             blockedThemes = themes,
                             blockedComics = books.first,
                             blockedNovels = books.second,
-                            isBlacklistEnabled = enabled,
+                            isBlacklistEnabled = enabled.first,
+                            hideBlocked = enabled.second,
                             isBlacklistLoading = false,
                             blacklistError = null
                         )
@@ -364,11 +367,15 @@ class ProfileViewModel(
     }
 
     /** 只切换过滤状态，保留标签列表以便再次启用。 */
-    fun setBlacklistEnabled(enabled: Boolean) {
+    fun setBlacklistEnabled(enabled: Boolean) = saveBlacklistOption { themeBlacklistRepository.setEnabled(enabled) }
+
+    fun setHideBlocked(hide: Boolean) = saveBlacklistOption { themeBlacklistRepository.setHideBlocked(hide) }
+
+    private fun saveBlacklistOption(save: suspend () -> Result<Unit>) {
         if (_uiState.value.isBlacklistLoading || _uiState.value.isBlacklistSaving) return
         _uiState.update { it.copy(isBlacklistSaving = true) }
         viewModelScope.launch(exceptionHandler) {
-            themeBlacklistRepository.setEnabled(enabled).fold(
+            save().fold(
                 onSuccess = { _uiState.update { it.copy(isBlacklistSaving = false) } },
                 onFailure = { error ->
                     _uiState.update {

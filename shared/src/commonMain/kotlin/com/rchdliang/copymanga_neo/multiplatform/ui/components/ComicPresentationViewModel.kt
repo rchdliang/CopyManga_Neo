@@ -17,8 +17,17 @@ class ComicPresentationUiState(
     val cacheScope: String = "",
     val loading: ComicLoadingSettings = ComicLoadingSettings(ComicLoadingMode.FULL, ComicRefreshInterval.WEEKLY),
     val blockedComics: Set<String> = emptySet(),
-    val blockedNovels: Set<String> = emptySet()
+    val blockedNovels: Set<String> = emptySet(),
+    val hideBlocked: Boolean = false
 ) {
+    internal fun visibleComics(books: List<ComicSummary>, detailed: Boolean) =
+        if (!hideBlocked) books else books.filterNot { visibility(it.pathWord, detailed) == ComicCoverVisibility.BLURRED }
+
+    internal fun visibleNovels(books: List<NovelBook>, detailed: Boolean, resolved: Map<String, NovelBook> = emptyMap()) =
+        if (!hideBlocked) books else books.filterNot {
+            visibility(novelCardKey(it.path), detailed, resolved[it.path]?.withFallback(it) ?: it) == ComicCoverVisibility.BLURRED
+        }
+
     fun visibility(path: String?, detailed: Boolean = false, novel: NovelBook? = null): ComicCoverVisibility = when {
         path.isNullOrBlank() -> ComicCoverVisibility.VISIBLE
         !ready -> ComicCoverVisibility.PENDING
@@ -56,13 +65,14 @@ class ComicPresentationViewModel(
 
     val uiState = combine(
         repository.metadata, repository.failures, repository.cacheScope, repository.loadingSettings,
-        combine(blacklist.blockedThemes, blacklist.isEnabled, blacklist.blockedComics, blacklist.blockedNovels) {
-                themes, enabled, comics, novels ->
-            Triple(if (enabled) themes else emptyList(), comics.keys, novels.keys)
+        combine(blacklist.blockedThemes, blacklist.isEnabled, blacklist.blockedComics, blacklist.blockedNovels, blacklist.hideBlocked) {
+                themes, enabled, comics, novels, hide ->
+            ComicPresentationUiState(blocked = if (enabled) themes else emptyList(), blockedComics = comics.keys,
+                blockedNovels = novels.keys, hideBlocked = hide)
         }
     ) { metadata, failures, cacheScope, loading, blocked ->
-        ComicPresentationUiState(metadata, blocked.first, cacheScope.isNotEmpty(), failures,
-            cacheScope, loading, blocked.second, blocked.third)
+        ComicPresentationUiState(metadata, blocked.blocked, cacheScope.isNotEmpty(), failures,
+            cacheScope, loading, blocked.blockedComics, blocked.blockedNovels, blocked.hideBlocked)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ComicPresentationUiState())
 
     fun preload(paths: List<String>, preview: Boolean = false) = repository.preload(paths, preview)

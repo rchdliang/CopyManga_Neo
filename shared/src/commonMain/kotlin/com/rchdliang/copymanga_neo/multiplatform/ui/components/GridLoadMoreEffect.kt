@@ -10,13 +10,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /** 搜索与小说列表共用接近底部加载；错误或请求中由调用方关闭触发。 */
 @Composable
 internal fun GridLoadMoreEffect(
-    grid: LazyGridState, enabled: Boolean, itemCount: Int, onMore: () -> Unit
+    grid: LazyGridState, enabled: Boolean, itemCount: Int, onMore: () -> Unit,
+    fallbackCount: Int = 0
 ) {
     val currentOnMore by rememberUpdatedState(onMore)
-    ActiveRouteLaunchedEffect(grid, enabled, itemCount) {
+    ActiveRouteLaunchedEffect(grid, enabled, itemCount, fallbackCount) {
         if (enabled) snapshotFlow {
             val layout = grid.layoutInfo
-            isGridNearEnd(layout.totalItemsCount, layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
+            isGridNearEnd(layout.totalItemsCount - fallbackCount, layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
         }.distinctUntilChanged().collect { nearEnd -> if (nearEnd) currentOnMore() }
     }
 }

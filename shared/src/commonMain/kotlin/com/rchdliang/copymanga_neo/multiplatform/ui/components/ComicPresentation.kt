@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rchdliang.copymanga_neo.domain.model.ComicSummary
 import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
 import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
 import com.rchdliang.copymanga_neo.domain.model.DownloadKind
@@ -74,6 +75,7 @@ internal class ComicPresentationContext(
     val blockedNovels by derivedStateOf { state.value.blockedNovels }
     val blockedThemes by derivedStateOf { state.value.blocked }
     val blockedComics by derivedStateOf { state.value.blockedComics }
+    val hideBlocked by derivedStateOf { state.value.hideBlocked }
 
     // 只有当前卡片实际展示的字段变化时才使它失效。
     @Composable
@@ -81,6 +83,18 @@ internal class ComicPresentationContext(
         remember(state, path, select) {
             derivedStateOf(structuralEqualityPolicy()) { select(state.value) }
         }.value
+}
+
+@Composable
+internal fun visibleComics(books: List<ComicSummary>, detailed: Boolean = false): List<ComicSummary> {
+    val context = LocalComicPresentation.current ?: return books
+    return context.observe(null) { it.visibleComics(books, detailed) }
+}
+
+@Composable
+internal fun visibleNovels(books: List<NovelBook>, detailed: Boolean = false): List<NovelBook> {
+    val context = LocalComicPresentation.current ?: return books
+    return context.observe(null) { it.visibleNovels(books, detailed, context.novelState.books) }
 }
 
 internal val LocalComicPresentation = staticCompositionLocalOf<ComicPresentationContext?> { null }
@@ -301,22 +315,34 @@ internal fun BookPresentationHost(
 
 /** 完整预载覆盖当前页所有已加载条目。 */
 @Composable
-fun ComicPreloadEffect(paths: List<String>) {
+fun ComicPreloadEffect(paths: List<String>, batchKey: Any? = null) {
     val context = LocalComicPresentation.current
     if (context?.loading?.mode == ComicLoadingMode.FULL) {
-        ActiveRouteLaunchedEffect(paths, context.cacheScope, context.loading, context.blockedThemes, context.blockedComics) {
-            context.preload(paths, false)
+        val previous = remember(batchKey, context.cacheScope, context.loading, context.blockedThemes, LocalRouteActive.current) {
+            mutableSetOf<String>()
+        }
+        val blocked = context.blockedComics
+        ActiveRouteLaunchedEffect(paths, batchKey, context.cacheScope, context.loading, context.blockedThemes, blocked) {
+            previous.removeAll(blocked)
+            val added = paths.filter { it !in blocked && (batchKey == null || previous.add(it)) }
+            if (added.isNotEmpty()) context.preload(added, false)
         }
     }
 }
 
 /** 轻小说横卡列表进入后限速补全当前已加载作品的标签、简介与更新时间。 */
 @Composable
-fun NovelPreloadEffect(books: List<NovelBook>) {
+fun NovelPreloadEffect(books: List<NovelBook>, batchKey: Any? = null) {
     val context = LocalComicPresentation.current ?: return
     if (context.loading?.mode != ComicLoadingMode.FULL) return
-    ActiveRouteLaunchedEffect(books, context.novelState.epoch, context.loading, context.blockedThemes, context.blockedNovels) {
-        if (books.isNotEmpty()) context.preloadNovels(books, false)
+    val previous = remember(batchKey, context.novelState.epoch, context.loading, context.blockedThemes, LocalRouteActive.current) {
+        mutableSetOf<String>()
+    }
+    val blocked = context.blockedNovels
+    ActiveRouteLaunchedEffect(books, batchKey, context.novelState.epoch, context.loading, context.blockedThemes, blocked) {
+        previous.removeAll(blocked)
+        val added = books.filter { it.path !in blocked && (batchKey == null || previous.add(it.path)) }
+        if (added.isNotEmpty()) context.preloadNovels(added, false)
     }
 }
 
@@ -326,6 +352,7 @@ internal fun comicVisibility(
 ): ComicCoverVisibility {
     val context = LocalComicPresentation.current ?: return ComicCoverVisibility.VISIBLE
     val visibility = context.observe(path) { it.visibility(path, detailed, novel) }
+    if (path in LocalFallbackCards.current) return visibility
     val mode = context.loading?.mode
     if (path != null && path.startsWith("novel:")) {
         if (visibility != ComicCoverVisibility.BLURRED &&
