@@ -6,6 +6,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,16 +62,18 @@ internal fun DownloadSelectionTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
+        val horizontalPadding = ShelfGrid.horizontalPadding(isWideTopLevelPane(maxWidth))
+        val edgeIconInset = (horizontalPadding - 12.dp).coerceAtLeast(4.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = edgeIconInset),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onExit) {
@@ -162,10 +165,12 @@ internal fun DownloadManageBottomBar(
         modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp
     ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val horizontalPadding = ShelfGrid.horizontalPadding(isWideTopLevelPane(maxWidth))
         Column(
             Modifier
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = horizontalPadding, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (includeComments != null) {
@@ -205,6 +210,7 @@ internal fun DownloadManageBottomBar(
                 Spacer(Modifier.width(8.dp))
                 Text(label, color = LocalContentColor.current)
             }
+        }
         }
     }
 }

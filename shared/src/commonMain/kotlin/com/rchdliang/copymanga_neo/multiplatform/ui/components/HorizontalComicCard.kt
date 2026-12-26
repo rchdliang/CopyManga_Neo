@@ -26,6 +26,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.search.SearchBookRow
 import com.rchdliang.copymanga_neo.domain.model.ComicSummary
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.domain.model.Theme
+import com.rchdliang.copymanga_neo.domain.model.asTheme
+import com.rchdliang.copymanga_neo.domain.model.blocks
 import com.rchdliang.copymanga_neo.domain.model.displayBookTitle
 import com.rchdliang.copymanga_neo.domain.model.withFallback
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentTime
@@ -170,6 +172,9 @@ internal fun HorizontalNovelCard(
                         .comicCoverSharedElement(transitionKey),
                     shape = cardShape, visibility = visibility
                 )
+                val blockedThemes = context?.blockedThemes?.takeIf { it.isNotEmpty() }?.let { blocked ->
+                    resolved.themes.filter { blocked.blocks(it.asTheme()) }.mapTo(mutableSetOf()) { it.name }
+                }.orEmpty()
                 BookCardInformation(
                     modifier = Modifier
                         .weight(1f)
@@ -177,6 +182,7 @@ internal fun HorizontalNovelCard(
                     title = displayTitle,
                     subtitle = authors,
                     themes = resolved.themes.map { it.name },
+                    blockedThemes = blockedThemes,
                     brief = resolved.brief,
                     popular = resolved.popular,
                     updated = resolved.updated,
@@ -207,6 +213,11 @@ internal fun ComicCardInformation(
     val info = context?.observe(path) { it.metadata[path] }
     val error = context?.observe(path) { it.failures[path] }
     val blocked = context?.observe(path) { it.visibility(path, detailed = true) == ComicCoverVisibility.BLURRED } == true
+    val rawThemes = (info?.themes ?: summary?.theme).orEmpty()
+    val blockedThemes = context?.observe(path) { state ->
+        if (state.blocked.isEmpty()) emptySet()
+        else rawThemes.filter { state.blocked.blocks(it) }.mapTo(mutableSetOf()) { it.name }
+    }.orEmpty()
     BookCardInformation(
         modifier = modifier,
         title = title,
@@ -215,7 +226,8 @@ internal fun ComicCardInformation(
         statusColor = statusColor,
         statusContainerColor = statusContainerColor,
         compact = compact,
-        themes = (info?.themes ?: summary?.theme).orEmpty().map { it.name },
+        themes = rawThemes.map { it.name },
+        blockedThemes = blockedThemes,
         brief = info?.brief,
         popular = summary?.popular ?: info?.popular,
         updated = summary?.lastUpdate ?: info?.lastUpdate,
@@ -244,7 +256,8 @@ internal fun BookCardInformation(
     statusText: String? = null,
     statusColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     statusContainerColor: Color = Color.Unspecified,
-    compact: Boolean = false
+    compact: Boolean = false,
+    blockedThemes: Set<String> = emptySet()
 ) {
     Column(
         modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -315,15 +328,18 @@ internal fun BookCardInformation(
                 maxLines = 1
             ) {
                 themes.forEach { theme ->
+                    val isBlocked = theme in blockedThemes
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = if (isBlocked) MaterialTheme.colorScheme.errorContainer
+                        else MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
                             metadataText(theme),
                             Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = if (isBlocked) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

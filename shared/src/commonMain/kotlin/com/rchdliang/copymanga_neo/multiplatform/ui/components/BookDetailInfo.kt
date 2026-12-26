@@ -2,6 +2,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
 import androidx.compose.ui.graphics.FilterQuality
 import coil3.compose.rememberConstraintsSizeResolver
+import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentTime
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.RouteImageScope
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeImageModel
 import androidx.compose.animation.animateContentSize
@@ -223,8 +224,13 @@ fun BookDetailHeader(
                 )
             }
             BookDetailInfoRow(Icons.Default.Update, "最后更新") {
+                val formattedUpdated = remember(updated) {
+                    updated.trim().takeIf { it.isNotEmpty() && it != "--" }
+                        ?.let { CommentTime.formatUpdate(it) }.orEmpty()
+                }
                 Text(
-                    updated.ifBlank { "更新信息暂缺" }, style = MaterialTheme.typography.bodyMedium,
+                    formattedUpdated.ifBlank { updated.ifBlank { "更新信息暂缺" } },
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

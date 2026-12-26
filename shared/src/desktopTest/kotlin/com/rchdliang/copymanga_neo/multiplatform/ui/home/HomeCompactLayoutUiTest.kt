@@ -260,4 +260,44 @@ class HomeCompactLayoutUiTest {
             val layout = layouts.single()
             assertEquals(16.sp, layout.layoutInput.style.fontSize)
         }
+
+    @Test
+    fun homeRankSectionKeepsBreathingRoomBelowPeriodButtons() =
+        runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalInspectionMode provides true
+                ) {
+                    CopyManga_NeoTheme(dynamicColor = false) {
+                        Surface {
+                            HomeContent(
+                                uiState = HomeUiState(
+                                    rankComics = sampleComics,
+                                    filterReady = true,
+                                    readyShelves = setOf(HomeShelf.RANKS)
+                                ),
+                                onComicClick = {},
+                                onNavigateToSearch = {},
+                                onRefresh = {}
+                            )
+                        }
+                    }
+                }
+            }
+
+            val titleBounds = onNodeWithText("排行榜").assertIsDisplayed().getBoundsInRoot()
+            val dayBounds = onNodeWithText("日榜").assertIsDisplayed().getBoundsInRoot()
+            val cardBounds = onNode(hasClickAction() and hasText(sampleComics.first().name))
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue(
+                dayBounds.top.value - titleBounds.bottom.value >= 5f,
+                "Expected gap >= 5dp between section title and period group, got ${dayBounds.top - titleBounds.bottom}"
+            )
+            assertTrue(
+                cardBounds.top.value - dayBounds.bottom.value >= 10f,
+                "Expected gap >= 10dp between period group and cards, got ${cardBounds.top - dayBounds.bottom}"
+            )
+        }
 }

@@ -745,14 +745,17 @@ private fun HomeComicSection(
             modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
         )
         if (ranked) {
+            Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
             RankPeriodButtonGroup(
                 selectedPeriod = rankPeriod,
                 onPeriodSelected = onRankPeriodSelected,
                 compact = compact,
+                unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .horizontalScrollWithMouse(rememberScrollState())
-                    .padding(horizontal = sectionHorizontalPadding, vertical = 2.dp)
+                    .padding(horizontal = sectionHorizontalPadding)
             )
+            Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         } else {
             Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
         }

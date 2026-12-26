@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -165,7 +166,10 @@ fun BookDetailLayout(
     }
     val bottomPadding = bottomPaddingOverride
         ?: if (hasReadingTarget) 104.dp + navigationBottom else 16.dp + navigationBottom
-    Box(modifier.background(MaterialTheme.colorScheme.surface)) {
+    BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surface)) {
+        val wide = isWideTopLevelPane(maxWidth)
+        val horizontalPadding = ShelfGrid.horizontalPadding(wide)
+        val edgeIconInset = (horizontalPadding - 12.dp).coerceAtLeast(4.dp)
         Column(Modifier.fillMaxSize()) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -176,7 +180,7 @@ fun BookDetailLayout(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = edgeIconInset),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
@@ -206,7 +210,7 @@ fun BookDetailLayout(
             }
             MouseDragLazyVerticalGrid(
                 columns = GridCells.Adaptive(90.dp), state = gridState,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = bottomPadding),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -245,7 +249,7 @@ fun BookDetailLayout(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(16.dp)
+                    .padding(horizontal = horizontalPadding, vertical = 16.dp)
                     .widthIn(max = 280.dp)
             )
         }

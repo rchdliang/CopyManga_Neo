@@ -10,6 +10,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnab
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -99,10 +100,12 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ChapterItem
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadManageBottomBar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.DownloadSelectionTopBar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ShelfGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.bookDetailCoverWidth
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.comicCoverSharedElement
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.currentComicTransitionData
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.isComicSharedTransitionActive
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.isWideTopLevelPane
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.toCompactLocale
@@ -233,6 +236,9 @@ fun DetailScreen(
         sharedTransitionKey, Modifier.fillMaxSize(),
         contentInsets = LocalUiPlatform.current?.stableStatusBarInsets() ?: WindowInsets.statusBars
     ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val detailHorizontalPadding = ShelfGrid.horizontalPadding(isWideTopLevelPane(maxWidth))
+        val detailEdgeIconInset = (detailHorizontalPadding - 12.dp).coerceAtLeast(4.dp)
         BookDetailRefresh(uiState.isLoading && !(isWaitingForDetail && transitionData != null),
             onRefresh = {
                 if (uiState.riskControlReason != null) risk?.resumeByUser()
@@ -379,7 +385,7 @@ fun DetailScreen(
                                 detailGridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "comic_header" }
                             IntOffset(0, header?.offset?.y ?: 0)
                         }
-                        .padding(start = 16.dp)
+                        .padding(start = detailHorizontalPadding)
                         .comicCoverSharedElement(sharedTransitionKey)
                         .width(detailCoverWidth)
                         .aspectRatio(3f / 4f)
@@ -394,6 +400,7 @@ fun DetailScreen(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
+                    .padding(start = detailEdgeIconInset)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -408,9 +415,9 @@ fun DetailScreen(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(
-                        start = detailCoverWidth + 32.dp,
+                        start = detailHorizontalPadding + detailCoverWidth + 16.dp,
                         top = 52.dp,
-                        end = 16.dp
+                        end = detailHorizontalPadding
                     )
             ) {
                 Text(
@@ -440,6 +447,7 @@ fun DetailScreen(
                     )
                 }
             }
+        }
         }
     }
 }

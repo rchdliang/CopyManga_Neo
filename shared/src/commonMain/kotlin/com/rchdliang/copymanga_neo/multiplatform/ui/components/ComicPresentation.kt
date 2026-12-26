@@ -41,6 +41,8 @@ import com.rchdliang.copymanga_neo.domain.model.ComicCoverVisibility
 import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
 import com.rchdliang.copymanga_neo.domain.model.DownloadKind
 import com.rchdliang.copymanga_neo.domain.model.NovelBook
+import com.rchdliang.copymanga_neo.domain.model.asTheme
+import com.rchdliang.copymanga_neo.domain.model.blocks
 import com.rchdliang.copymanga_neo.domain.model.withFallback
 import com.rchdliang.copymanga_neo.multiplatform.ui.preview.PreviewAwareAsyncImage
 import kotlin.math.roundToInt
@@ -262,6 +264,9 @@ internal fun BookPresentationHost(
                         val resolved = novelState.book?.takeIf { it.path == novel.path }
                         val book = resolved?.withFallback(novel) ?: novel
                         val authors = book.authors.joinToString(" / ") { it.name }.ifBlank { selected.subtitle.orEmpty() }
+                        val blockedThemes = state.value.blocked.takeIf { it.isNotEmpty() }?.let { blocked ->
+                            book.themes.filter { blocked.blocks(it.asTheme()) }.mapTo(mutableSetOf()) { it.name }
+                        }.orEmpty()
                         BookCardInformation(
                             modifier = informationModifier,
                             title = selected.name,
@@ -270,7 +275,9 @@ internal fun BookPresentationHost(
                             statusColor = resolvedStatusColor,
                             statusContainerColor = selected.statusContainerColor,
                             compact = selected.compactOverlay,
-                            themes = book.themes.map { it.name }, brief = book.brief,
+                            themes = book.themes.map { it.name },
+                            blockedThemes = blockedThemes,
+                            brief = book.brief,
                             popular = book.popular, updated = book.updated,
                             loading = if (resolved != null) novelState.loading else book.brief.isBlank(),
                             error = novelState.error.takeIf { resolved != null },

@@ -70,6 +70,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -583,10 +584,11 @@ internal fun RankPeriodButtonGroup(
     selectedPeriod: String,
     onPeriodSelected: (String) -> Unit,
     compact: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    unselectedContainerColor: Color = MaterialTheme.colorScheme.surfaceContainer
 ) {
     val colors = ToggleButtonDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = unselectedContainerColor,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer

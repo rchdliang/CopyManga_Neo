@@ -309,17 +309,17 @@ internal fun SearchOptionRow(
                 }
             }
             onAllTags?.let { open ->
+                val fadeSurface = MaterialTheme.colorScheme.surface
                 Box(
                     Modifier
                         .align(Alignment.CenterEnd)
-                        .width(64.dp)
+                        .width(68.dp)
                         .height(48.dp)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                                )
+                                0f to fadeSurface.copy(alpha = 0f),
+                                0.38f to fadeSurface,
+                                1f to fadeSurface
                             )
                         ), contentAlignment = Alignment.CenterEnd
                 ) {
