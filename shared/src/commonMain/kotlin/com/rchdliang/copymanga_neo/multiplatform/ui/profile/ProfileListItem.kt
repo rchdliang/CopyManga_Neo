@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,9 +31,10 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material3.Switch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +59,9 @@ internal fun ProfileSwitchItem(
     checked: Boolean, enabled: Boolean, beforeSwitch: @Composable () -> Unit = {}, onChange: (Boolean) -> Unit
 ) {
     val feedback = LocalAppHaptics.current
-    ProfileListItem(icon, label, supportingText, index, count, enabled = enabled, onClick = {
+    val interactionSource = remember { MutableInteractionSource() }
+    ProfileListItem(icon, label, supportingText, index, count, enabled = enabled,
+        interactionSource = interactionSource, onClick = {
         feedback.toggle(!checked)
         onChange(!checked)
     },
@@ -65,7 +69,7 @@ internal fun ProfileSwitchItem(
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 beforeSwitch()
-                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+                AppSwitch(checked = checked, onCheckedChange = null, enabled = enabled, interactionSource = interactionSource)
             }
         })
 }
@@ -85,6 +89,7 @@ internal fun ProfileListItem(
     verticalAlignment: Alignment.Vertical = ListItemDefaults.verticalAlignment(),
     badge: String? = null,
     badgeContent: (@Composable () -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val outer = MaterialTheme.shapes.extraLarge
@@ -98,6 +103,7 @@ internal fun ProfileListItem(
     SegmentedListItem(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         verticalAlignment = verticalAlignment,
         shapes = ListItemDefaults.shapes(shape = shape),
         colors = ListItemDefaults.colors(

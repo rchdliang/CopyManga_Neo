@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ internal fun ReaderSettingsRow(
     last: Boolean = true,
     supporting: String? = null,
     onClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -51,6 +53,7 @@ internal fun ReaderSettingsRow(
     } else {
         SegmentedListItem(
             onClick = onClick, modifier = modifier.fillMaxWidth(), shapes = shapes,
+            interactionSource = interactionSource,
             colors = ListItemDefaults.segmentedColors(containerColor = colors.surfaceBright),
             contentPadding = PaddingValues(0.dp), verticalAlignment = Alignment.CenterVertically, content = content
         )

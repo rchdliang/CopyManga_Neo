@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 
 import androidx.compose.foundation.BorderStroke
@@ -171,17 +172,11 @@ private fun NovelSwitchSetting(
         verticalAlignment = Alignment.CenterVertically,
         leadingContent = { Icon(icon, null) },
         trailingContent = {
-            Switch(
+            AppSwitch(
                 checked = checked,
                 onCheckedChange = null,
                 interactionSource = interaction,
-                thumbContent = {
-                    Icon(
-                        if (checked) Icons.Outlined.Check else Icons.Outlined.Close,
-                        null,
-                        Modifier.size(SwitchDefaults.IconSize)
-                    )
-                })
+            )
         }) { Text(title, style = MaterialTheme.typography.bodyLarge) }
 }
 

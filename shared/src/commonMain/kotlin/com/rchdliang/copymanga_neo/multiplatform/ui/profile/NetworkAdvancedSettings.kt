@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,11 +21,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -219,16 +222,18 @@ private fun WebRoutesPanel(state: NetworkSettingsUiState, viewModel: NetworkSett
         if (state.dirty) NetworkHint("保存后可获取线路")
         OutlinedButton(onClick = viewModel::discover, enabled = enabled && !state.dirty) { Text("获取线路") }
         val feedback = LocalAppHaptics.current
+        val interactionSource = remember { MutableInteractionSource() }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                value = draft.autoDiscover, enabled = enabled, role = Role.Switch,
+                value = draft.autoDiscover, interactionSource = interactionSource, indication = LocalIndication.current,
+                enabled = enabled, role = Role.Switch,
                 onValueChange = { checked -> feedback.toggle(checked); viewModel.edit { it.copy(autoDiscover = checked) } }
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("启动时检查线路更新", Modifier.weight(1f))
-            Switch(checked = draft.autoDiscover, onCheckedChange = null, enabled = enabled)
+            AppSwitch(checked = draft.autoDiscover, onCheckedChange = null, enabled = enabled, interactionSource = interactionSource)
         }
     }
 }

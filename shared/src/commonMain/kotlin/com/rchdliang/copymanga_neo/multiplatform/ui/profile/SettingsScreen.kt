@@ -53,7 +53,7 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -230,7 +230,7 @@ internal fun SettingsPage(
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Switch(
+                                        AppSwitch(
                                             checked = state.settings.simplifyChinese,
                                             onCheckedChange = toggleSimplify,
                                             enabled = enabled

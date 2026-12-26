@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -9,6 +11,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.groupedListShape
 
@@ -42,8 +46,10 @@ internal fun DiagnosticLogCard(
     val actionable = bytes > 0 && !busy
     val surface = colors.surfaceContainerLow
     ProfileNavigationGroup(title) {
+        val interactionSource = remember { MutableInteractionSource() }
         val recordingControl = if (onRecordingChange == null) Modifier else Modifier.toggleable(
-            value = recording, enabled = !busy, role = Role.Switch,
+            value = recording, interactionSource = interactionSource, indication = LocalIndication.current,
+            enabled = !busy, role = Role.Switch,
             onValueChange = { checked -> feedback.toggle(checked); onRecordingChange(checked) }
         )
         ListItem(
@@ -65,7 +71,7 @@ internal fun DiagnosticLogCard(
                 }
             },
             trailingContent = if (onRecordingChange == null) null else {
-                { Switch(checked = recording, onCheckedChange = null, enabled = !busy) }
+                { AppSwitch(checked = recording, onCheckedChange = null, enabled = !busy, interactionSource = interactionSource) }
             }
         )
         Surface(shape = groupedListShape(first = false, last = true), color = surface) {

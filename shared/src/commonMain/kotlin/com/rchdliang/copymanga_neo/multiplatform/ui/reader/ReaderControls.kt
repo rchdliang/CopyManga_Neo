@@ -10,6 +10,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalCommentsEnabled
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -313,15 +314,18 @@ internal fun ReaderSettingSwitch(icon: ImageVector, label: String, checked: Bool
         toggleableState = ToggleableState(checked)
     }
     val feedback = LocalAppHaptics.current
+    val interactionSource = remember { MutableInteractionSource() }
     val toggle = {
         feedback.toggle(!checked)
         change(!checked)
     }
-    val control: @Composable () -> Unit = { Switch(checked = checked, onCheckedChange = null) }
+    val control: @Composable () -> Unit = {
+        AppSwitch(checked = checked, onCheckedChange = null, interactionSource = interactionSource)
+    }
     if (useReadingSettingsRow) {
-        ReaderSettingsRow(icon, label, modifier, first, last, onClick = toggle, trailing = control)
+        ReaderSettingsRow(icon, label, modifier, first, last, onClick = toggle, interactionSource = interactionSource, trailing = control)
     } else {
-        GroupedListRow(icon, label, first = first, last = last, modifier = modifier, onClick = toggle, trailing = control)
+        GroupedListRow(icon, label, first = first, last = last, modifier = modifier, onClick = toggle, interactionSource = interactionSource, trailing = control)
     }
 }
 

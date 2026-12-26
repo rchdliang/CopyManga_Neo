@@ -1,7 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
@@ -70,13 +72,25 @@ internal fun GroupedListRow(
     first: Boolean = true, last: Boolean = true, modifier: Modifier = Modifier,
     enabled: Boolean = true, onClick: (() -> Unit)? = null,
     labelColor: Color = MaterialTheme.colorScheme.onSurface, labelWeight: FontWeight = FontWeight.Normal,
+    interactionSource: MutableInteractionSource? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val secondary = if (enabled) colors.onSurfaceVariant else colors.onSurface.copy(alpha = .38f)
     Row(
         modifier.fillMaxWidth().clip(groupedListShape(first, last)).background(colors.surface)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .then(
+                when {
+                    onClick == null -> Modifier
+                    interactionSource != null -> Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        onClick = onClick
+                    )
+                    else -> Modifier.clickable(enabled = enabled, onClick = onClick)
+                }
+            )
             .heightIn(min = if (supporting == null) 52.dp else 58.dp).padding(start = 20.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {

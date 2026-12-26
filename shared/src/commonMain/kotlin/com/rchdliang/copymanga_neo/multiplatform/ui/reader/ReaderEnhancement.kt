@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppSwitch
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberControlledSliderState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,7 @@ internal fun ReaderSharpnessControls(available: Boolean, strength: Float, restor
             val message = supportingText ?: if (!available) "当前系统或渲染环境不支持锐化，显示原图" else null
             message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         }
-        Switch(checked = strength > 0f,
+        AppSwitch(checked = strength > 0f,
             onCheckedChange = { onChange(if (it) restore else 0f) }, enabled = interactive, modifier = Modifier.testTag("reader-sharpen-switch"))
     }
     if (available && strength > 0f) {
