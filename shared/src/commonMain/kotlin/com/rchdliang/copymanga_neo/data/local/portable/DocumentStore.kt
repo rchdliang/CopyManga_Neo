@@ -11,8 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
 import okio.utf8Size
+import kotlin.time.Clock
 
 /** App-private persistence. Implementations must replace a document atomically or throw. */
 interface DocumentStorage {
@@ -74,8 +76,11 @@ class DocumentStore<T>(
             checkSize(it)
             DocumentEnvelope.decode(it, format, schemaVersion, migrations)
         }
-        val value =
-            decoded?.let { diskJson.decodeFromJsonElement(serializer, it.payload) } ?: defaultValue
+        val value = if (decoded == null) defaultValue else try {
+            diskJson.decodeFromJsonElement(serializer, decoded.payload)
+        } catch (failure: SerializationException) {
+            throw diagnoseUnknownFields(requireNotNull(original), decoded.payload, failure)
+        }
         validate(value)
         // 单文档迁移先保留原件，校验全部通过后原子提交；中断后可从原版本重试。
         if (decoded != null && decoded.changed) {
@@ -87,6 +92,35 @@ class DocumentStore<T>(
         loaded = true
         mutableError.value = null
     }.onFailure { loaded = false }
+
+    private fun diagnoseUnknownFields(
+        original: String,
+        payload: JsonElement,
+        failure: SerializationException
+    ): Exception {
+        val paths = mutableListOf<String>()
+        val repaired = payload.withoutUnknownFields(serializer.descriptor, paths)
+        if (paths.isEmpty()) return failure
+        // 修复后仍有结构、类型或业务校验错误时不提供删除操作。
+        val encoded = try {
+            validate(diskJson.decodeFromJsonElement(serializer, repaired))
+            DocumentEnvelope.encode(format, schemaVersion, repaired).also(::checkSize)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return failure
+        }
+        return UnknownDocumentFields(key, paths) {
+            mutex.withLock {
+                check(!loaded && storage.read(key) == original) { "文档已变化，请重新读取" }
+                val backup = "$key.before-clean-${Clock.System.now().toEpochMilliseconds()}"
+                check(storage.read(backup) == null)
+                storage.write(backup, original)
+                check(storage.read(backup) == original && storage.read(key) == original)
+                storage.write(key, encoded)
+            }
+        }
+    }
 
     suspend fun update(transform: (T) -> T): Result<Unit> = mutex.withLock {
         if (!loaded) loadLocked().exceptionOrNull()?.let { return@withLock Result.failure(it) }

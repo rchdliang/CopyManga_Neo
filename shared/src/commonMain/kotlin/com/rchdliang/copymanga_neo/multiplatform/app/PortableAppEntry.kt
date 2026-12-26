@@ -27,6 +27,7 @@ fun PortableAppEntry(
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
     var graph by remember { mutableStateOf<PortableAppGraph?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var startupFailure by remember { mutableStateOf<Throwable?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var disposed by remember { mutableStateOf(false) }
     var startupJob by remember { mutableStateOf<Job?>(null) }
@@ -37,6 +38,7 @@ fun PortableAppEntry(
         val job = currentCoroutineContext().job
         startupJob = job
         error = null
+        startupFailure = null
         var uninstalled: PortableAppGraph? = null
         try {
             uninstalled = create(scope)
@@ -49,6 +51,7 @@ fun PortableAppEntry(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
             com.rchdliang.copymanga_neo.data.logging.AppErrorLog.record("E", "Startup", "初始化失败", failure)
+            startupFailure = failure
             error = failure.message ?: "初始化失败"
         }
         finally {
@@ -87,7 +90,7 @@ fun PortableAppEntry(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val ready = graph
             if (ready != null) CopyMangaApp(ready.repositories, remember(ready) { platforms(ready) }, owner)
-            else StartupSurface(error) { attempt++ }
+            else StartupSurface(error, startupFailure) { attempt++ }
             AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
             if (ready != null && error != null) ConfirmationDialog(
                 title = "资料尚未保存",

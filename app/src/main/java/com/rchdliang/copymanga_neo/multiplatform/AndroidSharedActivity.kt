@@ -145,6 +145,7 @@ class AndroidSharedActivity : ComponentActivity() {
                         Surface(Modifier.fillMaxSize().startupDraw(AndroidStartupTrace, "loading_draw")) {
                             com.rchdliang.copymanga_neo.multiplatform.app.StartupSurface(
                                 if (startup?.isFailure == true) "启动失败，请重试；仍失败时检查存储空间" else null,
+                                failure = startup?.exceptionOrNull(),
                                 onRetry = { sharedContainer.start() }
                             )
                         }

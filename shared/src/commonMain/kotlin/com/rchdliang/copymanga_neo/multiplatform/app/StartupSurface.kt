@@ -10,12 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -27,12 +34,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.data.local.portable.UnknownDocumentFields
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -53,10 +70,13 @@ val storageMigrationStatus = migrationStatus.asStateFlow()
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun StartupSurface(error: String? = null, onRetry: () -> Unit = {}) {
+fun StartupSurface(error: String? = null, failure: Throwable? = null, onRetry: () -> Unit = {}) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (error == null) {
+            val unknown = generateSequence(failure) { it.cause }.filterIsInstance<UnknownDocumentFields>().firstOrNull()
+            if (unknown != null) {
+                UnknownFieldsContent(unknown, onRetry)
+            } else if (error == null) {
                 val migration = storageMigrationStatus.collectAsState().value
                 if (migration != null) {
                     StartupMigrationContent(migration)
@@ -71,6 +91,133 @@ fun StartupSurface(error: String? = null, onRetry: () -> Unit = {}) {
                 ) {
                     Text(error, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = onRetry) { Text("重试") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnknownFieldsContent(problem: UnknownDocumentFields, onRetry: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var confirming by remember(problem) { mutableStateOf(false) }
+    var clearing by remember(problem) { mutableStateOf(false) }
+    var failed by remember(problem) { mutableStateOf(false) }
+    Column(
+        Modifier
+            .safeDrawingPadding()
+            .widthIn(max = 480.dp)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.size(64.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+        Text(
+            "启动失败",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            "当前版本无法识别 ${problem.fileName} 中的以下字段",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            Text(
+                problem.paths.joinToString("\n"),
+                Modifier.fillMaxWidth().padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Text(
+            "清除前会在本机备份原文件。只移除上面列出的字段，保留其他数据。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (failed) {
+            Text("未能安全清除字段，原文件已保留。请重试以重新读取文件。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center)
+        }
+        if (clearing) {
+            Text(
+                "正在备份并清除…",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else if (confirming) {
+            Text(
+                "确定要清除这些字段并重新启动应用吗？",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(onClick = { confirming = false }) { Text("取消") }
+                Button(
+                    onClick = {
+                        if (clearing) return@Button
+                        clearing = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.Default) { problem.clear() }
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                failed = true
+                                confirming = false
+                                clearing = false
+                                return@launch
+                            }
+                            onRetry()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("确认清除并重试") }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onRetry) { Text("重试") }
+                if (!failed) {
+                    Button(onClick = { confirming = true }) {
+                        Text("清除未知字段")
+                    }
                 }
             }
         }

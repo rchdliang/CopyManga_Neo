@@ -110,6 +110,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
         val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
         var graph by remember { mutableStateOf<DesktopGraph?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
+        var startupFailure by remember { mutableStateOf<Throwable?>(null) }
         var attempt by remember { mutableIntStateOf(0) }
         var phase by remember { mutableStateOf(DesktopWindowPhase.OPEN) }
         var trayStatus by remember { mutableStateOf<DesktopNotificationStatus>(DesktopNotificationStatus.Starting) }
@@ -124,6 +125,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
             val job = currentCoroutineContext().job
             startupJob = job
             error = null
+            startupFailure = null
             var uninstalled: DesktopGraph? = null
             try {
                 // Keep ownership even if withContext is canceled after create succeeds but before delivery.
@@ -139,6 +141,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 com.rchdliang.copymanga_neo.data.logging.AppErrorLog.record("E", "Startup", "初始化失败", failure)
+                startupFailure = failure
                 error = failure.message ?: "初始化失败"
             }
             finally {
@@ -403,7 +406,7 @@ private fun runPrimary(instance: DesktopInstanceGuard, args: Array<String>) {
                                 CopyMangaApp(ready.repositories, remember(ready, host) { ready.platforms(host) }, owner,
                                     openDownloads = openDownloads, onDownloadsOpened = { openDownloads = false })
                             }
-                        } else StartupSurface(error) { attempt++ }
+                        } else StartupSurface(error, startupFailure) { attempt++ }
                         AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
                         if (phase == DesktopWindowPhase.CONFIRM_CLOSE) DesktopTransferCloseDialog(
                             trayAvailable = trayStatus == DesktopNotificationStatus.Available,
