@@ -10,10 +10,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
+import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
+import com.rchdliang.copymanga_neo.domain.model.ComicRefreshInterval
 import com.rchdliang.copymanga_neo.domain.model.ProxyMode
 import com.rchdliang.copymanga_neo.domain.model.NetworkProbe
 import com.rchdliang.copymanga_neo.domain.model.NetworkSelection
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
+import com.rchdliang.copymanga_neo.domain.model.Theme
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.*
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
@@ -224,6 +227,65 @@ class NetworkScreenUiTest {
                 assertEquals(ProxyMode.SYSTEM, repo.settings.value.proxyMode)
                 assertEquals(1, repo.saves)
             }
+        }
+
+    @Test fun loadingModeUsesSegmentedOptionsAndUnifiedControls() = runSkikoComposeUiTest(size = Size(1080f, 800f)) {
+        val repo = FakeNetwork()
+        val vm = NetworkSettingsViewModel(repo)
+        store.put("network", vm)
+        setContent {
+            CompositionLocalProvider(LocalUiPlatform provides platform, LocalDensity provides Density(1f)) {
+                CopyManga_NeoTheme { AppToastHost { NetworkSettingsScreen({}, vm) } }
+            }
+        }
+        val fullLeft = onNodeWithText("完整预载").performScrollTo().getUnclippedBoundsInRoot().left
+        val refreshRowLeft = onNode(hasClickAction() and hasText("缓存刷新周期")).getUnclippedBoundsInRoot().left
+        assertEquals(fullLeft.value, refreshRowLeft.value, 2f)
+
+        onNode(hasClickAction() and hasText("缓存刷新周期")).performClick()
+        onNodeWithText("14 天").performClick()
+        runOnIdle { assertEquals(ComicRefreshInterval.TWO_WEEKS, vm.uiState.value.draft.comicRefreshInterval) }
+
+        onNodeWithText("关闭").performClick()
+        runOnIdle { assertEquals(ComicLoadingMode.OFF, vm.uiState.value.draft.comicLoadingMode) }
+        onNodeWithText("缓存刷新周期").assertDoesNotExist()
+    }
+
+    @Test fun blacklistPageConstrainsTabletWidthAndSupportsPagerAndBookOpen() =
+        runSkikoComposeUiTest(size = Size(1200f, 800f)) {
+            var openedComic: String? = null
+            var removedComic: Pair<String, Boolean>? = null
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    CopyManga_NeoTheme {
+                        ThemeBlacklistPage(
+                            uiState = ProfileUiState(
+                                isBlacklistLoading = false,
+                                blockedThemes = listOf(Theme("耽美", "danmei")),
+                                blockedComics = mapOf("killer-counsel" to "杀戮咨询")
+                            ),
+                            onRemove = {},
+                            onNavigateBack = {},
+                            onRemoveBook = { path, isNovel -> removedComic = path to isNovel },
+                            onComicClick = { openedComic = it }
+                        )
+                    }
+                }
+            }
+            val switchItem = onNode(hasText("启用标签黑名单") and hasClickAction()).getBoundsInRoot()
+            assertTrue(switchItem.right.value - switchItem.left.value <= 720f, "平板黑名单内容宽度应约束在 720dp 版心内: $switchItem")
+
+            onNodeWithText("漫画 (1)").performClick()
+            waitForIdle()
+            val bookRow = onNode(hasText("杀戮咨询") and hasClickAction()).assertIsDisplayed()
+            val bookBounds = bookRow.getBoundsInRoot()
+            assertTrue(bookBounds.right.value - bookBounds.left.value <= 720f)
+            bookRow.performClick()
+            assertEquals("killer-counsel", openedComic)
+
+            onNodeWithContentDescription("取消屏蔽杀戮咨询").performClick()
+            onNodeWithText("移除").performClick()
+            assertEquals("killer-counsel" to false, removedComic)
         }
 
     private fun ComposeUiTest.saveRender(name: String) {

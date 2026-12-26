@@ -18,6 +18,7 @@ import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.SettingsDestination
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.SettingsPage
 import com.rchdliang.copymanga_neo.multiplatform.ui.profile.SettingsUiState
+import com.rchdliang.copymanga_neo.multiplatform.ui.profile.hapticSettingsSummary
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -127,5 +128,30 @@ class AppHapticsTest {
         pager.performTouchInput { up() }
         mainClock.advanceTimeBy(1000)
         runOnIdle { assertEquals(listOf(HapticFeedbackType.SegmentTick), events) }
+    }
+
+    @Test fun hapticSummaryReflectsMasterAndSelectedSubOptions() {
+        assertEquals("已关闭", hapticSettingsSummary(HapticSettings(enabled = false)))
+        assertEquals(
+            "已开启（未勾选具体场景）",
+            hapticSettingsSummary(
+                HapticSettings(
+                    enabled = true, boundary = false, comicPage = false, novelPage = false,
+                    tabs = false, routes = false, loading = false, slider = false,
+                    longPress = false, buttons = false
+                )
+            )
+        )
+        assertEquals(
+            "长按、按钮与开关",
+            hapticSettingsSummary(
+                HapticSettings(
+                    enabled = true, boundary = false, comicPage = false, novelPage = false,
+                    tabs = false, routes = false, loading = false, slider = false,
+                    longPress = true, buttons = true
+                )
+            )
+        )
+        assertEquals("翻页、滚动触底、进度条等", hapticSettingsSummary(HapticSettings()))
     }
 }

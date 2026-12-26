@@ -34,6 +34,11 @@ class SearchMaterialAbiTest {
         requiredOwner = "androidx/compose/material3/ToggleButtonKt"
     )
 
+    @Test fun sharedBlacklistTabCallsExistInPackagedAndroidMaterial() = assertMaterialCalls(
+        "com/rchdliang/copymanga_neo/multiplatform/ui/profile/ThemeBlacklistPageKt",
+        requiredOwner = "androidx/compose/material3/TabRowKt"
+    )
+
     private fun assertMaterialCalls(callerName: String, requiredOwner: String) {
         val calls = readClass(callerName).calls
             .filter { it.owner.startsWith("androidx/compose/material3/") }

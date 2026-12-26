@@ -247,7 +247,7 @@ internal fun SettingsPage(
                             if (showHaptics) {
                                 ProfileListItem(
                                     Icons.Outlined.Vibration, "触感反馈",
-                                    if (state.settings.haptics.enabled) "翻页、列表触底、长按等" else "已关闭",
+                                    hapticSettingsSummary(state.settings.haptics),
                                     index = 3, count = appearanceCount, enabled = enabled,
                                     onClick = { onOpenDestination(SettingsDestination.HAPTICS) }
                                 )
@@ -548,4 +548,23 @@ internal fun parseDownloadLimitKiB(input: String, initialValue: Int? = null): In
     if (whole > Int.MAX_VALUE || whole == Int.MAX_VALUE.toLong() && fraction.any { it != '0' }) return null
     val rounded = whole + if (fraction.firstOrNull()?.let { it >= '5' } == true) 1 else 0
     return rounded.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+}
+
+internal fun hapticSettingsSummary(haptics: HapticSettings): String {
+    if (!haptics.enabled) return "已关闭"
+    val activeLabels = buildList {
+        if (haptics.comicPage || haptics.novelPage) add("翻页")
+        if (haptics.boundary) add("滚动触底")
+        if (haptics.slider) add("进度条")
+        if (haptics.tabs) add("切换标签页")
+        if (haptics.routes) add("页面跳转")
+        if (haptics.loading) add("刷新与加载")
+        if (haptics.longPress) add("长按")
+        if (haptics.buttons) add("按钮与开关")
+    }
+    return when {
+        activeLabels.isEmpty() -> "已开启（未勾选具体场景）"
+        activeLabels.size <= 3 -> activeLabels.joinToString("、")
+        else -> "${activeLabels.take(3).joinToString("、")}等"
+    }
 }
