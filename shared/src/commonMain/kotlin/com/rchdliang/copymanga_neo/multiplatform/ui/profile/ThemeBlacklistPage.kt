@@ -4,7 +4,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialo
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.EmptyContent
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalComicPresentation
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.mouseDragScroll
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
@@ -45,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import com.rchdliang.copymanga_neo.domain.model.ComicLoadingMode
 import com.rchdliang.copymanga_neo.domain.model.Theme
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,8 +70,7 @@ internal fun ThemeBlacklistPage(
     var pendingRemoval by remember { mutableStateOf<Theme?>(null) }
     var pendingBook by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val pager = rememberPagerState { 3 }
-    PagerChangeHaptics(pager)
-    val scope = rememberCoroutineScope()
+    val selectPage = rememberPagerSelection(pager)
     val activeTab = pager.currentPage
 
     Column(Modifier.fillMaxSize()) {
@@ -96,17 +93,17 @@ internal fun ThemeBlacklistPage(
             ) {
                 Tab(
                     selected = activeTab == 0,
-                    onClick = { scope.launch { pager.animateScrollToPage(0) } },
+                    onClick = { selectPage(0) },
                     text = { Text("标签 (${uiState.blockedThemes.size})") }
                 )
                 Tab(
                     selected = activeTab == 1,
-                    onClick = { scope.launch { pager.animateScrollToPage(1) } },
+                    onClick = { selectPage(1) },
                     text = { Text("漫画 (${uiState.blockedComics.size})") }
                 )
                 Tab(
                     selected = activeTab == 2,
-                    onClick = { scope.launch { pager.animateScrollToPage(2) } },
+                    onClick = { selectPage(2) },
                     text = { Text("轻小说 (${uiState.blockedNovels.size})") }
                 )
             }

@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.explore
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
@@ -145,7 +145,11 @@ fun ComicExploreContent(
 
     val initialRankPage = RankPeriodOptions.indexOfFirst { it.first == state.rankPeriod }.coerceAtLeast(0)
     val rankPagerState = rememberPagerState(initialPage = initialRankPage) { RankPeriodOptions.size }
-    PagerChangeHaptics(rankPagerState)
+    val selectRankPage = rememberPagerSelection(rankPagerState, animated = false)
+    val selectPeriod: (String) -> Unit = { period ->
+        val index = RankPeriodOptions.indexOfFirst { it.first == period }
+        if (index >= 0) selectRankPage(index)
+    }
     val currentOnRankPeriod by rememberUpdatedState(onRankPeriod)
     LaunchedEffect(isRanks, rankPagerState, state.rankPeriod) {
         if (!isRanks) return@LaunchedEffect
@@ -221,7 +225,7 @@ fun ComicExploreContent(
                             if (isRanks && wide) {
                                 RankPeriodButtonGroup(
                                     selectedPeriod = activeRankPeriod,
-                                    onPeriodSelected = onRankPeriod,
+                                    onPeriodSelected = selectPeriod,
                                     compact = false,
                                     modifier = Modifier.padding(end = 8.dp)
                                 )
@@ -282,7 +286,7 @@ fun ComicExploreContent(
                         ) {
                             RankPeriodButtonGroup(
                                 selectedPeriod = activeRankPeriod,
-                                onPeriodSelected = onRankPeriod,
+                                onPeriodSelected = selectPeriod,
                                 compact = true
                             )
                         }

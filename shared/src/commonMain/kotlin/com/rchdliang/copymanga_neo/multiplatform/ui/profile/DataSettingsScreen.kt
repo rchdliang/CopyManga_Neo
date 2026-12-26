@@ -10,7 +10,6 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import com.rchdliang.copymanga_neo.domain.repository.BackupPending
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
@@ -131,17 +130,10 @@ internal fun DataSettingsPage(
             BackupPending.NONE -> "选择要保存或恢复的数据"
         }, index = 0, count = 1, onClick = onOpenBackup)
         ProfileSectionTitle("登录凭据")
-        ProfileListItem(
+        ProfileSwitchItem(
             Icons.Outlined.Key, "复制凭据时包含密码", "用于「我的」中的登录凭据导出",
-            index = 0, count = 1, enabled = !state.isLoading && !state.isSaving,
-            onClick = { onCredentialExportPasswordChange(!state.settings.includePasswordInCredentialExport) },
-            trailingContent = {
-                Switch(
-                    checked = state.settings.includePasswordInCredentialExport,
-                    onCheckedChange = onCredentialExportPasswordChange,
-                    enabled = !state.isLoading && !state.isSaving
-                )
-            }
+            index = 0, count = 1, checked = state.settings.includePasswordInCredentialExport,
+            enabled = !state.isLoading && !state.isSaving, onChange = onCredentialExportPasswordChange
         )
         ProfileSectionTitle("维护")
         ProfileListItem(

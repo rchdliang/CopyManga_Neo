@@ -1,6 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.components
 
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.*
@@ -11,7 +13,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -29,7 +37,7 @@ internal class AppHaptics(private val device: HapticFeedback?, private val optio
             HapticFeedbackType.LongPress -> options.longPress
             HapticFeedbackType.SegmentFrequentTick -> options.slider
             HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff -> options.buttons
-            else -> true
+            else -> false
         }
         emit(allowed, hapticFeedbackType)
     }
@@ -39,8 +47,8 @@ internal class AppHaptics(private val device: HapticFeedback?, private val optio
     fun comicPage() = emit(options.comicPage, HapticFeedbackType.SegmentTick)
     fun novelPage() = emit(options.novelPage, HapticFeedbackType.SegmentTick)
     fun tab() = emit(options.tabs, HapticFeedbackType.SegmentTick)
-    fun route() = emit(options.routes, HapticFeedbackType.GestureEnd)
-    fun loading() = emit(options.loading, HapticFeedbackType.GestureEnd)
+    fun route() = emit(options.routes, HapticFeedbackType.SegmentTick)
+    fun loading() = emit(options.loading, HapticFeedbackType.SegmentFrequentTick)
     fun button() = emit(options.buttons, HapticFeedbackType.VirtualKey)
     fun toggle(checked: Boolean) = emit(options.buttons, if (checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 }
@@ -111,16 +119,112 @@ internal fun ReaderSwipeHaptics(pager: PagerState, onTurn: () -> Unit) {
     }
 }
 
+private class PagerTabTracker {
+    var swipeFrom: Int? = null
+    var dragging = false
+    var clickJob: Job? = null
+    var clickedPage = 0
+
+    fun checkSwipe(page: Int, onChange: () -> Unit) {
+        val from = swipeFrom ?: return
+        if (page == from) return
+        // 首次跨页立即反馈。回拖、再次跨线和松手后的惯性属于同一次手势。
+        swipeFrom = null
+        onChange()
+    }
+}
+
 @Composable
-internal fun PagerChangeHaptics(pager: PagerState, onChange: () -> Unit = LocalAppHaptics.current::tab) {
+private fun PagerTabSwipeHaptics(pager: PagerState, tracker: PagerTabTracker, onChange: () -> Unit) {
     val changed by rememberUpdatedState(onChange)
-    LaunchedEffect(pager) {
-        var previous = pager.settledPage
-        snapshotFlow { pager.settledPage }.collect {
-            if (it != previous) changed()
-            previous = it
+    LaunchedEffect(pager, tracker) {
+        launch {
+            snapshotFlow { pager.currentPage }.collect { tracker.checkSwipe(it, changed) }
+        }
+        pager.interactionSource.interactions.collectLatest { event ->
+            when (event) {
+                is DragInteraction.Start -> {
+                    tracker.clickJob?.cancel()
+                    tracker.dragging = true
+                    tracker.swipeFrom = pager.settledPage
+                    tracker.checkSwipe(pager.currentPage, changed)
+                }
+                is DragInteraction.Cancel -> {
+                    tracker.dragging = false
+                    tracker.swipeFrom = null
+                }
+                is DragInteraction.Stop -> {
+                    tracker.dragging = false
+                    withFrameNanos { }
+                    snapshotFlow { pager.isScrollInProgress }.first { !it }
+                    tracker.checkSwipe(pager.settledPage, changed)
+                    tracker.swipeFrom = null
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun rememberPagerSelection(
+    pager: PagerState,
+    animated: Boolean = true,
+    immediate: Boolean = true,
+    onChange: () -> Unit = LocalAppHaptics.current::tab
+): (Int) -> Unit {
+    val tracker = remember(pager, immediate) { PagerTabTracker() }
+    if (immediate) PagerTabSwipeHaptics(pager, tracker, onChange)
+    else ReaderSwipeHaptics(pager, onChange)
+    val changed by rememberUpdatedState(onChange)
+    val scope = rememberCoroutineScope()
+    // 只有点击和拖动触发反馈，恢复与状态同步直接调用 pager。
+    return remember(pager, animated, immediate, tracker, scope) {
+        select@{ target ->
+            if (pager.pageCount == 0) return@select
+            val safe = target.coerceIn(0, pager.pageCount - 1)
+            if (immediate) {
+                // 首帧前 targetPage 可能尚未更新，拖动时它也只是预测值。
+                val pending = tracker.clickJob?.isActive == true
+                if (pending && safe == tracker.clickedPage) return@select
+                val previous = if (pending) tracker.clickedPage else pager.currentPage
+                tracker.swipeFrom = null
+                tracker.clickJob?.cancel()
+                tracker.clickedPage = safe
+                if (safe != previous) changed()
+            }
+            tracker.clickJob = scope.launch {
+                // 手指尚未松开时，普通优先级的程序滚动会被拖动拒绝。
+                if (tracker.dragging) pager.stopScroll(MutatePriority.PreventUserInput)
+                val from = pager.settledPage
+                if (animated) pager.animateScrollToPage(safe) else pager.scrollToPage(safe)
+                if (!immediate && from != safe && pager.settledPage == safe) changed()
+            }
+        }
+    }
+}
+
+internal class SliderTicks(private val feedback: HapticFeedback, private val clock: TimeSource = TimeSource.Monotonic) {
+    private var lastTick: TimeMark? = null
+    private var lastStep: Int? = null
+
+    fun move(previous: Int, next: Int) {
+        val from = lastStep ?: previous
+        lastStep = next
+        if (from == next || lastTick?.let { it.elapsedNow() < 40.milliseconds } == true) return
+        lastTick = clock.markNow()
+        feedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+    }
+
+    fun finish() {
+        lastTick = null
+        lastStep = null
+    }
+}
+
+@Composable
+internal fun rememberSliderTicks(): SliderTicks {
+    val feedback = LocalHapticFeedback.current
+    return remember(feedback) { SliderTicks(feedback) }
 }
 
 @Composable

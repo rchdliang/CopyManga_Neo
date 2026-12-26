@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.groupedListShape
 
 @Composable
@@ -37,11 +38,13 @@ internal fun DiagnosticLogCard(
     recording: Boolean = true, onRecordingChange: ((Boolean) -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
+    val feedback = LocalAppHaptics.current
     val actionable = bytes > 0 && !busy
     val surface = colors.surfaceContainerLow
     ProfileNavigationGroup(title) {
         val recordingControl = if (onRecordingChange == null) Modifier else Modifier.toggleable(
-            value = recording, enabled = !busy, role = Role.Switch, onValueChange = onRecordingChange
+            value = recording, enabled = !busy, role = Role.Switch,
+            onValueChange = { checked -> feedback.toggle(checked); onRecordingChange(checked) }
         )
         ListItem(
             modifier = Modifier.clip(groupedListShape(first = true, last = false)).then(recordingControl),

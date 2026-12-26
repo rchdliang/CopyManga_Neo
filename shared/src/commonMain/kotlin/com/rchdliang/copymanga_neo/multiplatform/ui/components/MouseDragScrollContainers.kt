@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun TabContentPager(state: PagerState, modifier: Modifier = Modifier, content: @Composable (Int) -> Unit) {
-    PagerChangeHaptics(state)
     val fling = PagerDefaults.flingBehavior(state)
     HorizontalPager(
         state = state,

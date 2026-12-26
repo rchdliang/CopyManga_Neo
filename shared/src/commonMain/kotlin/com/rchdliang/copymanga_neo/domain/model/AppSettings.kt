@@ -43,9 +43,9 @@ data class HapticSettings(
     val boundary: Boolean = true,
     val comicPage: Boolean = true,
     val novelPage: Boolean = true,
-    val tabs: Boolean = true,
-    val routes: Boolean = true,
-    val loading: Boolean = true,
+    val tabs: Boolean = false,
+    val routes: Boolean = false,
+    val loading: Boolean = false,
     val slider: Boolean = true,
     val longPress: Boolean = true,
     val buttons: Boolean = false

@@ -29,8 +29,8 @@ import com.rchdliang.copymanga_neo.domain.model.ReaderInfoStyle
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.BackHandler
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
-import kotlinx.coroutines.launch
 
 /** 浮层始终使用与阅读时相同的全屏坐标；所有调整共用一份草稿，退出时一次保存。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -44,10 +44,10 @@ internal fun ReaderInfoEditor(
     var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val items = ReaderInfoItem.entries
     val pager = rememberPagerState { items.size + 1 }
-    val scope = rememberCoroutineScope()
+    val selectPage = rememberPagerSelection(pager, animated = false)
     fun select(page: Int) {
         expanded = true
-        scope.launch { pager.scrollToPage(page) }
+        selectPage(page)
     }
     BackHandler(isTransient = true) { onDone(draft) }
     val outline = MaterialTheme.colorScheme.primary

@@ -337,6 +337,7 @@ fun ReaderSuccessContent(
     val focus = remember { FocusRequester() }
     val keyboardStep = with(LocalDensity.current) { 48.dp.toPx() }
     var keyboardScrollJob by remember { mutableStateOf<Job?>(null) }
+    var pageTurnFeedbackJob by remember { mutableStateOf<Job?>(null) }
     val toast = LocalToastHost.current
     val dir = ReadingDirection.fromName(readingDirection)
     val isContinuous = dir == ReadingDirection.TOP_TO_BOTTOM
@@ -830,19 +831,18 @@ fun ReaderSuccessContent(
         }
     }
 
-    fun jump(index: Int, animate: Boolean = false) {
-        scope.launch {
-            if (pages.isEmpty()) return@launch
-            val safe = index.coerceIn(pages.indices)
-            restoring = false
-            preferredRawKey = pages[safe].key
-            if (isContinuous) {
-                selectedContinuousKey = pages[safe].key
-                if (animate && tools.pageAnimation) list.animateScrollToItem(safe) else list.scrollToItem(safe)
-            } else {
-                if (animate && tools.pageAnimation) pager.animateScrollToPage(spreads.spreadIndex(safe), animationSpec = tween(180)) else pager.scrollToPage(spreads.spreadIndex(safe))
-            }
+    fun jump(index: Int, animate: Boolean = false, onSettled: (() -> Unit)? = null): Job = scope.launch {
+        if (pages.isEmpty()) return@launch
+        val safe = index.coerceIn(pages.indices)
+        restoring = false
+        preferredRawKey = pages[safe].key
+        if (isContinuous) {
+            selectedContinuousKey = pages[safe].key
+            if (animate && tools.pageAnimation) list.animateScrollToItem(safe) else list.scrollToItem(safe)
+        } else {
+            if (animate && tools.pageAnimation) pager.animateScrollToPage(spreads.spreadIndex(safe), animationSpec = tween(180)) else pager.scrollToPage(spreads.spreadIndex(safe))
         }
+        onSettled?.invoke()
     }
 
     val continuousDisplayPage by remember(list, pages) {
@@ -856,12 +856,16 @@ fun ReaderSuccessContent(
         val current = chapters.firstOrNull { it.uuid == from?.chapterUuid }
         val next = current?.content?.nextUuid
         val target = pages.indexOfFirst { it.chapterUuid == next && it.source != null }
+        if (target >= 0) {
+            pageTurnFeedbackJob?.cancel()
+            pageTurnFeedbackJob = jump(target, onSettled = if (manual) feedback::comicPage else null)
+            return
+        }
         if (manual) {
-            if (target >= 0 || next != null && tools.continuousChapters || hasNextChapter) feedback.comicPage()
+            if (next != null && tools.continuousChapters || hasNextChapter) feedback.comicPage()
             else feedback.boundary()
         }
-        if (target >= 0) jump(target)
-        else if (next != null && tools.continuousChapters) {
+        if (next != null && tools.continuousChapters) {
             pendingChapter = next; onAppendNext(true)
         } else if (hasNextChapter) {
             onNextChapter()
@@ -872,9 +876,13 @@ fun ReaderSuccessContent(
         val current = chapters.firstOrNull { it.uuid == from?.chapterUuid }
         val previous = current?.content?.prevUuid
         val target = pages.indexOfFirst { it.chapterUuid == previous && it.source != null }
-        if (target >= 0 || hasPrevChapter) feedback.comicPage()
-        if (target >= 0) jump(target)
-        else if (hasPrevChapter) {
+        if (target >= 0) {
+            pageTurnFeedbackJob?.cancel()
+            pageTurnFeedbackJob = jump(target, onSettled = feedback::comicPage)
+            return
+        }
+        if (hasPrevChapter) {
+            feedback.comicPage()
             onPrevChapter()
         } else toast.showToast("已是第一章")
     }
@@ -884,8 +892,8 @@ fun ReaderSuccessContent(
         if (!isContinuous) {
             val target = spreads.getOrNull(pager.currentPage + step)?.indices?.first()
             if (target != null) {
-                feedback.comicPage()
-                jump(target, true)
+                pageTurnFeedbackJob?.cancel()
+                pageTurnFeedbackJob = jump(target, true, onSettled = feedback::comicPage)
             } else if (forward) nextChapter() else previousChapter()
             return
         }
@@ -893,20 +901,27 @@ fun ReaderSuccessContent(
         val adjacent = pages.indexOf(current) + step
         val remaining = list.layoutInfo.chapterEdgeScroll(current, pages.getOrNull(adjacent), forward)
         if (remaining != 0f) {
-            feedback.comicPage()
-            scope.launch { scrollContinuousBy(remaining) }
+            pageTurnFeedbackJob?.cancel()
+            pageTurnFeedbackJob = scope.launch {
+                scrollContinuousBy(remaining)
+                feedback.comicPage()
+            }
             return
         }
         val target = pages.getOrNull(adjacent)
-        if (target != null) feedback.comicPage()
         if (target == null) {
             if (forward) nextChapter(current) else previousChapter(current)
         } else if (!forward && list.layoutInfo.visibleItemsInfo.any {
                 it.key == target.key && it.offset >= list.layoutInfo.viewportStartOffset && it.offset + it.size <= list.layoutInfo.viewportEndOffset
             }) {
             // 上一页已完整可见，只变更选中页，避免将它向上滚动而让画面朝相反方向移动。
+            pageTurnFeedbackJob?.cancel()
+            feedback.comicPage()
             selectedContinuousKey = target.key
-        } else jump(adjacent, true)
+        } else {
+            pageTurnFeedbackJob?.cancel()
+            pageTurnFeedbackJob = jump(adjacent, true, onSettled = feedback::comicPage)
+        }
     }
     LaunchedEffect(pages, pendingChapter) {
         val uuid = pendingChapter ?: return@LaunchedEffect

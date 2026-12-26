@@ -14,6 +14,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.os.VibratorManager
 import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -81,7 +82,8 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     @OptIn(ExperimentalLayoutApi::class)
     @Composable override fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBarsIgnoringVisibility
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    override val supportsHaptics = true
+    override val supportsHaptics =
+        app.getSystemService(VibratorManager::class.java)?.defaultVibrator?.hasVibrator() == true
     override val supportsScreenOrientation = true
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())
     override fun batteryStatuses() = androidReaderBatteryStatuses(app)

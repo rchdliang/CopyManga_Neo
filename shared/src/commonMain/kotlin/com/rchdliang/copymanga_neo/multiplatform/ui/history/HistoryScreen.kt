@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialo
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
@@ -43,8 +44,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +113,7 @@ fun HistoryContent(
 ) {
     val kinds = BrowseHistoryKind.entries
     val pager = rememberPagerState { kinds.size }
-    val scope = rememberCoroutineScope()
+    val selectPage = rememberPagerSelection(pager)
     val currentKind = kinds[pager.currentPage]
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         TopAppBar(
@@ -145,7 +144,7 @@ fun HistoryContent(
                 kinds.forEachIndexed { index, kind ->
                     Tab(
                         selected = pager.currentPage == index,
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                        onClick = { selectPage(index) },
                         selectedContentColor = MaterialTheme.colorScheme.primary,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = {

@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
@@ -235,7 +235,7 @@ fun FavoritesContent(
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(visibleComics.map { it.comic.pathWord })
     BackHandler(enabled = uiState.isSelectionMode, isTransient = true, onBack = onExitSelectionMode)
     val pager = rememberPagerState(initialPage = uiState.selectedKind.ordinal) { FavoritesKind.entries.size }
-    PagerChangeHaptics(pager)
+    val selectPage = rememberPagerSelection(pager)
     val canSwitchKind = !uiState.isSelectionMode && !uiState.isDeleting
     val selectKind by rememberUpdatedState(onKindSelected)
     LaunchedEffect(pager, uiState.selectedKind, canSwitchKind) {
@@ -365,7 +365,7 @@ fun FavoritesContent(
                                 enabled = !uiState.isDeleting,
                                 wide = wide,
                                 modifier = Modifier.onPlaced { tabBounds[kind] = it.boundsInParent() },
-                                onClick = { scrollScope.launch { pager.animateScrollToPage(kind.ordinal) } }
+                                onClick = { selectPage(kind.ordinal) }
                             )
                         }
                     }

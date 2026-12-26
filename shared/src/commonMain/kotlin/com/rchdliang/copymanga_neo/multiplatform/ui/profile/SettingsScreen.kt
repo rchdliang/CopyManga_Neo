@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AnchoredSelectionMenu
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.SelectionMenuValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -198,17 +199,22 @@ internal fun SettingsPage(
                 val appPreferences: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
                         val showHaptics = LocalUiPlatform.current?.supportsHaptics == true
+                        val feedback = LocalAppHaptics.current
                         ProfileNavigationGroup(if (showHaptics) "外观与交互" else "外观") {
                             val appearanceCount = if (showHaptics) 4 else 3
                             ProfileListItem(
                                 Icons.Outlined.Palette, "主题", state.settings.themeMode.label,
                                 index = 0, count = appearanceCount, enabled = enabled, onClick = onOpenTheme
                             )
+                            val toggleSimplify: (Boolean) -> Unit = { next ->
+                                feedback.toggle(next)
+                                onSimplifyChineseChange(next)
+                            }
                             ProfileListItem(
                                 Icons.Outlined.SwapHoriz, "繁体简化",
                                 "由OpenCC提供简化能力",
                                 index = 1, count = appearanceCount, enabled = enabled,
-                                onClick = { onSimplifyChineseChange(!state.settings.simplifyChinese || !state.dictionaryReady) },
+                                onClick = { toggleSimplify(!state.settings.simplifyChinese || !state.dictionaryReady) },
                                 trailingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
@@ -226,7 +232,7 @@ internal fun SettingsPage(
                                         }
                                         Switch(
                                             checked = state.settings.simplifyChinese,
-                                            onCheckedChange = onSimplifyChineseChange,
+                                            onCheckedChange = toggleSimplify,
                                             enabled = enabled
                                         )
                                     }
@@ -234,15 +240,10 @@ internal fun SettingsPage(
                             )
                             val novelTextEnabled = enabled && state.settings.simplifyChinese
                             val novelTextChecked = state.settings.simplifyChinese && state.settings.simplifyNovelText
-                            ProfileListItem(
+                            ProfileSwitchItem(
                                 Icons.AutoMirrored.Outlined.MenuBook, "小说正文简化", "阅读和搜索轻小说时使用简体正文",
-                                index = 2, count = appearanceCount, enabled = novelTextEnabled,
-                                onClick = { onSimplifyNovelTextChange(!novelTextChecked) },
-                                modifier = Modifier.semantics {
-                                    role = Role.Switch
-                                    toggleableState = ToggleableState(novelTextChecked)
-                                },
-                                trailingContent = { Switch(novelTextChecked, onCheckedChange = null, enabled = novelTextEnabled) }
+                                index = 2, count = appearanceCount, checked = novelTextChecked, enabled = novelTextEnabled,
+                                onChange = onSimplifyNovelTextChange
                             )
                             if (showHaptics) {
                                 ProfileListItem(
@@ -340,11 +341,10 @@ internal fun SettingsPage(
                     ScreenOrientationSetting.entries, ScreenOrientationSetting::label, enabled, onOrientationChange,
                     fallbackLabel = ScreenOrientationSetting.fromName(reader.screenOrientation).label
                 )
-                ProfileListItem(
+                ProfileSwitchItem(
                     Icons.Outlined.ViewWeek, "每章首张单页", "双页布局下，每章第一张图单独显示",
-                    index = defaultCount - 1, count = defaultCount, enabled = enabled,
-                    onClick = { onFirstPageSingleChange(!reader.keepFirstPageSingle) },
-                    trailingContent = { Switch(reader.keepFirstPageSingle, onCheckedChange = null, enabled = enabled) }
+                    index = defaultCount - 1, count = defaultCount, checked = reader.keepFirstPageSingle, enabled = enabled,
+                    onChange = onFirstPageSingleChange
                 )
                 ProfileSectionTitle("轻小说插图")
                 ProfileSwitchItem(Icons.Outlined.VisibilityOff, "模糊插图预览", "预览防剧透", 0, 1,

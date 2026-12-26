@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import platform.CoreGraphics.*
 import platform.CoreFoundation.*
 import platform.ImageIO.*
+import platform.CoreHaptics.CHHapticEngine
 import platform.Foundation.*
 import platform.UIKit.*
 import platform.UniformTypeIdentifiers.*
@@ -58,7 +59,7 @@ class IosPlatformHost(
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
     override val supportedProxyModes = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT)
     override val supportsPredictiveBack = true
-    override val supportsHaptics = true
+    override val supportsHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
     override val supportsScreenOrientation get() = windowPolicy != null
     override fun batteryStatuses() = iosReaderBatteryStatuses()
     private val warnings = MutableStateFlow<List<String>>(emptyList())

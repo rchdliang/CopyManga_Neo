@@ -16,9 +16,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberSliderTicks
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
@@ -34,7 +33,7 @@ internal fun ReaderPageSlider(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val dragged by interactions.collectIsDraggedAsState()
-    val haptics = LocalHapticFeedback.current
+    val ticks = rememberSliderTicks()
     val last = (total - 1).coerceAtLeast(1)
     val enabled = total > 1
     ReaderSliderControl(
@@ -42,10 +41,10 @@ internal fun ReaderPageSlider(
         interactions = interactions, modifier = modifier.fillMaxWidth().testTag("reader-page-slider"),
         onValueChange = { raw ->
             val page = raw.roundToInt().coerceIn(0, last)
-            if (page != value.roundToInt()) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            ticks.move(value.roundToInt(), page)
             onChange(page.toFloat())
         },
-        onValueChangeFinished = onFinished,
+        onValueChangeFinished = { ticks.finish(); onFinished() },
         thumb = {
             Box {
                 SliderDefaults.Thumb(interactions, modifier = Modifier.testTag("reader-page-thumb"), enabled = enabled)

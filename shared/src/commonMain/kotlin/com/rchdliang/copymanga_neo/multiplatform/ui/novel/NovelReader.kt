@@ -81,8 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberSliderTicks
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -794,7 +793,7 @@ private fun NovelReaderBody(
         }
     }
     if (seek) {
-        val haptics = LocalHapticFeedback.current
+        val ticks = rememberSliderTicks()
         val initialProgress = rememberSaveable { fraction }
         val progressSlider = rememberSliderState(initialProgress)
         if (LocalRouteActive.current) AppAlertDialog(
@@ -806,11 +805,10 @@ private fun NovelReaderBody(
                     Slider(
                         state = progressSlider,
                         onValueChange = { next ->
-                            if ((next * 100).roundToInt() != (progressSlider.value * 100).roundToInt()) {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                            }
+                            ticks.move((progressSlider.value * 100).roundToInt(), (next * 100).roundToInt())
                             progressSlider.value = next
                         },
+                        onValueChangeFinished = ticks::finish,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "本卷阅读进度" }
                     )
                 }

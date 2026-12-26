@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -217,10 +218,11 @@ private fun WebRoutesPanel(state: NetworkSettingsUiState, viewModel: NetworkSett
         if (draft.discoveredAt > 0) NetworkHint("上次获取：${formattedReadingDate(draft.discoveredAt)}")
         if (state.dirty) NetworkHint("保存后可获取线路")
         OutlinedButton(onClick = viewModel::discover, enabled = enabled && !state.dirty) { Text("获取线路") }
+        val feedback = LocalAppHaptics.current
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
                 value = draft.autoDiscover, enabled = enabled, role = Role.Switch,
-                onValueChange = { checked -> viewModel.edit { it.copy(autoDiscover = checked) } }
+                onValueChange = { checked -> feedback.toggle(checked); viewModel.edit { it.copy(autoDiscover = checked) } }
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)

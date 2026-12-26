@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
-import kotlinx.coroutines.launch
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
@@ -318,14 +318,14 @@ internal fun ColumnScope.NovelReaderSettings(
     onPreferences: (NovelReaderPreferences) -> Unit
 ) {
     val pager = rememberPagerState { 2 }
-    val scope = rememberCoroutineScope()
+    val selectPage = rememberPagerSelection(pager, animated = false)
     val typeScroll = rememberLazyListState()
     val readScroll = rememberLazyListState()
     PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = Color.Transparent) {
         listOf("排版", "阅读").forEachIndexed { index, title ->
             Tab(
                 selected = pager.currentPage == index,
-                onClick = { scope.launch { pager.scrollToPage(index) } },
+                onClick = { selectPage(index) },
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = { Text(title) }

@@ -1,6 +1,6 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
-import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
 
 import androidx.compose.animation.core.Animatable
@@ -124,7 +124,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,7 +153,6 @@ import com.rchdliang.copymanga_neo.domain.model.NovelReadingVolume
 import com.rchdliang.copymanga_neo.domain.model.NovelSection
 import com.rchdliang.copymanga_neo.domain.reading.novelImagePanLimits
 import com.rchdliang.copymanga_neo.multiplatform.ui.reader.readerImageData
-import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 /** 正文、分页与图集共用原地址/本地缓存；预览只读取本地示例图。 */
@@ -359,10 +357,9 @@ internal fun NovelReaderGallery(
         initialPage = images.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0),
         pageCount = { images.size }
     )
-    PagerChangeHaptics(pager, LocalAppHaptics.current::novelPage)
+    val selectPage = rememberPagerSelection(pager, immediate = false, onChange = LocalAppHaptics.current::novelPage)
     val page = pager.currentPage.coerceIn(images.indices)
     val selected = images[page]
-    val scope = rememberCoroutineScope()
     val motion = remember { Animatable(if (source == null) 1f else 0f) }
     var galleryLayout by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var thumbnailBounds by remember { mutableStateOf<Rect?>(null) }
@@ -467,8 +464,8 @@ internal fun NovelReaderGallery(
                         NovelGalleryToolbar(
                             title = metadataText(selected.name.ifBlank { "插图 ${page + 1}" }),
                             page = page, count = images.size, saving = saving, onDismiss = requestClose,
-                            onPrevious = { scope.launch { pager.animateScrollToPage(page - 1) } },
-                            onNext = { scope.launch { pager.animateScrollToPage(page + 1) } },
+                            onPrevious = { selectPage(page - 1) },
+                            onNext = { selectPage(page + 1) },
                             onSave = { onSave(selected) },
                             modifier = Modifier.widthIn(max = 406.dp).fillMaxWidth()
                         )

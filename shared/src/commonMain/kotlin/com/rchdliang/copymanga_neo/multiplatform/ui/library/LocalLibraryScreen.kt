@@ -8,9 +8,8 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReadingHistoryRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmRemovalDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.TabContentPager
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.rememberPagerSelection
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,7 +108,7 @@ fun LocalLibraryContent(
         (state.history + state.bookmarks).filter { it.kind == "comic" }.map { it.path })
     val pager = rememberPagerState { 2 }
     val currentTime by rememberCommentMoment()
-    val scope = rememberCoroutineScope()
+    val selectPage = rememberPagerSelection(pager, animated = false)
     var kind by rememberSaveable { mutableStateOf("") }
     var clear by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<Pair<LocalReadingRecord, Boolean>?>(null) }
@@ -152,7 +151,7 @@ fun LocalLibraryContent(
                     ).forEachIndexed { index, entry ->
                         val selected = pager.currentPage == index
                         Tab(
-                            selected = selected, onClick = { scope.launch { pager.scrollToPage(index) } },
+                            selected = selected, onClick = { selectPage(index) },
                             text = {
                                 LabelWithPill(entry.first, entry.second.toString(),
                                     style = MaterialTheme.typography.labelLarge,
