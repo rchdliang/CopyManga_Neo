@@ -19,7 +19,9 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -214,6 +216,7 @@ class HomeCompactLayoutUiTest {
     @Test
     fun tabletHomeKeepsStandardHorizontalPaddingAndTypography() =
         runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            var profileClicks = 0
             setContent {
                 CompositionLocalProvider(
                     LocalDensity provides Density(1f),
@@ -229,7 +232,8 @@ class HomeCompactLayoutUiTest {
                                 ),
                                 onComicClick = {},
                                 onNavigateToSearch = {},
-                                onRefresh = {}
+                                onRefresh = {},
+                                onNavigateToProfile = { profileClicks++ }
                             )
                         }
                     }
@@ -247,11 +251,17 @@ class HomeCompactLayoutUiTest {
                 .getBoundsInRoot()
             assertEquals(24f, homeTitleBounds.left.value, 0.5f)
 
+            val avatarBounds = onNodeWithContentDescription("用户头像", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
             val searchBarBounds = onNode(hasClickAction() and hasText("搜索 & 探索"))
                 .assertIsDisplayed()
                 .getBoundsInRoot()
-            assertEquals(1256f, searchBarBounds.right.value, 0.5f)
+            assertTrue(avatarBounds.right.value <= 1256.5f && avatarBounds.left > searchBarBounds.right)
+            assertEquals(1204f, searchBarBounds.right.value, 0.5f)
             assertEquals(340f, searchBarBounds.width.value, 0.5f)
+            onNodeWithContentDescription("用户头像").performClick()
+            assertEquals(1, profileClicks)
 
             val layouts = mutableListOf<TextLayoutResult>()
             onNodeWithText(firstTitle, useUnmergedTree = true)
@@ -299,5 +309,67 @@ class HomeCompactLayoutUiTest {
                 cardBounds.top.value - dayBounds.bottom.value >= 10f,
                 "Expected gap >= 10dp between period group and cards, got ${cardBounds.top - dayBounds.bottom}"
             )
+        }
+
+    @Test
+    fun phoneHomeCollapsesSearchBarOnScrollDownAndReappearsOnScrollUp() =
+        runSkikoComposeUiTest(size = Size(384f, 520f)) {
+            var searchClicks = 0
+            var touchSlop = 0f
+            setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalInspectionMode provides true
+                ) {
+                    touchSlop = LocalViewConfiguration.current.touchSlop
+                    CopyManga_NeoTheme(dynamicColor = false) {
+                        Surface {
+                            HomeContent(
+                                uiState = HomeUiState(
+                                    recComicList = sampleComics,
+                                    hotComics = sampleComics,
+                                    newComics = sampleComics,
+                                    finishComics = sampleComics,
+                                    filterReady = true,
+                                    readyShelves = HomeShelf.entries.toSet()
+                                ),
+                                onComicClick = {},
+                                onNavigateToSearch = { searchClicks++ },
+                                onRefresh = {}
+                            )
+                        }
+                    }
+                }
+            }
+
+            val searchNode = onNode(hasClickAction() and hasText("搜索 & 探索"))
+            val initialBounds = searchNode.assertIsDisplayed().getBoundsInRoot()
+            assertEquals(8f, initialBounds.top.value, 0.5f)
+
+            val page = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            // 向下浏览：先收起搜索栏，再继续滚动内容。
+            page.performTouchInput {
+                down(center)
+                moveBy(Offset(0f, -(touchSlop + 220f)))
+                advanceEventTime(300L)
+                up()
+            }
+            mainClock.advanceTimeBy(300L)
+            waitForIdle()
+            searchNode.assertIsNotDisplayed()
+
+            // 在页面中部轻微上滑：不需要回到顶部，搜索栏立即重新出现并可点击。
+            page.performTouchInput {
+                down(center)
+                moveBy(Offset(0f, touchSlop + 90f))
+                advanceEventTime(300L)
+                up()
+            }
+            mainClock.advanceTimeBy(300L)
+            waitForIdle()
+            val reappearedBounds = searchNode.assertIsDisplayed().getBoundsInRoot()
+            assertEquals(initialBounds.top.value, reappearedBounds.top.value, 1f)
+            searchNode.performClick()
+            assertEquals(1, searchClicks)
         }
 }

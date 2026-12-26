@@ -9,15 +9,32 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.explore.RankPeriodButtonGroup
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalRailTransition
 import com.rchdliang.copymanga_neo.multiplatform.app.LocalStartupTrace
+import com.rchdliang.copymanga_neo.multiplatform.app.NavigationAvatar
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
 import com.rchdliang.copymanga_neo.multiplatform.app.startupLayout
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -37,6 +54,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -46,6 +64,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppAlertDialog
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -53,12 +72,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.rememberTopAppBarState
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ExpressivePullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,6 +127,9 @@ fun HomeScreen(
     onNavigateToDownloads: () -> Unit = {},
     onNavigateToTopic: (String, String) -> Unit = { _, _ -> },
     onNavigateToNovel: (String?) -> Unit = {},
+    loggedIn: Boolean = false,
+    avatar: String? = null,
+    onNavigateToProfile: () -> Unit = {},
 ) {
     val startupTrace = LocalStartupTrace.current
     val finishComposition = startupTrace.begin("home_screen_compose")
@@ -149,7 +174,10 @@ fun HomeScreen(
         onRankAudienceSelected = viewModel::selectRankAudience,
         onRankPeriodSelected = viewModel::selectRankPeriod,
         onRetryAfterRisk = viewModel::retryAfterRiskControl,
-        onNavigateToDownloads = onNavigateToDownloads
+        onNavigateToDownloads = onNavigateToDownloads,
+        loggedIn = loggedIn,
+        avatar = avatar,
+        onNavigateToProfile = onNavigateToProfile
     )
     finishComposition?.invoke()
 }
@@ -188,6 +216,7 @@ private fun HomeRiskControlDialog(
 /**
  * 首页纯 UI 内容，便于 Preview 在不创建 Hilt ViewModel 的情况下展示完整页面。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalMaterial3ExpressiveApi
 @Composable
 fun HomeContent(
@@ -208,7 +237,10 @@ fun HomeContent(
     novels: HomeNovelUiState = HomeNovelUiState(loading = false),
     onNovelRetry: () -> Unit = {},
     onNovelClick: (String) -> Unit = {},
-    onMoreNovels: () -> Unit = {}
+    onMoreNovels: () -> Unit = {},
+    loggedIn: Boolean = false,
+    avatar: String? = null,
+    onNavigateToProfile: () -> Unit = {}
 ) {
     val trace = LocalStartupTrace.current
     val finishContent = trace.begin("home_content_compose")
@@ -239,6 +271,83 @@ fun HomeContent(
     val compact = isCompactComicWindow(windowWidth)
     val wide = LocalRailTransition.current != null || windowWidth >= 840.dp
     val outerHorizontalPadding = homeOuterPadding(compact, wide)
+    val showRiskEmpty = uiState.riskControl != null && !uiState.hasComics && novels.books.isEmpty()
+    val showErrorEmpty = uiState.error != null && !uiState.hasComics && novels.books.isEmpty()
+    val collapsibleHeader = !wide && !showRiskEmpty && !showErrorEmpty
+    val headerBarState = rememberTopAppBarState()
+    val headerScope = rememberCoroutineScope()
+    var headerSnapJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(collapsibleHeader) {
+        if (!collapsibleHeader) {
+            headerSnapJob?.cancel()
+            headerBarState.heightOffset = 0f
+        }
+    }
+    val headerScroll = remember(headerBarState, pageScroll, headerScope) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val limit = headerBarState.heightOffsetLimit
+                if (limit == 0f || available.y == 0f) return Offset.Zero
+                if (available.y < 0f && pageScroll.maxValue == 0) return Offset.Zero
+                headerSnapJob?.cancel()
+                val previous = headerBarState.heightOffset
+                val next = previous + available.y
+                headerBarState.heightOffset = next
+                return Offset(0f, headerBarState.heightOffset - previous)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                val limit = headerBarState.heightOffsetLimit
+                val offset = headerBarState.heightOffset
+                if (limit == 0f || offset == 0f || offset == limit) return Velocity.Zero
+                val target = when {
+                    pageScroll.value == 0 -> 0f
+                    available.y > 0f || consumed.y > 0f -> 0f
+                    available.y < 0f || consumed.y < 0f -> limit
+                    offset < limit * 0.5f -> limit
+                    else -> 0f
+                }
+                headerSnapJob?.cancel()
+                headerSnapJob = headerScope.launch {
+                    animate(
+                        initialValue = offset,
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = 180)
+                    ) { value, _ ->
+                        headerBarState.heightOffset = value
+                    }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val compactHeader: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .padding(
+                    start = outerHorizontalPadding,
+                    end = outerHorizontalPadding,
+                    top = if (compact) 8.dp else 12.dp,
+                    bottom = if (compact) 6.dp else 12.dp
+                )
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+        ) {
+            SearchEntryBar(
+                onClick = onNavigateToSearch,
+                compact = compact,
+                modifier = Modifier.weight(1f)
+            )
+            HomeAvatarButton(
+                loggedIn = loggedIn,
+                avatar = avatar,
+                onClick = onNavigateToProfile,
+                size = if (compact) 40.dp else 44.dp
+            )
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize().startupLayout(trace, "home")) {
         if (wide) {
@@ -259,26 +368,24 @@ fun HomeContent(
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                SearchEntryBar(
-                    onClick = onNavigateToSearch,
-                    compact = false,
-                    barHeight = 42.dp,
-                    modifier = Modifier.width(340.dp)
-                )
-            }
-        } else {
-            SearchEntryBar(
-                onClick = onNavigateToSearch,
-                compact = compact,
-                modifier = Modifier
-                    .padding(
-                        start = outerHorizontalPadding,
-                        end = outerHorizontalPadding,
-                        top = if (compact) 8.dp else 12.dp,
-                        bottom = if (compact) 6.dp else 12.dp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SearchEntryBar(
+                        onClick = onNavigateToSearch,
+                        compact = false,
+                        barHeight = 42.dp,
+                        modifier = Modifier.width(340.dp)
                     )
-                    .fillMaxWidth()
-            )
+                    HomeAvatarButton(
+                        loggedIn = loggedIn,
+                        avatar = avatar,
+                        onClick = onNavigateToProfile,
+                        size = 40.dp
+                    )
+                }
+            }
         }
 
         ExpressivePullToRefreshBox(
@@ -286,8 +393,20 @@ fun HomeContent(
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize()
         ) {
-            when {
-                uiState.riskControl != null && !uiState.hasComics && novels.books.isEmpty() -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (collapsibleHeader) Modifier.nestedScroll(headerScroll) else Modifier)
+            ) {
+                if (!wide) {
+                    HomeCollapsibleHeader(
+                        headerBarState = headerBarState,
+                        showDivider = { collapsibleHeader && pageScroll.value > 0 },
+                        content = compactHeader
+                    )
+                }
+                when {
+                    showRiskEmpty -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -324,7 +443,7 @@ fun HomeContent(
                     }
                 }
 
-                uiState.error != null && !uiState.hasComics && novels.books.isEmpty() -> {
+                showErrorEmpty -> {
                     val errorMsg = uiState.error
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -561,10 +680,55 @@ fun HomeContent(
                         }
                     }
                 }
+                }
             }
         }
     }
     finishContent?.invoke()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeCollapsibleHeader(
+    headerBarState: TopAppBarState,
+    showDivider: () -> Boolean,
+    content: @Composable () -> Unit
+) {
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val bar = measurable.measure(constraints)
+                val offset = headerBarState.heightOffset.roundToInt().coerceIn(-bar.height, 0)
+                val visibleHeight = bar.height + offset
+                layout(bar.width, visibleHeight) {
+                    if (visibleHeight > 0) bar.placeRelative(0, offset)
+                }
+            }
+            .onSizeChanged { headerBarState.heightOffsetLimit = -it.height.toFloat() }
+            .drawWithContent {
+                drawContent()
+                if (showDivider()) {
+                    val alpha = (1f - headerBarState.collapsedFraction).coerceIn(0f, 1f) * 0.5f
+                    if (alpha > 0f) {
+                        val strokeWidth = 0.5.dp.toPx()
+                        drawLine(
+                            color = dividerColor.copy(alpha = alpha),
+                            start = Offset(0f, size.height - strokeWidth / 2f),
+                            end = Offset(size.width, size.height - strokeWidth / 2f),
+                            strokeWidth = strokeWidth
+                        )
+                    }
+                }
+            }
+            .graphicsLayer {
+                alpha = (1f - headerBarState.collapsedFraction).coerceIn(0f, 1f)
+            }
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -600,6 +764,34 @@ private fun SearchEntryBar(
         }
     }
     finishSearch?.invoke()
+}
+
+@Composable
+private fun HomeAvatarButton(
+    loggedIn: Boolean,
+    avatar: String?,
+    onClick: () -> Unit,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val hasPhoto = loggedIn && !avatar.isNullOrBlank()
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier.size(size)
+    ) {
+        NavigationAvatar(
+            loggedIn = loggedIn,
+            avatar = avatar,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (hasPhoto) {
+                Modifier.fillMaxSize().clip(CircleShape)
+            } else {
+                Modifier.padding(6.dp).fillMaxSize()
+            }
+        )
+    }
 }
 
 /** 漫画、小说和专题共用分区表面与内容留白。 */

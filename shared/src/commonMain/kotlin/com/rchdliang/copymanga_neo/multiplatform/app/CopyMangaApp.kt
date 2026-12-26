@@ -394,13 +394,20 @@ fun CopyMangaApp(
                                                 MainNavigationShell(navigation.tab, navigation::select, loggedIn, avatar, shelfUpdates) {
                                                     MainTabContent(navigation) { tab ->
                                                         stateHolder.SaveableStateProvider("tab:${tab.name}") {
-                                                            RouteContent(AppRoute("tab", "tab:${tab.name}"), navigation, repositories, platforms, models, favorites) { if (!shellDrawn) shellDrawn = true }
+                                                            RouteContent(
+                                                                AppRoute("tab", "tab:${tab.name}"),
+                                                                navigation, repositories, platforms, models, favorites,
+                                                                loggedIn = loggedIn, avatar = avatar
+                                                            ) { if (!shellDrawn) shellDrawn = true }
                                                         }
                                                     }
                                                 }
                                             }
                                         } else stateHolder.SaveableStateProvider(route.id) {
-                                            RouteContent(route, navigation, repositories, platforms, models, favorites) { if (!shellDrawn) shellDrawn = true }
+                                            RouteContent(
+                                                route, navigation, repositories, platforms, models, favorites,
+                                                loggedIn = loggedIn, avatar = avatar
+                                            ) { if (!shellDrawn) shellDrawn = true }
                                         }
                                     }
                                 }
@@ -556,8 +563,8 @@ private fun MainNavigationRail(
         val density = LocalDensity.current
         val labelHeight = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
         val itemHeight = maxOf(80.dp, 48.dp + labelHeight)
-        // 正常高度保留头像、展开按钮和标准留白；紧凑高度只保留导航与最小边距。
-        val reservedHeight = if (canExpand) 248.dp else 16.dp
+        // 正常高度保留展开按钮和标准留白；紧凑高度只保留导航与最小边距。
+        val reservedHeight = if (canExpand) 160.dp else 16.dp
         val visibleCount = with(density) {
             navigationRailVisibleCount(MainTab.entries.size,
                 (maxHeight - reservedHeight).roundToPx(), itemHeight.roundToPx())
@@ -588,15 +595,10 @@ private fun MainNavigationRail(
                 modalScrimColor = WideNavigationRailDefaults.colors().modalScrimColor,
                 modalContentColor = WideNavigationRailDefaults.colors().modalContentColor
             ),
-            contentPadding = if (canExpand) PaddingValues(top = 60.dp, bottom = 44.dp) else PaddingValues(vertical = 8.dp),
+            contentPadding = if (canExpand) PaddingValues(top = 14.dp, bottom = 36.dp) else PaddingValues(vertical = 8.dp),
             header = if (canExpand) {
                 {
                     Column(Modifier.padding(start = if (landscapePhone && !railExpanded) 16.dp else 24.dp)) {
-                        NavigationAvatar(
-                            loggedIn = loggedIn, avatar = avatar,
-                            modifier = Modifier.size(48.dp).clickable { onSelect(MainTab.PROFILE) }.padding(6.dp).clip(CircleShape)
-                        )
-                        Spacer(Modifier.height(8.dp))
                         IconButton(
                             modifier = Modifier.semantics { stateDescription = if (railExpanded) "已展开" else "已折叠" },
                             onClick = { scope.launch { if (railExpanded) rail.collapse() else rail.expand() } }
@@ -665,7 +667,17 @@ private fun TabIcon(tab: MainTab, selected: Boolean, updates: Int) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RouteContent(route: AppRoute, nav: AppNavigation, r: AppRepositories, p: AppPlatforms, models: RouteModels, favorites: FavoritesViewModel, onDrawn: () -> Unit) {
+private fun RouteContent(
+    route: AppRoute,
+    nav: AppNavigation,
+    r: AppRepositories,
+    p: AppPlatforms,
+    models: RouteModels,
+    favorites: FavoritesViewModel,
+    loggedIn: Boolean = false,
+    avatar: String? = null,
+    onDrawn: () -> Unit
+) {
     // 导航容器空帧不算主页就绪；目的页面真正绘制后才启动非首屏预热。
     Box(Modifier.fillMaxSize().drawWithContent { drawContent(); onDrawn() }) {
         val coverMenu: BookCoverMenu = { title, source, refresh, dismiss ->
@@ -673,7 +685,7 @@ private fun RouteContent(route: AppRoute, nav: AppNavigation, r: AppRepositories
                 models.get(route.id, "cover-image-actions") { ReaderImageActionsViewModel(r.images, it) }, p.reader)
         }
         CompositionLocalProvider(LocalBookCoverMenu provides coverMenu) {
-            RouteDestination(route, nav, r, p, models, favorites)
+            RouteDestination(route, nav, r, p, models, favorites, loggedIn = loggedIn, avatar = avatar)
         }
     }
 }
@@ -688,7 +700,16 @@ internal fun AppNavigation.openTopic(topic: ComicTopic) = open(AppRoute("explore
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppRepositories, p: AppPlatforms, models: RouteModels, favorites: FavoritesViewModel) {
+private fun RouteDestination(
+    route: AppRoute,
+    nav: AppNavigation,
+    r: AppRepositories,
+    p: AppPlatforms,
+    models: RouteModels,
+    favorites: FavoritesViewModel,
+    loggedIn: Boolean = false,
+    avatar: String? = null
+) {
     val profile = { nav.select(MainTab.PROFILE) }
     val toast = LocalToastHost.current
     val back = { nav.back(); Unit }
@@ -769,7 +790,10 @@ private fun RouteDestination(route: AppRoute, nav: AppNavigation, r: AppReposito
                 onNavigateToExplore = nav::explore,
                 onNavigateToDownloads = { nav.select(MainTab.DOWNLOADS) },
                 onNavigateToTopic = { path, title -> nav.openTopic(ComicTopic(path, title, null, null)) },
-                onNavigateToNovel = { nav.novel(it) })
+                onNavigateToNovel = { nav.novel(it) },
+                loggedIn = loggedIn,
+                avatar = avatar,
+                onNavigateToProfile = profile)
             MainTab.FAVORITES -> FavoritesScreen(favorites, nav::comic, profile, onDiscover = { if (favorites.uiState.value.selectedKind == FavoritesKind.NOVEL) nav.novel() else nav.open(AppRoute("search")) }) { nav.novel(it) }
             MainTab.DOWNLOADS -> DownloadsScreen(onComicClick = nav::comic, onDiscover = { nav.open(AppRoute("search")) },
                 viewModel = models.downloads(r), exportViewModel = export(),
