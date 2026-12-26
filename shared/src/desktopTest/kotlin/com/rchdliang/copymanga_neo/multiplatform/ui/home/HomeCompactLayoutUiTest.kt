@@ -3,6 +3,7 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.home
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.rchdliang.copymanga_neo.domain.model.Author
 import com.rchdliang.copymanga_neo.domain.model.ComicSummary
+import com.rchdliang.copymanga_neo.domain.model.NovelBook
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,6 +101,47 @@ class HomeCompactLayoutUiTest {
             authorAlias = null
         )
     )
+
+    @Test
+    fun insertedBooksMoveExistingCardsWithoutChangingRowHeight() =
+        runSkikoComposeUiTest(size = Size(384f, 854f)) {
+            val inserted = mutableStateOf(false)
+            val books = sampleComics.take(3)
+            val newBook = sampleComics.last()
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f), LocalInspectionMode provides true) {
+                    CopyManga_NeoTheme(dynamicColor = false) {
+                        val comics = if (inserted.value) listOf(newBook) + books else books
+                        HomeContent(
+                            uiState = HomeUiState(recComicList = comics, filterReady = true),
+                            novels = HomeNovelUiState(
+                                books = comics.map { NovelBook(it.pathWord, "小说" + it.name, "", emptyList()) },
+                                loading = false
+                            ),
+                            onComicClick = {}, onNavigateToSearch = {}, onRefresh = {}
+                        )
+                    }
+                }
+            }
+            fun card(title: String) = onNode(hasClickAction() and hasText(title)).getBoundsInRoot()
+            val titles = listOf(books.first().name, "小说" + books.first().name)
+            val before = titles.map { card(it) }
+            mainClock.autoAdvance = false
+            runOnIdle { inserted.value = true }
+            mainClock.advanceTimeBy(96)
+            val during = titles.map { card(it) }
+            mainClock.advanceTimeBy(220)
+            val after = titles.map { card(it) }
+            for (i in titles.indices) {
+                assertTrue(before[i].left < during[i].left && during[i].left < after[i].left,
+                    "Expected a slide for ${titles[i]}: ${before[i]} -> ${during[i]} -> ${after[i]}")
+                assertEquals(before[i].top, during[i].top)
+                assertEquals(before[i].top, after[i].top)
+                assertEquals(before[i].height, after[i].height)
+            }
+            assertEquals(before.first().left, card(newBook.name).left)
+            assertEquals(before.last().left, card("小说" + newBook.name).left)
+        }
 
     @Test
     fun verticalRoundTripKeepsRecommendedRowPosition() = runSkikoComposeUiTest(size = Size(384f, 520f)) {

@@ -20,6 +20,7 @@ import com.rchdliang.copymanga_neo.multiplatform.app.NavigationAvatar
 import com.rchdliang.copymanga_neo.multiplatform.app.startupDraw
 import com.rchdliang.copymanga_neo.multiplatform.app.startupLayout
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteLaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -92,15 +93,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1214,6 +1218,57 @@ private fun KeepRowStart(state: LazyListState, firstKey: String?) {
     }
 }
 
+// 一行共用一个进度。只在数据变化时取上次布局的可见位置，不订阅滚动过程。
+private class RowInsertion(val offsets: List<Int?>) {
+    val progress = Animatable(0f)
+    var finished by mutableStateOf(false)
+}
+
+@Composable
+private fun <T> rememberRowInsertion(
+    state: LazyListState, books: List<T>, key: (T) -> String
+): RowInsertion? {
+    val direction = LocalLayoutDirection.current
+    val insertion = remember(state, books, direction) {
+        Snapshot.withoutReadObservation {
+            // 横滑后由 LazyRow 保持锚点，避免与用户手势争夺位置。
+            if (state.isScrollInProgress || state.firstVisibleItemIndex != 0 ||
+                state.firstVisibleItemScrollOffset != 0 || books.isEmpty()
+            ) return@withoutReadObservation null
+            val layout = state.layoutInfo
+            val old = layout.visibleItemsInfo
+            val first = old.firstOrNull() ?: return@withoutReadObservation null
+            val stride = first.size + layout.mainAxisItemSpacing
+            if (stride <= 0) return@withoutReadObservation null
+            val slots = (layout.viewportEndOffset - layout.afterContentPadding - first.offset + stride - 1) / stride
+            val count = minOf(books.size, slots.coerceAtLeast(0))
+            val step = if (direction == LayoutDirection.Ltr) stride else -stride
+            val offsets = List(count) { index ->
+                val id = key(books[index])
+                old.firstOrNull { it.key == id }?.let { (it.index - index) * step }
+            }
+            if (null in offsets) RowInsertion(offsets) else null
+        }
+    } ?: return null
+    LaunchedEffect(insertion) {
+        insertion.progress.animateTo(1f, tween(190))
+        insertion.finished = true
+    }
+    return insertion.takeUnless { it.finished }
+}
+
+// null 表示新作品，先让旧卡让位再淡入。结束后去掉临时图层。
+private fun Modifier.homeCardInsertion(insertion: RowInsertion?, index: Int): Modifier {
+    if (insertion == null || index !in insertion.offsets.indices) return this
+    val offset = insertion.offsets[index]
+    if (offset == 0) return this
+    return graphicsLayer {
+        val progress = insertion.progress.value
+        if (offset == null) alpha = ((progress - 0.2f) / 0.8f).coerceIn(0f, 1f)
+        else translationX = offset * (1f - progress)
+    }
+}
+
 @Composable
 private fun ComicGrid(
     comics: List<ComicSummary>,
@@ -1230,6 +1285,7 @@ private fun ComicGrid(
     state: LazyListState = rememberLazyListState()
 ) {
     KeepRowStart(state, comics.firstOrNull()?.pathWord)
+    val insertion = rememberRowInsertion(state, comics) { it.pathWord }
     // 首次加载只有一屏静态占位，不建立嵌套懒列表；真实内容仍保留原 LazyRow 和滚动状态。
     if (comics.isEmpty() && placeholderCount > 0) {
         HomePlaceholderRow(
@@ -1264,7 +1320,7 @@ private fun ComicGrid(
                 showExpandedCoverLabels = false,
                 compactOverlay = compactOverlay,
                 onClick = { onComicClick(comic.pathWord) },
-                modifier = Modifier.width(cardWidth)
+                modifier = Modifier.width(cardWidth).homeCardInsertion(insertion, index)
             )
         }
         items(placeholderCount, key = { "placeholder-$it" }) {
@@ -1566,6 +1622,7 @@ private fun HomeNovelSection(
     compact: Boolean = false
 ) {
     KeepRowStart(listState, state.books.firstOrNull()?.path)
+    val insertion = rememberRowInsertion(listState, state.books) { it.path }
     val sectionHorizontalPadding = homeSectionHorizontalPadding(compact)
     val rowContentPadding = PaddingValues(horizontal = sectionHorizontalPadding)
     HomeSectionContainer(compact = compact) {
@@ -1593,11 +1650,12 @@ private fun HomeNovelSection(
                     horizontalArrangement = Arrangement.spacedBy(cardSpacing),
                     modifier = Modifier
                 ) {
-                    items(state.books, key = { it.path }) { book ->
+                    itemsIndexed(state.books, key = { _, book -> book.path }) { index, book ->
                         NovelTransitionCard(
                             book = book, source = "home", showExpandedCoverLabels = false,
                             compactOverlay = compactCard,
-                            modifier = Modifier.width(width), onClick = { onOpen(book.path) })
+                            modifier = Modifier.width(width).homeCardInsertion(insertion, index),
+                            onClick = { onOpen(book.path) })
                     }
                 }
             }
