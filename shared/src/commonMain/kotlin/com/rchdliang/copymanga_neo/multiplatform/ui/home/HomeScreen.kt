@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.home
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
@@ -806,7 +808,7 @@ private fun HomeComicSection(
         )
         if (paging?.error != null) {
             TextButton(
-                onClick = { if (shelf != null) onLoadMore(shelf, false) },
+                onClick = loadingAction { if (shelf != null) onLoadMore(shelf, false) },
                 modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
             ) {
                 Text("${paging.error}，点击重试", color = MaterialTheme.colorScheme.primary)
@@ -949,7 +951,7 @@ private fun HomeTopicsSection(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (paging.isLoading) LoadingIndicator(Modifier.size(28.dp))
-                    else TextButton(onClick = onLoadMore) {
+                    else TextButton(onClick = loadingAction(onLoadMore)) {
                         Text("${paging.error}，重试", color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -1352,7 +1354,7 @@ private fun HomeNovelSection(
         }
         if (state.error != null) {
             TextButton(
-                onClick = onRetry,
+                onClick = loadingAction(onRetry),
                 modifier = Modifier.padding(horizontal = sectionHorizontalPadding)
             ) {
                 Text("${state.error}，点击重试", color = MaterialTheme.colorScheme.primary)

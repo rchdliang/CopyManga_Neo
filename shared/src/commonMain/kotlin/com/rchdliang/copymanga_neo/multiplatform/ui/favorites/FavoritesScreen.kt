@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.favorites
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MetadataPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.AppMultiSelectionMenu
@@ -232,6 +235,7 @@ fun FavoritesContent(
     com.rchdliang.copymanga_neo.multiplatform.ui.components.ComicPreloadEffect(visibleComics.map { it.comic.pathWord })
     BackHandler(enabled = uiState.isSelectionMode, isTransient = true, onBack = onExitSelectionMode)
     val pager = rememberPagerState(initialPage = uiState.selectedKind.ordinal) { FavoritesKind.entries.size }
+    PagerChangeHaptics(pager)
     val canSwitchKind = !uiState.isSelectionMode && !uiState.isDeleting
     val selectKind by rememberUpdatedState(onKindSelected)
     LaunchedEffect(pager, uiState.selectedKind, canSwitchKind) {
@@ -463,7 +467,7 @@ fun FavoritesContent(
                                 if (uiState.novelsLoadingMore) {
                                     LoadingIndicator(Modifier.size(28.dp))
                                 } else {
-                                    FilledTonalButton(onClick = onMoreNovels) {
+                                    FilledTonalButton(onClick = loadingAction(onMoreNovels)) {
                                         Text("继续加载", color = MaterialTheme.colorScheme.onSecondaryContainer)
                                     }
                                 }
@@ -544,7 +548,7 @@ fun FavoritesContent(
                                                 if (uiState.novelsLoadingMore) LoadingIndicator(
                                                     Modifier.size(28.dp)
                                                 )
-                                                else TextButton(onClick = onRetryMoreNovels) {
+                                                else TextButton(onClick = loadingAction(onRetryMoreNovels)) {
                                                     Text(
                                                         "加载更多失败，点击重试",
                                                         color = MaterialTheme.colorScheme.primary
@@ -942,7 +946,7 @@ private fun ErrorContent(error: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
-        FilledTonalButton(onClick = onRetry) {
+        FilledTonalButton(onClick = loadingAction(onRetry)) {
             Text(
                 "重试",
                 color = MaterialTheme.colorScheme.onSecondaryContainer

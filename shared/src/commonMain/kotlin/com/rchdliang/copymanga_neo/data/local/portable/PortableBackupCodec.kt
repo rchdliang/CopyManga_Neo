@@ -87,6 +87,7 @@ object PortableBackupCodec {
         put("format", "copymanga-neo-settings"); put("version", 2)
         put("settings", buildJsonObject {
             put("themeMode", value.settings.themeMode.name)
+            put("haptics", storageJson.encodeToJsonElement(HapticSettings.serializer(), value.settings.haptics))
             put("predictiveBackEnabled", value.settings.predictiveBackEnabled)
             put("wifiOnlyDownloads", value.settings.wifiOnlyDownloads)
             put("blurNovelIllustrationPreviews", value.settings.blurNovelIllustrationPreviews)
@@ -138,6 +139,8 @@ object PortableBackupCodec {
             simplifyChinese = if ("simplifyChinese" in app) app.boolean("simplifyChinese") else false,
             simplifyNovelText = if ("simplifyNovelText" in app) app.boolean("simplifyNovelText") else true,
             commentsEnabled = if ("commentsEnabled" in app) app.boolean("commentsEnabled") else true,
+            haptics = app["haptics"]?.let { storageJson.decodeFromJsonElement(HapticSettings.serializer(), it) }
+                ?: HapticSettings(enabled = "hapticsEnabled" !in app || app.boolean("hapticsEnabled")),
             predictiveBackEnabled = if ("predictiveBackEnabled" in app) app.boolean("predictiveBackEnabled") else true,
             blurNovelIllustrationPreviews = if ("blurNovelIllustrationPreviews" in app) app.boolean("blurNovelIllustrationPreviews") else false), reader, rank, local.toString(), tools.toString(), comics)
     }

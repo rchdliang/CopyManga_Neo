@@ -1,5 +1,9 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.buttonAction
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyColumn
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
@@ -137,14 +141,14 @@ fun ReaderTopBar(
                 Icon(Icons.Outlined.ViewWeek, contentDescription = null, tint = color, modifier = Modifier.padding(end = 6.dp))
                 Text(if (pairingUndo) "撤销配页" else "调整配页", color = color)
             }
-            IconButton(onClick = onBookmark) {
+            IconButton(onClick = buttonAction(onBookmark)) {
                 Icon(
                     if (bookmarked) Icons.Filled.BookmarkAdded else Icons.Outlined.BookmarkAdd,
                     if (bookmarked) "移除本页书签" else "添加本页书签",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-            IconButton(onClick = onSettings) {
+            IconButton(onClick = buttonAction(onSettings)) {
                 Icon(
                     Icons.Default.Settings,
                     "阅读设置",
@@ -207,12 +211,12 @@ fun ReaderBottomBar(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ReaderControlButton(Icons.Default.SkipPrevious, "上一章", onPrevious)
-                ReaderControlButton(Icons.AutoMirrored.Filled.List, "目录", onCatalog)
+                ReaderControlButton(Icons.AutoMirrored.Filled.List, "目录", buttonAction(onCatalog))
                 ReaderControlButton(
                     if (autoRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    if (autoRunning) "暂停" else "自动", onAuto
+                    if (autoRunning) "暂停" else "自动", buttonAction(onAuto)
                 )
-                ReaderControlButton(Icons.Default.Bookmarks, "书签", onBookmarks)
+                ReaderControlButton(Icons.Default.Bookmarks, "书签", buttonAction(onBookmarks))
                 // 角标作为按钮的兄弟组件，避免被 IconButton 的圆形边界裁切。
                 if (showCommentsAction) Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     IconButton(
@@ -308,7 +312,11 @@ internal fun ReaderSettingSwitch(icon: ImageVector, label: String, checked: Bool
         role = Role.Switch
         toggleableState = ToggleableState(checked)
     }
-    val toggle = { change(!checked) }
+    val feedback = LocalAppHaptics.current
+    val toggle = {
+        feedback.toggle(!checked)
+        change(!checked)
+    }
     val control: @Composable () -> Unit = { Switch(checked = checked, onCheckedChange = null) }
     if (useReadingSettingsRow) {
         ReaderSettingsRow(icon, label, modifier, first, last, onClick = toggle, trailing = control)
@@ -373,7 +381,7 @@ fun ReaderCatalogDialog(
             Column {
                 if (state.loading) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                 state.error?.let { message ->
-                    TextButton(onClick = onRetry) {
+                    TextButton(onClick = loadingAction(onRetry)) {
                         Text(
                             message,
                             color = MaterialTheme.colorScheme.error

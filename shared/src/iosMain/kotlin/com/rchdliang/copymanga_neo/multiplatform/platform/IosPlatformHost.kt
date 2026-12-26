@@ -58,6 +58,7 @@ class IosPlatformHost(
         UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
     override val supportedProxyModes = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT)
     override val supportsPredictiveBack = true
+    override val supportsHaptics = true
     override val supportsScreenOrientation get() = windowPolicy != null
     override fun batteryStatuses() = iosReaderBatteryStatuses()
     private val warnings = MutableStateFlow<List<String>>(emptyList())

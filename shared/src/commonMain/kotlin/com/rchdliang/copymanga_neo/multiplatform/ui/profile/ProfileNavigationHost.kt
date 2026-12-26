@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.NavigationHaptics
+
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,7 +24,7 @@ import com.rchdliang.copymanga_neo.multiplatform.app.PredictiveNavigationHost
 import com.rchdliang.copymanga_neo.multiplatform.app.RouteLifecycleScope
 
 internal enum class ProfilePage {
-    MAIN, HISTORY, READING, DOWNLOADS, THEME, BLACKLIST, NETWORK, NETWORK_ADVANCED,
+    MAIN, HISTORY, READING, DOWNLOADS, HAPTICS, THEME, BLACKLIST, NETWORK, NETWORK_ADVANCED,
     ABOUT, THIRD_PARTY_LIBRARIES, DATA, DIAGNOSTIC_LOGS, LOCAL_LIBRARY
 }
 
@@ -32,6 +34,7 @@ internal fun ProfileNavigationHost(
 ) {
     val controller = rememberNavController()
     val current by controller.currentBackStackEntryAsState()
+    NavigationHaptics(current?.id)
     val latestContent by rememberUpdatedState(content)
     val pageState = rememberSaveableStateHolder()
     PredictiveNavigationHost(controller) {

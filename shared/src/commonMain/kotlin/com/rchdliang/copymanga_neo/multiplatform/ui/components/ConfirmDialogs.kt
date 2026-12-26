@@ -28,7 +28,11 @@ internal fun DialogActionButton(
         DialogActionRole.Dismiss -> colors.onSurfaceVariant
         DialogActionRole.Destructive -> colors.error
     }
-    TextButton(onClick = onClick, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = textColor)) {
+    val feedback = LocalAppHaptics.current
+    TextButton(onClick = {
+        if (role != DialogActionRole.Dismiss) feedback.button()
+        onClick()
+    }, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = textColor)) {
         Text(label)
     }
 }

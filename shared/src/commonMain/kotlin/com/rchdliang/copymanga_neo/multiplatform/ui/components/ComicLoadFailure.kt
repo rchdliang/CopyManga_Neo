@@ -73,7 +73,7 @@ internal fun ComicLoadFailure(
                     Text("返回")
                 }
                 Button(
-                    onClick = onRetry,
+                    onClick = loadingAction(onRetry),
                     colors = if (reader) ButtonDefaults.buttonColors(
                         containerColor = Color.White, contentColor = Color.Black
                     ) else ButtonDefaults.buttonColors()

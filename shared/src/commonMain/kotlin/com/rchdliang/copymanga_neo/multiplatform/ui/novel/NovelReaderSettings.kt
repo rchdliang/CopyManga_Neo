@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -157,9 +159,10 @@ private fun NovelSwitchSetting(
     count: Int,
     onToggle: () -> Unit
 ) {
+    val feedback = LocalAppHaptics.current
     val interaction = remember { MutableInteractionSource() }
     SegmentedListItem(
-        onClick = onToggle,
+        onClick = { feedback.toggle(!checked); onToggle() },
         modifier = Modifier.fillMaxWidth().testTag(tag)
             .semantics { role = Role.Switch; toggleableState = ToggleableState(checked) },
         interactionSource = interaction,

@@ -81,6 +81,7 @@ class AndroidPlatformHost(context: Context, private val savedState: SavedStateHa
     @OptIn(ExperimentalLayoutApi::class)
     @Composable override fun stableStatusBarInsets(): WindowInsets = WindowInsets.statusBarsIgnoringVisibility
     override val supportsPredictiveBack = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    override val supportsHaptics = true
     override val supportsScreenOrientation = true
     override val appReleaseTarget = com.rchdliang.copymanga_neo.domain.model.AppReleaseTarget.Android(Build.SUPPORTED_ABIS.toList())
     override fun batteryStatuses() = androidReaderBatteryStatuses(app)

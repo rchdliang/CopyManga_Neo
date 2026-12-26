@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.reader
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReaderSwipeHaptics
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.metadataText
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.routeProgressAllowed
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteProgressFlushEffect
@@ -96,6 +99,8 @@ import com.rchdliang.copymanga_neo.domain.reading.ReadingPositionPolicy
 import com.rchdliang.copymanga_neo.multiplatform.ui.comments.CommentsDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalToastHost
 import com.rchdliang.copymanga_neo.multiplatform.ui.theme.CopyManga_NeoTheme
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -327,6 +332,8 @@ fun ReaderSuccessContent(
     val preview = LocalInspectionMode.current
     check(preview || services != null) { "Provide ReaderUiServices for the reader route." }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val feedback = LocalAppHaptics.current
     val focus = remember { FocusRequester() }
     val keyboardStep = with(LocalDensity.current) { 48.dp.toPx() }
     var keyboardScrollJob by remember { mutableStateOf<Job?>(null) }
@@ -413,6 +420,7 @@ fun ReaderSuccessContent(
     }
     val pager =
         rememberPagerState(initialPage = spreads.spreadIndex(initialTarget), pageCount = { spreads.size.coerceAtLeast(1) })
+    if (!isContinuous) ReaderSwipeHaptics(pager, feedback::comicPage)
     val settledSpread by remember(pager, spreads, pages) {
         derivedStateOf {
             val index = pager.settledPage
@@ -844,10 +852,14 @@ fun ReaderSuccessContent(
         selectedContinuousKey = null
         if (tools.pageAnimation) list.animateScrollBy(delta) else list.scrollBy(delta)
     }
-    fun nextChapter(from: ReaderPageEntry? = page) {
+    fun nextChapter(from: ReaderPageEntry? = page, manual: Boolean = true) {
         val current = chapters.firstOrNull { it.uuid == from?.chapterUuid }
         val next = current?.content?.nextUuid
         val target = pages.indexOfFirst { it.chapterUuid == next && it.source != null }
+        if (manual) {
+            if (target >= 0 || next != null && tools.continuousChapters || hasNextChapter) feedback.comicPage()
+            else feedback.boundary()
+        }
         if (target >= 0) jump(target)
         else if (next != null && tools.continuousChapters) {
             pendingChapter = next; onAppendNext(true)
@@ -860,6 +872,7 @@ fun ReaderSuccessContent(
         val current = chapters.firstOrNull { it.uuid == from?.chapterUuid }
         val previous = current?.content?.prevUuid
         val target = pages.indexOfFirst { it.chapterUuid == previous && it.source != null }
+        if (target >= 0 || hasPrevChapter) feedback.comicPage()
         if (target >= 0) jump(target)
         else if (hasPrevChapter) {
             onPrevChapter()
@@ -870,17 +883,22 @@ fun ReaderSuccessContent(
         val step = if (forward) 1 else -1
         if (!isContinuous) {
             val target = spreads.getOrNull(pager.currentPage + step)?.indices?.first()
-            if (target != null) jump(target, true) else if (forward) nextChapter() else previousChapter()
+            if (target != null) {
+                feedback.comicPage()
+                jump(target, true)
+            } else if (forward) nextChapter() else previousChapter()
             return
         }
         val current = continuousDisplayPage ?: return
         val adjacent = pages.indexOf(current) + step
         val remaining = list.layoutInfo.chapterEdgeScroll(current, pages.getOrNull(adjacent), forward)
         if (remaining != 0f) {
+            feedback.comicPage()
             scope.launch { scrollContinuousBy(remaining) }
             return
         }
         val target = pages.getOrNull(adjacent)
+        if (target != null) feedback.comicPage()
         if (target == null) {
             if (forward) nextChapter(current) else previousChapter(current)
         } else if (!forward && list.layoutInfo.visibleItemsInfo.any {
@@ -982,7 +1000,7 @@ fun ReaderSuccessContent(
                 if (before == (list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)) {
                     if (currentAppending) continue
                     automatic = false
-                    if (hasNextChapter) nextChapter(pages.lastOrNull())
+                    if (hasNextChapter) nextChapter(pages.lastOrNull(), manual = false)
                 }
             } else if (pager.currentPage < spreads.lastIndex) {
                 val next = pager.currentPage + 1
@@ -992,7 +1010,7 @@ fun ReaderSuccessContent(
             else {
                 if (currentAppending) continue
                 automatic = false
-                if (hasNextChapter) nextChapter()
+                if (hasNextChapter) nextChapter(manual = false)
             }
         }
     }
@@ -1109,6 +1127,7 @@ fun ReaderSuccessContent(
             onBackward = { turnPage(false) },
             onShowMenu = { if (!qualityAdjustment.active) showControls = !showControls },
             onImageLongPress = { selected ->
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 qualityAdjustment.finish()
                 automatic = false; selectedSource = selected.source
                 selectedTitle =

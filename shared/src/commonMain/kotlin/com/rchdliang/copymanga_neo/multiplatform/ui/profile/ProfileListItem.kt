@@ -2,6 +2,8 @@
 
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +56,11 @@ internal fun ProfileSwitchItem(
     icon: ImageVector, label: String, supportingText: String, index: Int, count: Int,
     checked: Boolean, enabled: Boolean, beforeSwitch: @Composable () -> Unit = {}, onChange: (Boolean) -> Unit
 ) {
-    ProfileListItem(icon, label, supportingText, index, count, enabled = enabled, onClick = { onChange(!checked) },
+    val feedback = LocalAppHaptics.current
+    ProfileListItem(icon, label, supportingText, index, count, enabled = enabled, onClick = {
+        feedback.toggle(!checked)
+        onChange(!checked)
+    },
         modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(checked) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

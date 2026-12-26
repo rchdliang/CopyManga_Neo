@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -235,7 +237,7 @@ private fun NovelDiscovery(
                                     state.loadMoreError,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                FilledTonalButton(onClick = onRetry) {
+                                FilledTonalButton(onClick = loadingAction(onRetry)) {
                                     Text("重试", color = LocalContentColor.current)
                                 }
                             }

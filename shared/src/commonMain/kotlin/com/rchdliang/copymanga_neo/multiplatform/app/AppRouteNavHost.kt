@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.app
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.NavigationHaptics
+
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -46,6 +48,7 @@ internal fun AppRouteNavHost(
     val controller = rememberNavController()
     val current by controller.currentBackStackEntryAsState()
     val stack by controller.currentBackStack.collectAsState()
+    NavigationHaptics(if (navigation.ready) stack.lastOrNull()?.id else null, navigation.tab)
     val visible by controller.visibleEntries.collectAsState()
     val composed = remember(controller) { mutableStateMapOf<String, String>() }
     val currentRetain by rememberUpdatedState(onRetainRoutes)

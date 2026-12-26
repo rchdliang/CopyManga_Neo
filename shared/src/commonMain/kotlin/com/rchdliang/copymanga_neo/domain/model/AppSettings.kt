@@ -33,5 +33,20 @@ data class AppSettings(
     val simplifyNovelText: Boolean = true,
     val commentsEnabled: Boolean = true,
     val themePalette: AppThemePalette = AppThemePalette(),
-    val ignoredUpdateBuild: Int? = null
+    val ignoredUpdateBuild: Int? = null,
+    val haptics: HapticSettings = HapticSettings()
+)
+
+@kotlinx.serialization.Serializable
+data class HapticSettings(
+    val enabled: Boolean = true,
+    val boundary: Boolean = true,
+    val comicPage: Boolean = true,
+    val novelPage: Boolean = true,
+    val tabs: Boolean = true,
+    val routes: Boolean = true,
+    val loading: Boolean = true,
+    val slider: Boolean = true,
+    val longPress: Boolean = true,
+    val buttons: Boolean = false
 )

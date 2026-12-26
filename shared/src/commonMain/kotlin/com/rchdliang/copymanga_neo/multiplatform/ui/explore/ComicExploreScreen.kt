@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.explore
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.horizontalScrollWithMouse
@@ -141,6 +144,7 @@ fun ComicExploreContent(
 
     val initialRankPage = RankPeriodOptions.indexOfFirst { it.first == state.rankPeriod }.coerceAtLeast(0)
     val rankPagerState = rememberPagerState(initialPage = initialRankPage) { RankPeriodOptions.size }
+    PagerChangeHaptics(rankPagerState)
     val currentOnRankPeriod by rememberUpdatedState(onRankPeriod)
     LaunchedEffect(isRanks, rankPagerState, state.rankPeriod) {
         if (!isRanks) return@LaunchedEffect
@@ -420,7 +424,7 @@ fun ComicExploreContent(
                                     ) {
                                         if (pageState.isLoadingMore) LoadingIndicator()
                                         else TextButton(
-                                            onClick = {
+                                            onClick = loadingAction {
                                                 if (pageState.nextOffset != null) onLoadMore()
                                                 else onPullToRefresh()
                                             },
@@ -552,7 +556,7 @@ fun ComicExploreContent(
                                 ) {
                                     if (state.isLoadingMore) LoadingIndicator()
                                     else TextButton(
-                                        onClick = {
+                                        onClick = loadingAction {
                                             if (state.nextOffset != null) onLoadMore()
                                             else onPullToRefresh()
                                         },
@@ -703,6 +707,6 @@ private fun ErrorMessage(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium
         )
-        TextButton(onClick = onRetry) { Text("重试", color = MaterialTheme.colorScheme.primary) }
+        TextButton(onClick = loadingAction(onRetry)) { Text("重试", color = MaterialTheme.colorScheme.primary) }
     }
 }

@@ -74,8 +74,8 @@ fun Modifier.mouseDragScroll(
         dispatcher.dispatchPostScroll(consumed, left - consumed, NestedScrollSource.UserInput)
     }
 
-    this
-        .nestedScroll(NoOpNestedScrollConnection, dispatcher)
+    val base = if (orientation == Orientation.Vertical && enabled) bottomHaptics(state, reverseLayout) else this
+    base.nestedScroll(NoOpNestedScrollConnection, dispatcher)
         .pointerInput(state, orientation, enabled, sign) {
             if (!enabled) return@pointerInput
             awaitEachGesture {

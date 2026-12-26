@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.PagerChangeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -356,6 +359,7 @@ internal fun NovelReaderGallery(
         initialPage = images.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0),
         pageCount = { images.size }
     )
+    PagerChangeHaptics(pager, LocalAppHaptics.current::novelPage)
     val page = pager.currentPage.coerceIn(images.indices)
     val selected = images[page]
     val scope = rememberCoroutineScope()

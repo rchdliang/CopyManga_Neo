@@ -413,7 +413,7 @@ fun BookDetailStatus(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 32.dp)
         )
-        if (!loading) FilledTonalButton(onClick = onRetry, enabled = retryEnabled) {
+        if (!loading) FilledTonalButton(onClick = loadingAction(onRetry), enabled = retryEnabled) {
             Text("重试", color = LocalContentColor.current)
         }
     }

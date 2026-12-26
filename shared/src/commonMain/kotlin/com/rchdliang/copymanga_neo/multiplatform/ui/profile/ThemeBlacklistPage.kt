@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.verticalScrollWithMouse
@@ -61,6 +63,11 @@ internal fun ThemeBlacklistPage(
 ) {
     var pendingRemoval by remember { mutableStateOf<Theme?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    val feedback = LocalAppHaptics.current
+    fun selectTab(target: Int) {
+        if (tab != target) feedback.tab()
+        tab = target
+    }
     val novel = tab == 2
     val kind = if (novel) "轻小说" else "漫画"
     val books = if (novel) uiState.blockedNovels else uiState.blockedComics
@@ -80,9 +87,9 @@ internal fun ThemeBlacklistPage(
             windowInsets = WindowInsets(0, 0, 0, 0)
         )
         PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(tab == 0, { tab = 0 }, text = { Text("标签 (${uiState.blockedThemes.size})") })
-            Tab(tab == 1, { tab = 1 }, text = { Text("漫画 (${uiState.blockedComics.size})") })
-            Tab(tab == 2, { tab = 2 }, text = { Text("轻小说 (${uiState.blockedNovels.size})") })
+            Tab(tab == 0, { selectTab(0) }, text = { Text("标签 (${uiState.blockedThemes.size})") })
+            Tab(tab == 1, { selectTab(1) }, text = { Text("漫画 (${uiState.blockedComics.size})") })
+            Tab(tab == 2, { selectTab(2) }, text = { Text("轻小说 (${uiState.blockedNovels.size})") })
         }
         if (tab == 0 && !uiState.isBlacklistLoading && uiState.blacklistError == null) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

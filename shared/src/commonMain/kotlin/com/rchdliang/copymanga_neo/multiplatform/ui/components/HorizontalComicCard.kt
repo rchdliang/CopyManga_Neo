@@ -338,7 +338,7 @@ internal fun BookCardInformation(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (error != null) TextButton(onClick = onRetry) {
+                if (error != null) TextButton(onClick = loadingAction(onRetry)) {
                     Text("重试", color = MaterialTheme.colorScheme.primary)
                 } else LoadingIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
             }

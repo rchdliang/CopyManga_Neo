@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -196,6 +197,12 @@ internal class MainSessionModel(private val users: UserRepository, private val s
     }
 }
 
+@Composable
+internal fun appHaptics(settings: HapticSettings): AppHaptics {
+    val device = LocalHapticFeedback.current
+    return remember(device, settings) { AppHaptics(device, settings) }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CopyMangaApp(
@@ -297,11 +304,13 @@ fun CopyMangaApp(
         repositories.retryCloudReadingSync()
     }
     val appImageLoader = remember(platforms.imageLoader) { startupTrace.measureSync("image_loader") { platforms.imageLoader(10) } }
+    val haptics = appHaptics(preferences.haptics.copy(enabled = platforms.ui.supportsHaptics && preferences.haptics.enabled))
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalUiPlatform provides platforms.ui, LocalShareViewModel provides share,
         LocalAppImageLoader provides appImageLoader, LocalStartupTrace provides repositories.startupTrace,
         LocalAppModeAvailable provides repositories.network.appModeAvailable,
         LocalRiskControl provides repositories.risk,
         LocalCommentsEnabled provides preferences.commentsEnabled,
+        LocalAppHaptics provides haptics, LocalHapticFeedback provides haptics,
         LocalPredictiveBackEnabled provides preferences.predictiveBackEnabled,
         LocalReaderCtrlWheelPinchSteps provides platforms.reader.ctrlWheelPinchStepsPerDoubling,
         LocalNovelReaderPlatform provides platforms.novel, LocalComicExportPlatform provides platforms.export) {

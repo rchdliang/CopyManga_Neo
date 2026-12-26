@@ -102,6 +102,7 @@ class PortableSettingsBackup(
         settings.setSimplifyChinese(value.settings.simplifyChinese).fold({}, { throw it })
         settings.setSimplifyNovelText(value.settings.simplifyNovelText).fold({}, { throw it })
         settings.setWifiOnlyDownloads(value.settings.wifiOnlyDownloads).fold({}, { throw it })
+        settings.setHaptics(value.settings.haptics).getOrThrow()
         settings.setBlurNovelIllustrationPreviews(value.settings.blurNovelIllustrationPreviews).fold({}, { throw it })
         settings.setComicImageConcurrency(value.settings.comicImageConcurrency).fold({}, { throw it })
         settings.setComicDownloadLimitKiB(value.settings.comicDownloadLimitKiB).fold({}, { throw it })

@@ -1,6 +1,7 @@
 package com.rchdliang.copymanga_neo.domain.repository
 
 import com.rchdliang.copymanga_neo.domain.model.AppSettings
+import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
 import com.rchdliang.copymanga_neo.domain.model.AppThemePalette
 import com.rchdliang.copymanga_neo.domain.model.HomeRankPreferences
@@ -15,6 +16,7 @@ interface AppSettingsRepository {
     suspend fun updateThemePalette(transform: (AppThemePalette) -> AppThemePalette): Result<Unit>
     suspend fun setPredictiveBackEnabled(enabled: Boolean): Result<Unit>
     suspend fun setWifiOnlyDownloads(enabled: Boolean): Result<Unit>
+    suspend fun setHaptics(settings: HapticSettings): Result<Unit>
     suspend fun setBlurNovelIllustrationPreviews(enabled: Boolean): Result<Unit>
     suspend fun setSimplifyChinese(enabled: Boolean): Result<Unit>
     suspend fun setSimplifyNovelText(enabled: Boolean): Result<Unit>

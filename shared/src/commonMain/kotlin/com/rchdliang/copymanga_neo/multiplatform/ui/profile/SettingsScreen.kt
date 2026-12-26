@@ -26,6 +26,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.ToggleOn
+import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -108,6 +116,7 @@ internal fun SettingsScreen(
         onSimplifyNovelTextChange = viewModel::setSimplifyNovelText,
         onDictionaryUpdate = viewModel::updateChineseDictionary,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
+        onHapticsChange = viewModel::setHaptics,
         onNovelIllustrationBlurChange = viewModel::setBlurNovelIllustrationPreviews,
         onCommentsEnabledChange = viewModel::setCommentsEnabled,
         onImageConcurrencyChange = viewModel::setComicImageConcurrency,
@@ -131,7 +140,7 @@ internal fun SettingsScreen(
     )
 }
 
-internal enum class SettingsDestination { OVERVIEW, READING, DOWNLOADS }
+internal enum class SettingsDestination { OVERVIEW, READING, DOWNLOADS, HAPTICS }
 
 /** 首页只呈现分类；阅读和下载进入各自页面，通知直接交给系统设置。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -143,6 +152,7 @@ internal fun SettingsPage(
     onSimplifyNovelTextChange: (Boolean) -> Unit = {},
     onDictionaryUpdate: () -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
+    onHapticsChange: (HapticSettings) -> Unit = {},
     onNovelIllustrationBlurChange: (Boolean) -> Unit = {},
     onCommentsEnabledChange: (Boolean) -> Unit = {},
     onImageConcurrencyChange: (Int) -> Unit = {},
@@ -187,8 +197,9 @@ internal fun SettingsPage(
                 }
                 val appPreferences: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(ProfileListDefaults.NavigationGroupGap)) {
-                        ProfileNavigationGroup("外观") {
-                            val appearanceCount = 3
+                        val showHaptics = LocalUiPlatform.current?.supportsHaptics == true
+                        ProfileNavigationGroup(if (showHaptics) "外观与交互" else "外观") {
+                            val appearanceCount = if (showHaptics) 4 else 3
                             ProfileListItem(
                                 Icons.Outlined.Palette, "主题", state.settings.themeMode.label,
                                 index = 0, count = appearanceCount, enabled = enabled, onClick = onOpenTheme
@@ -233,6 +244,14 @@ internal fun SettingsPage(
                                 },
                                 trailingContent = { Switch(novelTextChecked, onCheckedChange = null, enabled = novelTextEnabled) }
                             )
+                            if (showHaptics) {
+                                ProfileListItem(
+                                    Icons.Outlined.Vibration, "触感反馈",
+                                    if (state.settings.haptics.enabled) "翻页、列表触底、长按等" else "已关闭",
+                                    index = 3, count = appearanceCount, enabled = enabled,
+                                    onClick = { onOpenDestination(SettingsDestination.HAPTICS) }
+                                )
+                            }
                         }
                         ProfileNavigationGroup("应用管理") {
                             ProfileListItem(
@@ -272,6 +291,32 @@ internal fun SettingsPage(
                 }
             }
 
+            SettingsDestination.HAPTICS -> {
+                val h = state.settings.haptics
+                val active = enabled && h.enabled
+                ProfileSwitchItem(Icons.Outlined.Vibration, "启用触感反馈", "实际效果取决于设备和系统设置",
+                    0, 1, h.enabled, enabled) { onHapticsChange(h.copy(enabled = it)) }
+                ProfileSectionTitle("阅读与滚动")
+                ProfileSwitchItem(Icons.Outlined.ArrowDownward, "滚动触底", "滚动到页面或列表末尾",
+                    0, 4, h.boundary, active) { onHapticsChange(h.copy(boundary = it)) }
+                ProfileSwitchItem(Icons.Outlined.PhotoLibrary, "漫画翻页", "手动翻页或切换章节",
+                    1, 4, h.comicPage, active) { onHapticsChange(h.copy(comicPage = it)) }
+                ProfileSwitchItem(Icons.AutoMirrored.Outlined.MenuBook, "小说翻页", "正文或插图翻页",
+                    2, 4, h.novelPage, active) { onHapticsChange(h.copy(novelPage = it)) }
+                ProfileSwitchItem(Icons.Outlined.Tune, "阅读进度条", "拖动时按页或百分比反馈",
+                    3, 4, h.slider, active) { onHapticsChange(h.copy(slider = it)) }
+                ProfileSectionTitle("导航与操作")
+                ProfileSwitchItem(Icons.Outlined.Tab, "切换标签页", "切换主导航和内容标签页",
+                    0, 5, h.tabs, active) { onHapticsChange(h.copy(tabs = it)) }
+                ProfileSwitchItem(Icons.Outlined.Layers, "页面跳转", "打开页面或返回上一级",
+                    1, 5, h.routes, active) { onHapticsChange(h.copy(routes = it)) }
+                ProfileSwitchItem(Icons.Outlined.Refresh, "刷新与加载", "下拉刷新或手动加载更多",
+                    2, 5, h.loading, active) { onHapticsChange(h.copy(loading = it)) }
+                ProfileSwitchItem(Icons.Outlined.TouchApp, "长按", "长按标签、封面、章节或漫画图片",
+                    3, 5, h.longPress, active) { onHapticsChange(h.copy(longPress = it)) }
+                ProfileSwitchItem(Icons.Outlined.ToggleOn, "按钮与开关", "确认对话框或切换设置项",
+                    4, 5, h.buttons, active) { onHapticsChange(h.copy(buttons = it)) }
+            }
             SettingsDestination.READING -> {
 //                Text(
 //                    "全局阅读默认值，漫画单独保存的设置优先",
@@ -363,6 +408,7 @@ internal fun SettingsPage(
         ProfileSettingsScaffold(
             title = when (destination) {
                 SettingsDestination.OVERVIEW -> "设置"
+                SettingsDestination.HAPTICS -> "触感反馈"
                 SettingsDestination.READING -> "阅读设置"
                 SettingsDestination.DOWNLOADS -> "下载设置"
             },

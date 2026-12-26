@@ -9,6 +9,29 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 
 class PortableAppSettingsTest {
+    @Test fun startupReadsSingleHapticsSwitchAndPreservesOtherPreferences() = runTest {
+        val documents = Documents()
+        val key = "app-settings.json"
+        documents.values[key] = """{"format":"copymanga.document/app-settings.json","schemaVersion":2,"payload":{"app":{"themeMode":"DARK","hapticsEnabled":false}}}"""
+        val settings = PortableAppSettings(documents)
+        settings.initialize().getOrThrow()
+        assertFalse(settings.settings.first().haptics.enabled)
+        settings.setCommentsEnabled(false).getOrThrow()
+        assertFalse(documents.values.getValue(key).contains("hapticsEnabled"))
+        val restored = PortableAppSettings(documents)
+        restored.initialize().getOrThrow()
+        assertEquals(AppThemeMode.DARK, restored.settings.first().themeMode)
+        assertFalse(restored.settings.first().haptics.enabled)
+    }
+
+    @Test fun startupStillRejectsUnknownSettingsWithoutRewriting() = runTest {
+        val documents = Documents()
+        val raw = """{"app":{"hapticsEnabled":true,"unknownSetting":false}}"""
+        documents.values["app-settings.json"] = raw
+        assertTrue(PortableAppSettings(documents).initialize().isFailure)
+        assertEquals(raw, documents.values["app-settings.json"])
+    }
+
     @Test fun commentsDefaultOnAndCanBeDisabledAcrossRestarts() = runTest {
         val documents = Documents()
         val settings = PortableAppSettings(documents)
@@ -18,6 +41,20 @@ class PortableAppSettingsTest {
         val restored = PortableAppSettings(documents)
         restored.initialize().getOrThrow()
         assertFalse(restored.settings.first().commentsEnabled)
+    }
+
+    @Test fun hapticsDefaultOnForLegacySettingsAndCanBeDisabledAcrossRestarts() = runTest {
+        val documents = Documents()
+        documents.values["app-settings.json"] = """{"app":{"themeMode":"DARK"}}"""
+        val settings = PortableAppSettings(documents)
+        settings.initialize().getOrThrow()
+        val defaults = settings.settings.first().haptics
+        assertTrue(defaults.enabled && defaults.boundary && !defaults.buttons)
+        settings.setHaptics(defaults.copy(enabled = false, slider = false, buttons = true)).getOrThrow()
+
+        val restored = PortableAppSettings(documents)
+        restored.initialize().getOrThrow()
+        assertEquals(defaults.copy(enabled = false, slider = false, buttons = true), restored.settings.first().haptics)
     }
 
     @Test fun predictiveBackDefaultsOnForLegacySettingsAndOffChoiceSurvivesRestart() = runTest {

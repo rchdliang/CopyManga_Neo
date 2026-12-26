@@ -7,6 +7,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.rchdliang.copymanga_neo.multiplatform.app.appHaptics
+import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import kotlin.test.Test
@@ -37,6 +42,45 @@ class ReaderListAndBubbleTest {
             pick("第 7 页"); pick("第 8 页"); pick("第 18 页"); pick("第 7 页", 1); pick("第 3 页"); pick("第 7 页", 2)
             runOnIdle { assertEquals(marks, chosen) }
         }
+
+    @Test fun pageSliderRespectsLiveHapticsSetting() = runSkikoComposeUiTest(size = Size(412f, 160f)) {
+        var enabled by mutableStateOf(true)
+        var value by mutableFloatStateOf(0f)
+        val events = mutableListOf<HapticFeedbackType>()
+        val device = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                events += hapticFeedbackType
+            }
+        }
+        setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides device) {
+                CompositionLocalProvider(LocalHapticFeedback provides appHaptics(HapticSettings(slider = enabled))) {
+                    ReaderPageSlider(value, 24, "", onChange = { value = it }, onFinished = {})
+                }
+            }
+        }
+        val slider = onNodeWithTag("reader-page-slider")
+        fun drag(from: Float, to: Float) {
+            slider.performTouchInput { down(Offset(width * from, centerY)) }
+            mainClock.advanceTimeBy(48)
+            slider.performTouchInput { moveTo(Offset(width * to, centerY), delayMillis = 50) }
+            mainClock.advanceTimeBy(48)
+            slider.performTouchInput { up() }
+            mainClock.advanceTimeBy(48)
+        }
+        drag(.1f, .8f)
+        runOnIdle {
+            assertTrue(value > 12, "Forward drag ended at $value")
+            assertTrue(HapticFeedbackType.SegmentFrequentTick in events)
+            events.clear()
+            enabled = false
+        }
+        drag(.8f, .1f)
+        runOnIdle {
+            assertTrue(value < 12, "Reverse drag ended at $value")
+            assertTrue(events.isEmpty())
+        }
+    }
 
     @Test fun pageBubbleTracksTheDragAndReleasesExactlyOnce() = runSkikoComposeUiTest(size = Size(412f, 600f)) {
         var value by mutableFloatStateOf(0f)

@@ -6,6 +6,7 @@ import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.AppSettings
+import com.rchdliang.copymanga_neo.domain.model.HapticSettings
 import com.rchdliang.copymanga_neo.domain.model.AppThemeMode
 import com.rchdliang.copymanga_neo.domain.model.AppThemePalette
 import com.rchdliang.copymanga_neo.domain.model.ReaderPreferences
@@ -136,6 +137,8 @@ class SettingsViewModel(
     }
 
     fun setWifiOnlyDownloads(enabled: Boolean) = save { repository.setWifiOnlyDownloads(enabled) }
+    fun setHaptics(settings: HapticSettings) = save { repository.setHaptics(settings) }
+
     fun setBlurNovelIllustrationPreviews(enabled: Boolean) =
         save { repository.setBlurNovelIllustrationPreviews(enabled) }
 

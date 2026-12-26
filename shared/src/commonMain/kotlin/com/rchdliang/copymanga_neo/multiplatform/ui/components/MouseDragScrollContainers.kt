@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun TabContentPager(state: PagerState, modifier: Modifier = Modifier, content: @Composable (Int) -> Unit) {
+    PagerChangeHaptics(state)
     val fling = PagerDefaults.flingBehavior(state)
     HorizontalPager(
         state = state,
@@ -102,8 +103,8 @@ internal fun Modifier.verticalScrollWithMouse(
     enabled: Boolean = true,
     flingBehavior: FlingBehavior? = null,
     reverseScrolling: Boolean = false
-): Modifier = verticalScroll(state, enabled, flingBehavior, reverseScrolling)
-    .mouseDragScroll(state, Orientation.Vertical, enabled, reverseScrolling, flingBehavior)
+): Modifier = mouseDragScroll(state, Orientation.Vertical, enabled, reverseScrolling, flingBehavior)
+    .verticalScroll(state, enabled, flingBehavior, reverseScrolling)
 
 internal fun Modifier.horizontalScrollWithMouse(
     state: ScrollState,

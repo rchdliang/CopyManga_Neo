@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.search
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyRow
@@ -547,7 +549,7 @@ internal fun ComicResultsGrid(
                                 textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.bodyMedium
                             )
-                            FilledTonalButton(onClick = if (state.loadMoreError != null) onMore else onRetry) {
+                            FilledTonalButton(onClick = loadingAction(if (state.loadMoreError != null) onMore else onRetry)) {
                                 Text("重试", color = MaterialTheme.colorScheme.onSecondaryContainer)
                             }
                         }
@@ -558,7 +560,7 @@ internal fun ComicResultsGrid(
                             description = if (state.isKeywordSearch) "试试其他关键词。" else "试试其他筛选条件。"
                         )
 
-                        state.hasMore -> TextButton(onClick = onMore) {
+                        state.hasMore -> TextButton(onClick = loadingAction(onMore)) {
                             Text(
                                 "加载更多",
                                 color = MaterialTheme.colorScheme.primary

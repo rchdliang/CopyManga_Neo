@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -15,8 +16,19 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 
+// 单开关版和分项版都写入了 v2。只转换已知旧字段，其他未知字段仍由磁盘协议严格校验。
+internal object AppSettingsDiskSerializer : JsonTransformingSerializer<AppSettings>(AppSettings.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        val app = element.jsonObject
+        val enabled = app["hapticsEnabled"] ?: return element
+        val haptics = app["haptics"] ?: JsonObject(mapOf("enabled" to enabled))
+        return JsonObject(app - "hapticsEnabled" + ("haptics" to haptics))
+    }
+}
+
 @Serializable
 internal data class AppPreferenceDocument(
+    @Serializable(with = AppSettingsDiskSerializer::class)
     val app: AppSettings = AppSettings(),
     val ranks: HomeRankPreferences = HomeRankPreferences(),
     val compactSearch: Boolean = false,
@@ -84,6 +96,9 @@ class PortableAppSettings(private val storage: DocumentStorage) : AppSettingsRep
         }
     }
     override suspend fun setWifiOnlyDownloads(enabled: Boolean) = document.update { it.copy(app = it.app.copy(wifiOnlyDownloads = enabled)) }
+    override suspend fun setHaptics(settings: HapticSettings) = document.update {
+        it.copy(app = it.app.copy(haptics = settings))
+    }
     override suspend fun setBlurNovelIllustrationPreviews(enabled: Boolean) = document.update {
         it.copy(app = it.app.copy(blurNovelIllustrationPreviews = enabled))
     }

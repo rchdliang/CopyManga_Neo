@@ -33,6 +33,7 @@ interface UiPlatform {
      */
     val bottomNavigationBarInsetReduction: Dp get() = 0.dp
     val supportsPredictiveBack: Boolean get() = false
+    val supportsHaptics: Boolean get() = false
     val supportsScreenOrientation: Boolean get() = false
     val supportedProxyModes: List<ProxyMode> get() = listOf(ProxyMode.SYSTEM, ProxyMode.DIRECT, ProxyMode.MANUAL)
     /** 没有兼容原生安装包的平台保留发布页入口。 */

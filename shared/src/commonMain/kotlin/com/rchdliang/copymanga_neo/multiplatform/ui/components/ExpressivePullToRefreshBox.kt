@@ -23,7 +23,7 @@ internal fun ExpressivePullToRefreshBox(
 ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
+        onRefresh = loadingAction(onRefresh),
         modifier = modifier,
         state = state,
         indicator = {

@@ -175,6 +175,7 @@ private fun ProfileScreenContent(
         val openSettings: (SettingsDestination) -> Unit = {
             open(when (it) {
                 SettingsDestination.OVERVIEW -> ProfilePage.MAIN
+                SettingsDestination.HAPTICS -> ProfilePage.HAPTICS
                 SettingsDestination.READING -> ProfilePage.READING
                 SettingsDestination.DOWNLOADS -> ProfilePage.DOWNLOADS
             })
@@ -246,8 +247,12 @@ private fun ProfileScreenContent(
                 }
             )
 
-            ProfilePage.READING, ProfilePage.DOWNLOADS -> SettingsScreen(
-                destination = if (currentPage == ProfilePage.READING) SettingsDestination.READING else SettingsDestination.DOWNLOADS,
+            ProfilePage.READING, ProfilePage.DOWNLOADS, ProfilePage.HAPTICS -> SettingsScreen(
+                destination = when (currentPage) {
+                    ProfilePage.READING -> SettingsDestination.READING
+                    ProfilePage.HAPTICS -> SettingsDestination.HAPTICS
+                    else -> SettingsDestination.DOWNLOADS
+                },
                 onOpenDestination = openSettings,
                 viewModel = services.settings,
                 onNavigateBack = back,

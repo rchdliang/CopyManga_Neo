@@ -1,5 +1,8 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.novel
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.ReaderSwipeHaptics
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalAppHaptics
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalRouteActive
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ActiveRouteReportingEffect
 import androidx.compose.foundation.clickable
@@ -177,6 +180,7 @@ private fun NovelScrollViewport(
     keyboardBlocked: Boolean,
     volumeKeys: Boolean
 ) {
+    val feedback = LocalAppHaptics.current
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val layouts = remember(
@@ -284,7 +288,9 @@ private fun NovelScrollViewport(
                         val viewport = (list.layoutInfo.viewportEndOffset - list.layoutInfo.viewportStartOffset).coerceAtLeast(0)
                         val distance = if (command.movement == ReaderKeyboardMovement.SMALL_SCROLL) with(density) { 48.dp.toPx() }
                             else viewport * 0.9f
-                        list.animateScrollBy(if (command.forward) distance else -distance)
+                        val moved = list.animateScrollBy(if (command.forward) distance else -distance)
+                        if (command.forward && !list.canScrollForward) feedback.boundary()
+                        else if (moved != 0f && command.movement != ReaderKeyboardMovement.SMALL_SCROLL) feedback.novelPage()
                     }
                 }.focusable(enabled = keyboardEnabled), state = list,
             contentPadding = PaddingValues(start = preferences.margin.dp, top = topPadding, end = preferences.margin.dp, bottom = 12.dp)
@@ -376,6 +382,8 @@ private fun NovelPagedViewport(
         density,
         columns
     ) { mutableIntStateOf(-1) }
+    val feedback = LocalAppHaptics.current
+    ReaderSwipeHaptics(pager, feedback::novelPage)
     val latestPages by rememberUpdatedState(pages)
     val restoreAnchor = remember(document, preferences, widthDp, heightDp, density, columns, navigation) { location }
     var restoredPage by remember(restoreAnchor, navigation) { mutableIntStateOf(-1) }
@@ -450,7 +458,12 @@ private fun NovelPagedViewport(
                     onDismissControls()
                     if (keyboardJob?.isActive != true) keyboardJob = keyboardScope.launch {
                         val target = (pager.settledPage + if (command.forward) 1 else -1).coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))
-                        pager.animateScrollToPage(target)
+                        if (target == pager.settledPage) {
+                            if (command.forward && latestComplete) feedback.boundary()
+                        } else {
+                            pager.animateScrollToPage(target)
+                            feedback.novelPage()
+                        }
                     }
                 }.focusable(enabled = keyboardEnabled),
             key = { "novel-spread:$it" }) { spread ->

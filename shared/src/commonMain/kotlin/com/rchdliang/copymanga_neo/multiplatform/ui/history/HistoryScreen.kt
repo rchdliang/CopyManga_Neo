@@ -1,5 +1,7 @@
 package com.rchdliang.copymanga_neo.multiplatform.ui.history
 
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.loadingAction
+
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.ConfirmationDialog
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.LabelWithPill
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.MouseDragLazyVerticalGrid
@@ -210,7 +212,7 @@ private fun HistoryPage(
             if (state.nextOffset != null && state.nextOffset > 0) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                     when {
-                        state.error != null -> TextButton(onClick = onLoadMore, enabled = !clearing) {
+                        state.error != null -> TextButton(onClick = loadingAction(onLoadMore), enabled = !clearing) {
                             Text("${state.error}，重试加载更多")
                         }
                         state.loading -> LoadingIndicator()
