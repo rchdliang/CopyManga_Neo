@@ -225,6 +225,8 @@ internal fun ComicCardInformation(
     )
 }
 
+private val briefWhitespace = Regex("\\s+")
+
 /** 漫画和轻小说共用预览排版，数据与请求保持各自类型和会话。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -341,14 +343,13 @@ internal fun BookCardInformation(
                 } else LoadingIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
             }
         } else Text(
-            metadataText(
-                brief?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
-                    ?: "暂无简介"
-            ),
+            metadataText(remember(brief) {
+                brief?.replace(briefWhitespace, " ")?.trim()?.takeIf { it.isNotEmpty() } ?: "暂无简介"
+            }),
+            // 标题、标签和底栏先测量，简介按剩余高度显示完整行并省略溢出部分。
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
         if (popular != null || !updated.isNullOrBlank()) {

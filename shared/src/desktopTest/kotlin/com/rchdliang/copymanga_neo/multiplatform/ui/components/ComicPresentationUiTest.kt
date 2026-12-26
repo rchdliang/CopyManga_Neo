@@ -5,6 +5,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -15,6 +17,34 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class ComicPresentationUiTest {
+    @Test fun briefUsesRemainingHeightWithoutMovingFooter() = runSkikoComposeUiTest {
+        val brief = "一段很长的作品简介。".repeat(80)
+        var title by mutableStateOf("标题")
+        var height by mutableStateOf(220.dp)
+        setContent {
+            MaterialTheme {
+                BookCardInformation(Modifier.size(220.dp, height), listOf("冒险"), brief,
+                    popular = 123, updated = null, title = title, subtitle = "作者")
+            }
+        }
+        fun lines(): Int {
+            val results = mutableListOf<TextLayoutResult>()
+            onNodeWithText(brief).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+            val layout = results.single()
+            assertTrue(layout.isLineEllipsized(layout.lineCount - 1))
+            return layout.lineCount
+        }
+        val single = lines()
+        assertTrue(single > 5, "高卡片只显示了 $single 行")
+        val footer = onNodeWithText("123").getUnclippedBoundsInRoot()
+        runOnIdle { title = "第一行\n第二行" }
+        val double = lines()
+        assertTrue(double < single)
+        assertEquals(footer, onNodeWithText("123").getUnclippedBoundsInRoot())
+        runOnIdle { height = 156.dp }
+        assertTrue(lines() in 1 until double)
+    }
+
     @Test fun offUsesSimpleCardEvenWithCachedMetadata() = runSkikoComposeUiTest {
         val tag = Theme("冒险", "adventure")
         val state = mutableStateOf(ComicPresentationUiState(
