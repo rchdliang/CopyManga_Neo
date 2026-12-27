@@ -34,51 +34,127 @@ Android 与 Windows 为主力平台，iOS 支持自签安装；macOS / Linux 及
 
 ## 界面截图
 
-以下为 [v1.1.5](https://github.com/rchdliang/CopyManga_Neo/releases/tag/v1.1.5) 的 Android 真机截图。
+以下为 [v1.2.0](https://github.com/rchdliang/CopyManga_Neo/releases/tag/v1.2.0) 的 Android 真机截图，点击可查看原图。
 
 ### 手机竖屏
 
 <table>
-<tr><th>首页 · 标签黑名单</th><th>作品详情</th><th>漫画阅读</th><th>轻小说阅读</th></tr>
+<tr><th>首页</th><th>漫画详情</th><th>漫画阅读</th><th>轻小说阅读</th></tr>
 <tr>
-  <td align="center"><a href="screenshots/phone/home.jpg"><img src="screenshots/phone/home.jpg" width="205" alt="手机首页，热门更新中命中标签黑名单的封面自动模糊"></a></td>
-  <td align="center"><a href="screenshots/phone/detail.jpg"><img src="screenshots/phone/detail.jpg" width="205" alt="手机作品详情页，展示继续阅读、题材标签与章节列表"></a></td>
-  <td align="center"><a href="screenshots/phone/comic-reader.jpg"><img src="screenshots/phone/comic-reader.jpg" width="205" alt="手机竖屏漫画阅读与底部进度工具栏"></a></td>
-  <td align="center"><a href="screenshots/phone/novel-reader.jpg"><img src="screenshots/phone/novel-reader.jpg" width="205" alt="手机深色模式轻小说竖屏阅读与浮动工具栏"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-01-home-top.jpg"><img src="screenshots/phone/v1.2.0-01-home-top.jpg" width="205" alt="手机首页，展示漫画推荐、轻小说与热门更新"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-02-comic-detail.jpg"><img src="screenshots/phone/v1.2.0-02-comic-detail.jpg" width="205" alt="手机漫画详情页，展示简介、标签、继续阅读与章节列表"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-03-comic-reader.jpg"><img src="screenshots/phone/v1.2.0-03-comic-reader.jpg" width="205" alt="手机竖屏漫画阅读与底部进度工具栏"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-04-novel-reader-dark.jpg"><img src="screenshots/phone/v1.2.0-04-novel-reader-dark.jpg" width="205" alt="手机深色模式轻小说阅读与浮动工具栏"></a></td>
 </tr>
 </table>
+
+<details>
+<summary>更多手机截图 · 轻小说工具、内容黑名单与设置</summary>
+
+#### 轻小说阅读工具
+
+<table>
+<tr><th>章节目录</th><th>全书搜索</th><th>本卷插图</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/phone/v1.2.0-05-novel-toc.jpg"><img src="screenshots/phone/v1.2.0-05-novel-toc.jpg" width="260" alt="轻小说分卷与章节目录，高亮当前阅读章节"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-06-novel-search.jpg"><img src="screenshots/phone/v1.2.0-06-novel-search.jpg" width="260" alt="轻小说全书正文搜索与匹配结果"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-07-novel-illustrations.jpg"><img src="screenshots/phone/v1.2.0-07-novel-illustrations.jpg" width="260" alt="轻小说本卷插图浏览与打包导出"></a></td>
+</tr>
+</table>
+
+#### 内容黑名单
+
+支持按标签或作品屏蔽，命中后可仅模糊封面或完全隐藏；下图以《天国降临》演示封面模糊效果。
+
+<table>
+<tr><th>标签黑名单</th><th>作品黑名单</th><th>封面模糊效果</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/phone/v1.2.0-20-blacklist-tags.jpg"><img src="screenshots/phone/v1.2.0-20-blacklist-tags.jpg" width="260" alt="内容黑名单的标签屏蔽列表与完全隐藏开关"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-20-blacklist-works.jpg"><img src="screenshots/phone/v1.2.0-20-blacklist-works.jpg" width="260" alt="内容黑名单的作品屏蔽列表与移除入口"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-01-home-blocked.jpg"><img src="screenshots/phone/v1.2.0-01-home-blocked.jpg" width="260" alt="首页中命中黑名单的《天国降临》仅模糊封面并保留卡片"></a></td>
+</tr>
+</table>
+
+#### 详情加载、触感与存储
+
+<table>
+<tr><th>作品详情加载</th><th>触感反馈</th><th>存储与数据</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/phone/v1.2.0-23-network-preload.jpg"><img src="screenshots/phone/v1.2.0-23-network-preload.jpg" width="260" alt="网络与连接中的作品详情加载策略与缓存刷新周期"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-25-haptic-top.jpg"><img src="screenshots/phone/v1.2.0-25-haptic-top.jpg" width="260" alt="触感反馈总开关及阅读、滚动与导航分项开关"></a></td>
+  <td align="center"><a href="screenshots/phone/v1.2.0-26-storage.jpg"><img src="screenshots/phone/v1.2.0-26-storage.jpg" width="260" alt="存储与数据页，可分别设置缓存目录和下载目录"></a></td>
+</tr>
+</table>
+
+</details>
 
 ### 平板 / 大屏适配
 
 <table>
 <tr><th>漫画双页阅读</th><th>轻小说双栏阅读</th></tr>
-<tr><td><a href="screenshots/tablet/comic-reader.jpg"><img src="screenshots/tablet/comic-reader.jpg" width="450" alt="平板横屏漫画双页阅读与配页调整"></a></td><td><a href="screenshots/tablet/novel-reader.jpg"><img src="screenshots/tablet/novel-reader.jpg" width="450" alt="平板横屏轻小说双栏阅读"></a></td></tr>
-<tr><th>下载管理</th><th>书架 · 排序</th></tr>
-<tr><td><a href="screenshots/tablet/downloads.jpg"><img src="screenshots/tablet/downloads.jpg" width="450" alt="下载任务进度与已下载作品列表"></a></td><td><a href="screenshots/tablet/bookshelf.jpg"><img src="screenshots/tablet/bookshelf.jpg" width="450" alt="书架与排序菜单"></a></td></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-08-comic-dual-page.jpg"><img src="screenshots/tablet/v1.2.0-08-comic-dual-page.jpg" width="450" alt="平板横屏漫画双页阅读、配页调整与进度条"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-09-novel-dual-page.jpg"><img src="screenshots/tablet/v1.2.0-09-novel-dual-page.jpg" width="450" alt="平板横屏轻小说双栏阅读"></a></td>
+</tr>
+<tr><th>首页</th><th>搜索与发现</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-14-home-top.jpg"><img src="screenshots/tablet/v1.2.0-14-home-top.jpg" width="450" alt="平板首页，展示漫画推荐、轻小说与热门更新"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-17-search-discover.jpg"><img src="screenshots/tablet/v1.2.0-17-search-discover.jpg" width="450" alt="平板搜索与发现页，支持按题材与类型筛选漫画"></a></td>
+</tr>
 </table>
 
 <details>
-<summary>更多截图</summary>
+<summary>更多平板截图 · 发现与排行、作品详情、书架与设置</summary>
+
+#### 发现与排行
 
 <table>
-<tr><th>我的</th><th>阅读信息自定义</th></tr>
-<tr><td><a href="screenshots/tablet/profile.jpg"><img src="screenshots/tablet/profile.jpg" width="450" alt="深色模式个人页与设置入口"></a></td><td><a href="screenshots/tablet/reading-info.jpg"><img src="screenshots/tablet/reading-info.jpg" width="450" alt="全屏实时预览并调整阅读信息边距与样式"></a></td></tr>
-<tr><th>首页 · 排行</th><th>作品详情</th></tr>
-<tr><td><a href="screenshots/tablet/home.jpg"><img src="screenshots/tablet/home.jpg" width="450" alt="平板首页推荐、排行与标签黑名单"></a></td><td><a href="screenshots/tablet/detail.jpg"><img src="screenshots/tablet/detail.jpg" width="450" alt="平板作品详情与分组章节列表"></a></td></tr>
-<tr><th>本地阅读记录</th><th>搜索与筛选</th></tr>
-<tr><td><a href="screenshots/tablet/local-history.jpg"><img src="screenshots/tablet/local-history.jpg" width="450" alt="本地漫画与轻小说阅读记录"></a></td><td><a href="screenshots/tablet/search.jpg"><img src="screenshots/tablet/search.jpg" width="450" alt="按题材与关键词搜索筛选"></a></td></tr>
-<tr><th>专题</th><th>探索 · 漫画推荐</th></tr>
-<tr><td><a href="screenshots/tablet/topics.jpg"><img src="screenshots/tablet/topics.jpg" width="450" alt="漫画专题列表"></a></td><td><a href="screenshots/tablet/explore.jpg"><img src="screenshots/tablet/explore.jpg" width="450" alt="三栏漫画推荐"></a></td></tr>
+<tr><th>最新上架与排行</th><th>排行榜 · 男榜</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-14-home-rank.jpg"><img src="screenshots/tablet/v1.2.0-14-home-rank.jpg" width="450" alt="平板首页最新上架与排行榜分区"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-21-ranking-men.jpg"><img src="screenshots/tablet/v1.2.0-21-ranking-men.jpg" width="450" alt="平板漫画排行榜（男榜）与时间范围切换"></a></td>
+</tr>
+<tr><th>漫画专题</th><th>漫画推荐</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-18-comic-topics.jpg"><img src="screenshots/tablet/v1.2.0-18-comic-topics.jpg" width="450" alt="平板漫画专题列表"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-19-comic-recommendations.jpg"><img src="screenshots/tablet/v1.2.0-19-comic-recommendations.jpg" width="450" alt="平板三栏漫画推荐与简介"></a></td>
+</tr>
 </table>
 
-#### 轻小说辅助功能（手机竖屏）
+#### 作品与阅读
 
 <table>
-<tr><th>章节目录</th><th>全书搜索</th><th>本卷插图</th></tr>
+<tr><th>漫画详情</th><th>本地阅读记录</th></tr>
 <tr>
-  <td align="center"><a href="screenshots/phone/novel-directory.jpg"><img src="screenshots/phone/novel-directory.jpg" width="260" alt="轻小说分卷与章节目录"></a></td>
-  <td align="center"><a href="screenshots/phone/novel-search.jpg"><img src="screenshots/phone/novel-search.jpg" width="260" alt="轻小说全书正文搜索"></a></td>
-  <td align="center"><a href="screenshots/phone/novel-illustrations.jpg"><img src="screenshots/phone/novel-illustrations.jpg" width="260" alt="轻小说本卷插图浏览与导出"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-15-comic-detail.jpg"><img src="screenshots/tablet/v1.2.0-15-comic-detail.jpg" width="450" alt="平板漫画详情页与多列章节列表"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-16-local-history.jpg"><img src="screenshots/tablet/v1.2.0-16-local-history.jpg" width="450" alt="平板本地记录页，展示漫画与轻小说阅读历史"></a></td>
+</tr>
+<tr><th>轻小说详情</th><th>轻小说目录</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-24-novel-detail.jpg"><img src="screenshots/tablet/v1.2.0-24-novel-detail.jpg" width="450" alt="平板轻小说详情页与分卷列表"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-24-novel-toc.jpg"><img src="screenshots/tablet/v1.2.0-24-novel-toc.jpg" width="450" alt="平板轻小说阅读时在侧边展开分卷与章节目录"></a></td>
+</tr>
+</table>
+
+#### 下载、书架与设置
+
+<table>
+<tr><th>下载管理</th><th>书架</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-10-downloads.jpg"><img src="screenshots/tablet/v1.2.0-10-downloads.jpg" width="450" alt="平板下载管理页，展示任务进度与已下载作品"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-11-bookshelf.jpg"><img src="screenshots/tablet/v1.2.0-11-bookshelf.jpg" width="450" alt="平板漫画与轻小说书架"></a></td>
+</tr>
+<tr><th>书架筛选</th><th>我的</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-22-bookshelf-filter.jpg"><img src="screenshots/tablet/v1.2.0-22-bookshelf-filter.jpg" width="450" alt="平板书架按阅读状态多选筛选"></a></td>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-12-my-dark.jpg"><img src="screenshots/tablet/v1.2.0-12-my-dark.jpg" width="450" alt="平板深色模式个人页与设置入口"></a></td>
+</tr>
+</table>
+
+<table>
+<tr><th>阅读信息自定义</th></tr>
+<tr>
+  <td align="center"><a href="screenshots/tablet/v1.2.0-13-reading-info-preview.jpg"><img src="screenshots/tablet/v1.2.0-13-reading-info-preview.jpg" width="900" alt="平板全屏实时预览并调整阅读信息的颜色、字号与描边"></a></td>
 </tr>
 </table>
 
