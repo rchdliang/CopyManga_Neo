@@ -256,7 +256,21 @@ jobs:
       - name: Test desktop and package macOS Nucleus/Tao app
         env:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
-        run: ./gradlew :shared:desktopTest :desktopApp:test :desktopApp:packageDmg :desktopApp:packageZip -PenableAndroid=false -PdesktopRuntime=jvm --no-daemon --stacktrace --max-workers=1
+        run: |
+          # Capture blocked test workers before the 60-minute job timeout kills them.
+          (
+            sleep 2700 &
+            timer=$!
+            trap 'kill "$timer" 2>/dev/null || true; exit 0' TERM
+            wait "$timer"
+            trap - TERM
+            jcmd -l | awk '$2 ~ /GradleWorkerMain$/ { print $1 }' | while read -r pid; do
+              jcmd "$pid" Thread.print > "macos-test-threads-$pid.txt" || true
+            done
+          ) &
+          watchdog=$!
+          trap 'kill "$watchdog" 2>/dev/null || true' EXIT
+          ./gradlew -I .github/scripts/macos-tests.init.gradle :shared:desktopTest :desktopApp:test :desktopApp:packageDmg :desktopApp:packageZip -PenableAndroid=false -PdesktopRuntime=jvm --no-daemon --stacktrace --max-workers=1
       - name: Verify macOS bundle and collect named installers
         env:
           COPYMANGA_TAP_STRING: ${{ secrets.COPYMANGA_TAP_STRING }}
@@ -276,6 +290,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           path: |
+            macos-test-threads-*.txt
             shared/build/reports/tests/desktopTest/
             shared/build/test-results/desktopTest/
             desktopApp/build/reports/tests/

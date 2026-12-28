@@ -1,0 +1,9 @@
+// Keep the active test visible even if a worker hangs before writing its XML report.
+allprojects {
+    tasks.withType(Test).configureEach {
+        testLogging {
+            events 'started', 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
+    }
+}

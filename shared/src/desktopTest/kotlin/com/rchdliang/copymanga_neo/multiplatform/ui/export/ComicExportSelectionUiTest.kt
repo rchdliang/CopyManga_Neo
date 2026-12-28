@@ -15,6 +15,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rchdliang.copymanga_neo.domain.model.*
 import com.rchdliang.copymanga_neo.multiplatform.app.RouteLifecycleOwner
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.LocalUiPlatform
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiBackDispatcher
+import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +44,11 @@ class ComicExportSelectionUiTest {
         val owner = RouteLifecycleOwner().apply { update(Lifecycle.State.RESUMED, true) }
         var pickerCalls = 0
         var navigatedBack = false
-        val platform = object : ComicExportPlatform {
+        val platform = object : ComicExportPlatform, UiPlatform {
+            override val backDispatcher = UiBackDispatcher()
+            override suspend fun shareText(title: String, text: String) = error("unused")
+            override fun formatDate(epochMilliseconds: Long) = ""
+
             override suspend fun pickDestination(location: ComicExportLocation): Result<String?> {
                 pickerCalls++
                 return Result.success(null)
@@ -49,7 +56,7 @@ class ComicExportSelectionUiTest {
         }
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalDensity provides Density(1f),
-                LocalComicExportPlatform provides platform) {
+                LocalUiPlatform provides platform, LocalComicExportPlatform provides platform) {
                 MaterialTheme { ComicExportSelectionScreen(selection, export) { navigatedBack = true } }
             }
         }

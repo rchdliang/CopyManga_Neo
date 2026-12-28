@@ -83,13 +83,18 @@ class NovelIllustrationUiTest {
                 }
             }
             onNodeWithText("插图").performClick()
+            onNodeWithText(image.name).assertIsDisplayed()
+            mainClock.autoAdvance = false
             onNodeWithText(image.name).performSemanticsAction(SemanticsActions.OnClick)
+            mainClock.advanceTimeBy(500)
             onNodeWithContentDescription("关闭大图").assertIsDisplayed()
             val back = host.backDispatcher
             val swipe = UiBackEvent(.5f, fromLeft = true)
             runOnIdle { back.startGesture(swipe); back.cancelGesture() }
             onNodeWithContentDescription("关闭大图").assertIsDisplayed()
             runOnIdle { back.startGesture(swipe); assertTrue(back.commitGesture()) }
+            mainClock.advanceTimeBy(500)
+            mainClock.autoAdvance = true
             onNodeWithContentDescription("关闭大图").assertDoesNotExist()
             onNodeWithText(image.name).assertIsDisplayed()
             runOnIdle { back.startGesture(swipe); back.cancelGesture() }
@@ -98,6 +103,7 @@ class NovelIllustrationUiTest {
             onNodeWithText("本卷插图").assertDoesNotExist()
             onNodeWithText("text").assertIsDisplayed()
         } finally {
+            mainClock.autoAdvance = true
             loader.shutdown()
         }
     }
@@ -131,10 +137,11 @@ class NovelIllustrationUiTest {
             mainClock.advanceTimeBy(400)
             val expanded = imageWidth(0)
             assertTrue(entering in 1f..<expanded, "Opening width: $entering, full width: $expanded")
-            mainClock.autoAdvance = true
-            repeat(8) { onNodeWithContentDescription("下一张插图").performClick() }
+            repeat(8) {
+                onNodeWithContentDescription("下一张插图").performClick()
+                mainClock.advanceTimeBy(500)
+            }
             onNodeWithText("9 / 16").assertIsDisplayed()
-            mainClock.autoAdvance = false
             onNodeWithContentDescription("关闭大图").performSemanticsAction(SemanticsActions.OnClick)
             mainClock.advanceTimeBy(176)
             val exiting = imageWidth(8)
@@ -396,14 +403,17 @@ class NovelIllustrationUiTest {
                 }
             }
             onNodeWithText("插图").performClick()
+            onNodeWithText(image.name).assertIsDisplayed()
+            // Sample the open gallery before its idle timer starts hiding the controls.
+            mainClock.autoAdvance = false
             onNodeWithText(image.name).performSemanticsAction(SemanticsActions.OnClick)
+            mainClock.advanceTimeBy(500)
             onNodeWithText("按住看正文").assertDoesNotExist()
             onNodeWithContentDescription("按住看正文").performTouchInput { down(center) }
             mainClock.advanceTimeBy(4500)
             onNodeWithText("松开恢复大图").assertDoesNotExist()
             onNodeWithContentDescription("松开恢复大图").assertIsDisplayed()
             onNodeWithContentDescription("关闭大图").assertDoesNotExist()
-            mainClock.autoAdvance = false
             onNodeWithContentDescription("松开恢复大图").performTouchInput { up() }
             mainClock.advanceTimeBy(2350)
             val toolbarBack = onNodeWithContentDescription("关闭大图")
@@ -414,7 +424,6 @@ class NovelIllustrationUiTest {
             assertTrue(toolbarBack.fetchSemanticsNode().boundsInRoot.top > toolbarTop)
             assertTrue(peekButton.fetchSemanticsNode().boundsInRoot.left > buttonLeft)
             mainClock.advanceTimeBy(240)
-            mainClock.autoAdvance = true
             onNodeWithContentDescription("关闭大图").assertDoesNotExist()
             onNodeWithContentDescription("按住看正文").assertDoesNotExist()
             val viewport = onNode(SemanticsMatcher("插图手势区域") {
@@ -424,7 +433,9 @@ class NovelIllustrationUiTest {
             mainClock.advanceTimeBy(500)
             onNodeWithContentDescription("关闭大图").assertIsDisplayed()
             onNodeWithContentDescription("按住看正文").assertIsDisplayed()
-        } finally { loader.shutdown() }
+        } finally {
+            loader.shutdown()
+        }
     }
 
     @Test fun undecodableCachedIllustrationFallsBackToItsOriginalSource() = runSkikoComposeUiTest {

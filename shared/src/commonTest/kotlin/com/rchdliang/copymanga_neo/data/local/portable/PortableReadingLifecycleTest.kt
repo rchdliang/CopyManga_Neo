@@ -113,18 +113,19 @@ class PortableReadingLifecycleTest {
         val defaults = LocalReadingSnapshot()
         val serializer = LocalReadingSnapshot.serializer()
         val payload = webDavJson.encodeToJsonElement(serializer, defaults)
-        val limit = DocumentEnvelope.encode("copymanga.document/reading-library.json", 1, payload).length
+        val diskPayload = storageJson.encodeToJsonElement(serializer, defaults)
+        val limit = DocumentEnvelope.encode("copymanga.document/reading-library.json", 1, diskPayload).utf8Size().toInt()
         val store = DocumentStore(Documents(), WebDavRows.LIBRARY, serializer, defaults, maximumBytes = limit)
         val section = WebDavSection(store, mergeValues = ::mergeWebDavReading)
         section.validate(WebDavRows.index(WebDavRows.LIBRARY, payload))
         val more = webDavJson.encodeToJsonElement(serializer, defaults.copy(clearedOwners = mapOf("a" to 1L)))
-        assertTrue(more.toString().length < limit)
+        assertTrue(more.toString().utf8Size() < limit)
         assertFailsWith<WebDavFailure> { section.validate(WebDavRows.index(WebDavRows.LIBRARY, more)) }
     }
     @Test fun olderWebDavRowsAreSizedWithRestoredDefaultsBeforeUpload() = runTest {
         val model = LocalReadingSnapshot(records = listOf(LocalReadingRecord("guest", "comic", "book", "one", "第一话", updatedAt = 1)))
         val serializer = LocalReadingSnapshot.serializer()
-        val full = webDavJson.encodeToJsonElement(serializer, model).jsonObject
+        val full = storageJson.encodeToJsonElement(serializer, model).jsonObject
         val oldRecord = JsonObject(full.getValue("records").jsonArray.single().jsonObject - "atChapterEnd")
         val older = JsonObject(full + ("records" to JsonArray(listOf(oldRecord))))
         assertEquals(model, webDavJson.decodeFromJsonElement(serializer, older))
