@@ -47,6 +47,7 @@ tasks.matching { it.name == "generateGraalvmProjectResourceMetadata" }.configure
 
 nucleus.application {
     mainClass = "com.rchdliang.copymanga_neo.desktop.NativeMainKt"
+    if (hostIsMacOS) jvmArgs("-XstartOnFirstThread")
     graalvm {
         isEnabled = !hostIsMacOS
         imageName = "CopyMangaNeo"
