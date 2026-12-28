@@ -2,11 +2,29 @@ name: "功能建议"
 description: "提出新功能或现有行为的改进建议。"
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **想知道某项功能是否已有、在哪里开启或如何使用？** 请到 [Discussions Q&A 提问](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。如果希望新增或改进功能，请继续填写。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "希望支持的平台"
+      multiple: true
+      options:
+        - 全平台
+        - Android
+        - iOS / iPadOS
+        - Windows
+        - macOS
+        - Linux
+        - 其他
   - type: textarea
     id: use-case
     attributes:
       label: "使用场景"
-      description: "请描述在哪个平台、哪个页面遇到了什么需求。"
+      description: "请说明在哪个页面想完成什么操作，现有方式有什么不便。"
+      placeholder: "例如，在电脑上阅读轻小说时，我想用键盘在多个书签之间快速切换。"
     validations:
       required: true
   - type: textarea
@@ -20,4 +38,4 @@ body:
     id: context
     attributes:
       label: "补充资料"
-      description: "可以附上相关截图、讨论链接或适用的平台。"
+      description: "可以附上示意图、相关讨论链接或目前的替代做法。请遮盖个人信息。"
