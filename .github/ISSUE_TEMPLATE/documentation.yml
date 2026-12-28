@@ -1,0 +1,28 @@
+name: "文档纠错与补充"
+description: "反馈 README、使用说明、FAQ 或排查指南中的错误、遗漏和失效链接。"
+labels: ["doc"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **阅读文档后仍有使用疑问？** 请到 [Discussions Q&A 提问](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。如果发现文档错误或遗漏，请继续填写。
+  - type: input
+    id: location
+    attributes:
+      label: "文档位置"
+      description: "请粘贴页面链接，或写出文档名称和章节。缺少整段说明时，填写希望补充到哪里。"
+      placeholder: "例如，使用说明 → 账号与多设备同时登录"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: "哪里有误或需要补充？"
+      description: "请指出具体原文、失效链接或缺少的步骤。如果与应用界面不一致，请注明平台和应用版本。"
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "建议改法或参考资料"
+      description: "可以附上建议文案、正确链接或已遮盖个人信息的截图。"
