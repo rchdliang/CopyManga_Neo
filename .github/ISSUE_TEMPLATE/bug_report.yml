@@ -1,16 +1,34 @@
 name: "缺陷报告"
-description: "报告可以复现的应用缺陷。"
+description: "报告可以复现的应用缺陷。使用疑问请到 Discussions Q&A 提问。"
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        如果问题仍在定位，可以先查阅 [FAQ](https://github.com/rchdliang/CopyManga_Neo/blob/CMP/docs/FAQ.md) 或前往 [Discussions Q&A](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。
+        **想了解怎么安装、登录或使用某项功能？** 请到 [Discussions Q&A 提问](https://github.com/rchdliang/CopyManga_Neo/discussions/categories/q-a)。不确定是否为 Bug 时，也请先在那里讨论。
+
+        报告缺陷前，请先[搜索已有 Issue](https://github.com/rchdliang/CopyManga_Neo/issues?q=is%3Aissue) 或查看[排查指南](https://github.com/rchdliang/CopyManga_Neo/blob/CMP/docs/TROUBLESHOOTING.md)。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "出现问题的平台"
+      description: "可多选。跨设备同步问题请选上涉及的所有平台。"
+      multiple: true
+      options:
+        - Android
+        - iOS / iPadOS
+        - Windows
+        - macOS
+        - Linux
+        - 其他
+    validations:
+      required: true
   - type: input
     id: app-version
     attributes:
       label: "应用版本与安装包来源"
       description: "在「我的 → 关于 CopyManga Neo」查看完整版本，并注明来自 GitHub Releases、Actions 或自行构建。"
+      placeholder: "例如 1.2.0，GitHub Releases。无法安装时可填安装包文件名。"
     validations:
       required: true
   - type: input
@@ -25,6 +43,11 @@ body:
     attributes:
       label: "复现步骤"
       description: "请写出从哪个页面开始、做了哪些操作，以及出现问题的频率。"
+      placeholder: |
+        1. 在平板上横屏打开某部漫画的第 3 话。
+        2. 开启双页模式和「每章首张单页」，翻到下一话。
+        3. 返回上一话，每次都能复现。
+        若只有特定作品受影响，请注明作品名和章节。
     validations:
       required: true
   - type: textarea
@@ -37,5 +60,12 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: "截图或诊断日志"
-      description: "日志可在「我的 → 存储与数据 → 诊断日志」导出。提交前请遮盖密码、令牌和个人资料。"
+      label: "截图、录屏或诊断日志"
+      description: |
+        **涉及网络问题（如图片加载失败、下载报错或 WebDAV 同步失败）时，请同时附上错误日志和网络日志。**
+
+        1. 在「我的 → 存储与数据 → 诊断日志」确认已开启「记录网络请求」。
+        2. 复现一次问题，记下出错时间和登录模式（游客、App 或 Web）。
+        3. 回到「诊断日志」，分别导出错误日志和网络日志，检查并脱敏后上传。
+
+        Issue 公开可见，请遮盖个人信息和 WebDAV 地址，切勿上传密码、Cookie、令牌、登录凭据文件或完整备份。
