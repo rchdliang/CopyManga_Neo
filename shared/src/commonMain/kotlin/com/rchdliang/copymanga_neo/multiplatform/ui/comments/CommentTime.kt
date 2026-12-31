@@ -12,8 +12,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** An instant and display zone, so both runtime and fixed previews use the same date policy. */
@@ -64,8 +64,9 @@ internal object CommentTime {
         val elapsed = now.instant - instant
         val time = "${created.hour.twoDigits()}:${created.minute.twoDigits()}"
         return when {
-            elapsed >= Duration.ZERO && elapsed < 1.hours ->
-                if (elapsed.inWholeMinutes == 0L) "刚刚" else "${elapsed.inWholeMinutes}分钟前"
+            // 页面时钟每分钟刷新一次，新收到的时间可能略晚于当前快照。
+            elapsed.absoluteValue < 1.minutes -> "刚刚"
+            elapsed >= 1.minutes && elapsed < 1.hours -> "${elapsed.inWholeMinutes}分钟前"
             date == today -> time
             date == today.minus(DatePeriod(days = 1)) -> "昨天 $time"
             date.year == today.year -> "${date.month.ordinal.plus(1).twoDigits()}-${date.day.twoDigits()}"

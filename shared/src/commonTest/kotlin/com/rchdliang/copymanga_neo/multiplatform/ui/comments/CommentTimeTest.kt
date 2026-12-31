@@ -19,6 +19,15 @@ class CommentTimeTest {
         assertEquals("2024-03-20", CommentTime.format("2024-03-20 13:08:00", now))
     }
 
+    @Test fun minutePrecisionToleratesASlightlyStalePageClock() {
+        val snapshot = now.copy(instant = Instant.parse("2026-10-01T16:15:35+08:00"))
+        assertEquals("刚刚", CommentTime.format("2026-10-01 16:15", snapshot))
+        assertEquals("刚刚", CommentTime.formatUpdate("2026-10-01 16:16", snapshot))
+        assertEquals("刚刚", CommentTime.format("2026-10-01 16:15:59", now))
+        assertEquals("1分钟前", CommentTime.format("2026-10-01 16:14", now))
+        assertEquals("16:16", CommentTime.formatUpdate("2026-10-01 16:16", now))
+    }
+
     @Test fun normalizesOffsetAndEpochFormats() {
         val time = Instant.parse("2026-10-01T08:05:00Z")
         assertEquals("10分钟前", CommentTime.format(time.toString(), now))
