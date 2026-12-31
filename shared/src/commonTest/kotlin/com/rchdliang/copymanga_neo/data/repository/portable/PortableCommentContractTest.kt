@@ -223,7 +223,7 @@ class PortableCommentContractTest {
                 assertEquals(HttpMethod.Post, request.method)
                 assertEquals("/api/v3/member/$name/report", request.url.encodedPath)
                 val app = mode == RequestMode.OFFICIAL_APP
-                assertEquals(if(app)"api.copy202601.com" else "api.copy4000.com", request.url.host)
+                assertEquals(if(app)"api.copy202601.com" else "api.copy5000.com", request.url.host)
                 assertEquals(if(app)"3" else "1", request.headers["platform"])
                 assertEquals(if(app)"3" else null, request.url.parameters["platform"])
                 assertEquals("Token synthetic-token", request.headers["Authorization"])
@@ -270,9 +270,9 @@ class PortableCommentContractTest {
     }
 
     @Test fun webProtocolMigrationPreservesCustomValuesAndAppIdentity() {
-        val old = NetworkSettings(version = "2026.08.24")
+        val old = NetworkSettings(version = "2026.10.16")
         val normalized = com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkValidation.normalize(old)
-        assertEquals("2026.10.16", normalized.version)
+        assertEquals("2026.12.25", normalized.version)
         assertEquals(old.officialApp, normalized.officialApp)
         assertEquals("custom-version", com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkValidation
             .normalize(old.copy(version = "custom-version")).version)

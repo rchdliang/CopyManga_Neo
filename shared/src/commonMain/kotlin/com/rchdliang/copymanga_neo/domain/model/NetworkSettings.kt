@@ -22,7 +22,10 @@ data class OfficialAppSettings(
 ) {
     /** 仅迁移已发布的旧默认版本组合，保留自定义版本及设备身份。 */
     fun migrateLegacyVersion(): OfficialAppSettings =
-        if ((version == "3.0.9" && versionCode == "83") || (version == "3.1.0" && versionCode == "84")) {
+        if ((version == "3.0.9" && versionCode == "83") ||
+            (version == "3.1.0" && versionCode == "84") ||
+            (version == "3.1.1" && versionCode == "85")
+        ) {
             copy(version = NetworkDefaults.APP_VERSION, versionCode = NetworkDefaults.APP_VERSION_CODE)
         } else this
 }
@@ -45,15 +48,18 @@ data class AppCredentialIdentity(
 }
 
 object NetworkDefaults {
-    const val APP_VERSION = "3.1.1"
-    const val APP_VERSION_CODE = "85"
-    const val API_HOST = "api.copy4000.com"
+    const val APP_VERSION = "3.1.2"
+    const val APP_VERSION_CODE = "86"
+    const val API_HOST = "api.copy5000.com"
     const val WWW_HOST = "www.copy3000.com"
-    const val WEB_VERSION = "2026.10.16"
+    const val WEB_VERSION = "2026.12.25"
 
     /** 迁移已发布的旧默认协议版本；其它手动配置的版本保持原样。 */
     fun normalizeWebVersion(value: String): String =
-        if (value.trim() == "2026.08.24") WEB_VERSION else value.trim()
+        when (val version = value.trim()) {
+            "2026.08.24", "2026.10.16" -> WEB_VERSION
+            else -> version
+        }
 }
 
 enum class ComicLoadingMode { FULL, ON_DEMAND, OFF }

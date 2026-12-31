@@ -51,10 +51,13 @@ object PortableNetworkValidation {
         listOf(app.pseudoId, app.umString, app.device, app.deviceInfo, app.buildTime).forEach { field ->
             require(field.length <= 256 && field.all { it.code in 32..126 }) { "此字段最多 256 个字符，仅支持英文字母、数字、空格和半角符号。" }
         }
-        return value.copy(apiHost = host(value.apiHost), wwwHost = host(value.wwwHost),
+        val apiHost = host(value.apiHost)
+        val version = NetworkDefaults.normalizeWebVersion(value.version)
+        val oldDefault = apiHost == "api.copy4000.com" && version != value.version.trim()
+        return value.copy(apiHost = if (oldDefault) NetworkDefaults.API_HOST else apiHost, wwwHost = host(value.wwwHost),
             loginHost = value.loginHost.takeIf { it.isNotBlank() }?.let(::host).orEmpty(),
             routes = routes, shareHosts = value.shareHosts.take(20).map(::host).distinct(), fixedHost = fixed,
-            version = NetworkDefaults.normalizeWebVersion(value.version), proxyAddress = value.proxyAddress.trim(),
+            version = version, proxyAddress = value.proxyAddress.trim(),
             officialApp = app.copy(apiHost = host(app.apiHost), loginHost = host(app.loginHost)))
     }
 }

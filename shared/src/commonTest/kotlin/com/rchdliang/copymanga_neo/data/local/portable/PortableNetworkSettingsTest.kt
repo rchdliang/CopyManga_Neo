@@ -11,16 +11,26 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
 class PortableNetworkSettingsTest {
+    @Test fun onlyPreviousDefaultWebHostMigratesWithLegacyProtocol() {
+        val old = NetworkSettings(apiHost = "api.copy4000.com", version = "2026.10.16")
+        assertEquals("api.copy5000.com", PortableNetworkValidation.normalize(old).apiHost)
+        val custom = old.copy(apiHost = "custom.example", loginHost = "login.example")
+        val migrated = PortableNetworkValidation.normalize(custom)
+        assertEquals(custom.apiHost, migrated.apiHost)
+        assertEquals(custom.loginHost, migrated.loginHost)
+        assertEquals(old.apiHost, PortableNetworkValidation.normalize(old.copy(version = "2026.12.25")).apiHost)
+    }
+
     @Test fun legacyAppVersionMigratesOnRestartAndRollbackAndIsPersisted() = runTest {
         val storage = Storage()
         fun settings(version: String, code: String) = """{"officialApp":{"version":"$version","versionCode":"$code","pseudoId":"saved-pseudo","umString":"saved-um"},"version":"custom-web","proxyMode":"DIRECT"}"""
-        storage.files["network-settings.json"] = """{"current":${settings("3.1.0", "84")},"previous":${settings("3.0.9", "83")}}"""
+        storage.files["network-settings.json"] = """{"current":${settings("3.1.1", "85")},"previous":${settings("3.0.9", "83")}}"""
         val state = PortableNetworkState()
         val repo = repository(storage, state)
         repo.initialize().getOrThrow()
         val app = state.snapshot.settings.officialApp
-        assertEquals("3.1.1", app.version)
-        assertEquals("85", app.versionCode)
+        assertEquals("3.1.2", app.version)
+        assertEquals("86", app.versionCode)
         assertEquals("saved-pseudo", app.pseudoId)
         assertEquals("saved-um", app.umString)
         assertEquals("custom-web", state.snapshot.settings.version)
@@ -34,7 +44,7 @@ class PortableNetworkSettingsTest {
     }
 
     @Test fun customAppVersionPairsSurviveNormalizationAndIdentityImport() {
-        for ((version, code) in listOf("3.0.9" to "99", "custom" to "83", "3.1.0" to "99", "custom" to "84", "3.1.1" to "85")) {
+        for ((version, code) in listOf("3.0.9" to "99", "custom" to "83", "3.1.0" to "99", "custom" to "84", "3.1.1" to "99", "custom" to "85", "3.1.2" to "86")) {
             val app = OfficialAppSettings(version = version, versionCode = code, pseudoId = "saved-pseudo")
             assertEquals(app, PortableNetworkValidation.normalize(NetworkSettings(officialApp = app)).officialApp)
             val imported = AppCredentialIdentity(version, code, app.pseudoId, app.umString,
