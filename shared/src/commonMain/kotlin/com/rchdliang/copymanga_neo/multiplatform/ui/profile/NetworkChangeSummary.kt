@@ -53,6 +53,7 @@ internal fun networkChangeSummary(saved: NetworkSettings, draft: NetworkSettings
     if (NetworkDefaults.normalizeWebVersion(saved.version) != webVersion) {
         add("网页请求版本" to if (networkFieldError("请求版本", webVersion) == null) webVersion else "待检查")
     }
+    if (saved.webDeviceId != draft.webDeviceId) add("Web 设备标识" to "已修改")
     val oldApp = saved.officialApp.migrateLegacyVersion()
     val app = draft.officialApp.migrateLegacyVersion()
     hostChange("App API 域名", oldApp.apiHost, app.apiHost)?.let { add(it) }

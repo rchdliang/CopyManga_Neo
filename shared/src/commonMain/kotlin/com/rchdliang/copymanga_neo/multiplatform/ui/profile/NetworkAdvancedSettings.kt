@@ -57,7 +57,16 @@ internal fun NetworkAdvancedSettings(
     val official = state.draft.requestMode == RequestMode.OFFICIAL_APP
     NetworkColumns(
         primary = {
-            if (official) OfficialAddressPanel(state, viewModel) else WebAddressPanel(state, viewModel)
+            if (official) OfficialAddressPanel(state, viewModel) else {
+                WebAddressPanel(state, viewModel)
+                val device = state.draft.webDeviceId.orEmpty()
+                IdentityPanel(networkFieldError("Web 设备标识", device) != null) {
+                    NetworkHint("点击刷新可随机生成新的 20 位标识，保存后生效。")
+                    NetworkField(device, "Web 设备标识", enabled, onRandomize = viewModel::randomizeWebDeviceId) { id ->
+                        viewModel.edit { it.copy(webDeviceId = id) }
+                    }
+                }
+            }
         },
         secondary = {
             if (official) DeviceIdentityPanel(state, viewModel) else WebRoutesPanel(state, viewModel)
@@ -98,15 +107,7 @@ private fun NetworkSettingsViewModel.editApp(transform: (OfficialAppSettings) ->
     edit { it.copy(officialApp = transform(it.officialApp)) }
 
 @Composable
-private fun DeviceIdentityPanel(state: NetworkSettingsUiState, viewModel: NetworkSettingsViewModel) {
-    val value = state.draft.officialApp
-    val defaults = viewModel.officialAppDefaults
-    val enabled = !state.busy
-    val hasInvalidIdentity = networkFieldError("SDK 标识", value.pseudoId) != null ||
-        networkFieldError("统计标识", value.umString) != null ||
-        networkFieldError("设备构建号", value.device) != null ||
-        networkFieldError("设备型号", value.deviceInfo) != null ||
-        networkFieldError("构建日期", value.buildTime) != null
+private fun IdentityPanel(hasInvalidIdentity: Boolean, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(hasInvalidIdentity) }
     LaunchedEffect(hasInvalidIdentity) { if (hasInvalidIdentity) expanded = true }
     NetworkPanel("设备身份", Icons.Outlined.Devices, action = {
@@ -117,21 +118,34 @@ private fun DeviceIdentityPanel(state: NetworkSettingsUiState, viewModel: Networ
             }
         }
     }) {
-        if (expanded || hasInvalidIdentity) {
-            NetworkHint("修改后可能需要重新登录。")
-            NetworkField(value.pseudoId, "SDK 标识", enabled, onRandomize = viewModel::randomizePseudoId) { id ->
-                viewModel.editApp { it.copy(pseudoId = id) }
-            }
-            NetworkField(value.umString, "统计标识", enabled, onRandomize = viewModel::randomizeUmString) { id ->
-                viewModel.editApp { it.copy(umString = id) }
-            }
-            NetworkField(value.device, "设备构建号", enabled,
-                onReset = { viewModel.editApp { it.copy(device = defaults.device) } }) { device -> viewModel.editApp { it.copy(device = device) } }
-            NetworkField(value.deviceInfo, "设备型号", enabled,
-                onReset = { viewModel.editApp { it.copy(deviceInfo = defaults.deviceInfo) } }) { model -> viewModel.editApp { it.copy(deviceInfo = model) } }
-            NetworkField(value.buildTime, "构建日期", enabled,
-                onReset = { viewModel.editApp { it.copy(buildTime = defaults.buildTime) } }) { time -> viewModel.editApp { it.copy(buildTime = time) } }
+        if (expanded || hasInvalidIdentity) content()
+    }
+}
+
+@Composable
+private fun DeviceIdentityPanel(state: NetworkSettingsUiState, viewModel: NetworkSettingsViewModel) {
+    val value = state.draft.officialApp
+    val defaults = viewModel.officialAppDefaults
+    val enabled = !state.busy
+    val hasInvalidIdentity = networkFieldError("SDK 标识", value.pseudoId) != null ||
+        networkFieldError("统计标识", value.umString) != null ||
+        networkFieldError("设备构建号", value.device) != null ||
+        networkFieldError("设备型号", value.deviceInfo) != null ||
+        networkFieldError("构建日期", value.buildTime) != null
+    IdentityPanel(hasInvalidIdentity) {
+        NetworkHint("修改后可能需要重新登录。")
+        NetworkField(value.pseudoId, "SDK 标识", enabled, onRandomize = viewModel::randomizePseudoId) { id ->
+            viewModel.editApp { it.copy(pseudoId = id) }
         }
+        NetworkField(value.umString, "统计标识", enabled, onRandomize = viewModel::randomizeUmString) { id ->
+            viewModel.editApp { it.copy(umString = id) }
+        }
+        NetworkField(value.device, "设备构建号", enabled,
+            onReset = { viewModel.editApp { it.copy(device = defaults.device) } }) { device -> viewModel.editApp { it.copy(device = device) } }
+        NetworkField(value.deviceInfo, "设备型号", enabled,
+            onReset = { viewModel.editApp { it.copy(deviceInfo = defaults.deviceInfo) } }) { model -> viewModel.editApp { it.copy(deviceInfo = model) } }
+        NetworkField(value.buildTime, "构建日期", enabled,
+            onReset = { viewModel.editApp { it.copy(buildTime = defaults.buildTime) } }) { time -> viewModel.editApp { it.copy(buildTime = time) } }
     }
 }
 

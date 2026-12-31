@@ -189,7 +189,8 @@ internal fun NetworkSettingsScreen(
     )
     if (reset && active) ConfirmationDialog(
         title = "恢复默认网络设置？",
-        description = if (state.saved.officialApp != viewModel.officialAppDefaults) "保存后生效，可能需要重新登录 App 模式。" else "保存后生效。",
+        description = "将重新生成 Web 设备标识，保存后生效。" +
+            if (state.saved.officialApp != viewModel.officialAppDefaults) "可能需要重新登录 App 模式。" else "",
         confirmLabel = "载入默认配置",
         onConfirm = { reset = false; viewModel.reset() },
         onDismiss = { reset = false }

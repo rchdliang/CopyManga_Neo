@@ -17,6 +17,30 @@ class NetworkEditingTest {
         stores += ViewModelStore().also { it.put("network", vm) }
     }
 
+    @Test fun webDeviceEditsAndRegenerationStayInDraftUntilSaved() {
+        val repo = FakeNetwork()
+        val initial = "0123456789ABCDEFGHJK"
+        repo.settings.value = NetworkSettings(requestMode = RequestMode.WEB, webDeviceId = initial)
+        val vm = model(repo)
+        vm.randomizeWebDeviceId()
+        val generated = assertNotNull(vm.uiState.value.draft.webDeviceId)
+        assertNotEquals(initial, generated)
+        assertNull(networkFieldError("Web 设备标识", generated))
+        assertEquals(initial, repo.settings.value.webDeviceId)
+        assertEquals(listOf("Web 设备标识" to "已修改"), networkChangeSummary(repo.settings.value, vm.uiState.value.draft))
+        vm.discard()
+        assertEquals(initial, vm.uiState.value.draft.webDeviceId)
+        for (invalid in listOf("", "I".repeat(20), "a".repeat(20), "A".repeat(21))) {
+            vm.edit { it.copy(webDeviceId = invalid) }
+            vm.save()
+            assertNotNull(vm.uiState.value.error)
+        }
+        assertEquals(0, repo.saves)
+        vm.edit { it.copy(webDeviceId = generated) }
+        vm.save()
+        assertEquals(generated, repo.settings.value.webDeviceId)
+    }
+
     @Test fun fieldErrorsExplainInvalidInputWithoutEchoingPrivateValues() {
         assertNull(networkFieldError("登录域名（留空跟随 API）", ""))
         assertNotNull(networkFieldError("API 域名", ""))

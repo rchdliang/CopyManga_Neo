@@ -11,6 +11,42 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
 class PortableNetworkSettingsTest {
+    @Test fun webDeviceIsStoredOnlyInNetworkSettingsAndReusedForDiscovery() = runTest {
+        val storage = Storage()
+        val repo = repository(storage, PortableNetworkState())
+        repo.initialize().getOrThrow()
+        val device = assertNotNull(repo.settings.value.webDeviceId)
+        assertTrue(device.matches(Regex("[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{20}")))
+        assertEquals(setOf("network-settings.json"), storage.files.keys)
+        val restored = repository(storage, PortableNetworkState())
+        restored.initialize().getOrThrow()
+        assertEquals(device, restored.settings.value.webDeviceId)
+        val http = HttpClient(MockEngine { request ->
+            assertEquals(device, request.headers["device"])
+            respond("""{"code":200}""")
+        })
+        try {
+            KtorNetworkDiagnostics({ http }, PortableRiskControlGate()) { false }
+                .discovery(restored.settings.value.copy(requestMode = RequestMode.WEB))
+        } finally { http.close() }
+    }
+
+    @Test fun editedWebIdentitySurvivesRestartAndRollbackWithoutChangingAppIdentity() = runTest {
+        val storage = Storage()
+        val custom = "ABCDEFGHJKMNPQRSTVWX"
+        val repo = repository(storage, PortableNetworkState())
+        repo.initialize().getOrThrow()
+        val saved = repo.settings.value
+        val initial = assertNotNull(saved.webDeviceId)
+        repo.save(saved.copy(webDeviceId = custom)).getOrThrow()
+        val restored = repository(storage, PortableNetworkState())
+        restored.initialize().getOrThrow()
+        assertEquals(custom, restored.settings.value.webDeviceId)
+        assertEquals(saved.officialApp, restored.settings.value.officialApp)
+        restored.rollback().getOrThrow()
+        assertEquals(initial, restored.settings.value.webDeviceId)
+    }
+
     @Test fun onlyPreviousDefaultWebHostMigratesWithLegacyProtocol() {
         val old = NetworkSettings(apiHost = "api.copy4000.com", version = "2026.10.16")
         assertEquals("api.copy5000.com", PortableNetworkValidation.normalize(old).apiHost)

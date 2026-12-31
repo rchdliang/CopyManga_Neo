@@ -34,6 +34,7 @@ object PortableNetworkValidation {
     }
     fun normalize(value: NetworkSettings): NetworkSettings {
         ThemeLoadingPolicy.validate(value)
+        value.webDeviceId?.let { require(isValidWebDeviceId(it)) { WEB_DEVICE_ERROR } }
         val routes = value.routes.take(20).map { row -> row.take(30).map(::host).distinct() }.filter { it.isNotEmpty() }.distinct()
         val fixed = value.fixedHost.takeIf { it.isNotBlank() }?.let(::host).orEmpty()
         require(value.version.trim().matches(Regex("[A-Za-z0-9._-]{1,64}"))) { "请求版本格式无效" }
@@ -80,6 +81,9 @@ class PortableNetworkSettings(
     private fun NetworkSettings.supportedMode() =
         if (appModeAvailable) this else copy(requestMode = RequestMode.WEB)
 
+    private fun NetworkSettings.withWebIdentity() =
+        if (webDeviceId == null) copy(webDeviceId = network.snapshot.settings.webDeviceId ?: generateWebDeviceId()) else this
+
     private val document = DocumentStore(storage, "network-settings.json", NetworkDocument.serializer(), NetworkDocument())
     @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     override val settings: StateFlow<NetworkSettings> = object : StateFlow<NetworkSettings> {
@@ -93,7 +97,7 @@ class PortableNetworkSettings(
     override fun generatePseudoId() = Uuid.random().toHexString().take(16)
     override fun generateUmString() = Uuid.random().toHexString()
     suspend fun initialize(): Result<Unit> = document.load().map {
-        val loaded = PortableNetworkValidation.normalize(document.state.value.current.supportedMode())
+        val loaded = PortableNetworkValidation.normalize(document.state.value.current.supportedMode().withWebIdentity())
         val resolved = loaded.copy(officialApp = identity.resolve(loaded.officialApp))
         val finish: suspend () -> Unit = {
             document.update { it.copy(current = resolved, pendingAppSessionClear = false) }.getOrThrow()
@@ -110,7 +114,7 @@ class PortableNetworkSettings(
         if (old.requestMode != value.requestMode || old.officialApp != value.officialApp) risk.resumeByUser()
     }
     private suspend fun persist(value: NetworkSettings, remember: Boolean = true): Result<Unit> {
-        val resolved = PortableNetworkValidation.normalize(value.supportedMode().copy(officialApp = identity.resolve(value.officialApp)))
+        val resolved = PortableNetworkValidation.normalize(value.supportedMode().withWebIdentity().copy(officialApp = identity.resolve(value.officialApp)))
         val current = network.snapshot
         val identityChanged = current.settings.officialApp != resolved.officialApp
         val previous = document.state.value
@@ -179,8 +183,8 @@ class PortableNetworkSettings(
             if (current.requestMode != mode) persist(current.copy(requestMode = mode)).getOrThrow()
         }
     }
-    override suspend fun reset() = attempt { mutex.withLock { persist(NetworkSettings()).getOrThrow() } }
-    override suspend fun previousSettings(): Result<NetworkSettings> = runCatching { document.state.value.previous?.supportedMode() ?: error("没有可载入的上次配置") }
+    override suspend fun reset() = attempt { mutex.withLock { persist(NetworkSettings(webDeviceId = generateWebDeviceId())).getOrThrow() } }
+    override suspend fun previousSettings(): Result<NetworkSettings> = runCatching { document.state.value.previous?.supportedMode()?.withWebIdentity() ?: error("没有可载入的上次配置") }
     override suspend fun rollback() = attempt { mutex.withLock { persist(document.state.value.previous ?: error("没有可恢复的上次配置")).getOrThrow() } }
     override suspend fun diagnoseOfficialApp() = try { Result.success(diagnostics.officialReport(network.snapshot.settings)) } catch (e: Exception) { Result.failure(e) }
     override suspend fun discover() = attempt {

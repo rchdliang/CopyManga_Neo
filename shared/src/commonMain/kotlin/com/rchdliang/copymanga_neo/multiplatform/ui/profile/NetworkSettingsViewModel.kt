@@ -3,6 +3,9 @@ package com.rchdliang.copymanga_neo.multiplatform.ui.profile
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.UiLog
 
 import com.rchdliang.copymanga_neo.data.local.portable.PortableNetworkValidation
+import com.rchdliang.copymanga_neo.data.local.portable.WEB_DEVICE_ERROR
+import com.rchdliang.copymanga_neo.data.local.portable.generateWebDeviceId
+import com.rchdliang.copymanga_neo.data.local.portable.isValidWebDeviceId
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rchdliang.copymanga_neo.domain.model.NetworkProbe
@@ -66,6 +69,8 @@ class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository
         }
     }
 
+    fun randomizeWebDeviceId() = edit { it.copy(webDeviceId = generateWebDeviceId()) }
+
     fun randomizePseudoId() = edit {
         it.copy(officialApp = it.officialApp.copy(pseudoId = repository.generatePseudoId()))
     }
@@ -114,7 +119,7 @@ class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository
         } finally { state.update { it.copy(saving = false) } }
     }
 
-    fun reset() = edit { NetworkSettings(officialApp = officialAppDefaults) }
+    fun reset() = edit { NetworkSettings(officialApp = officialAppDefaults, webDeviceId = generateWebDeviceId()) }
 
     fun rollback() = operate {
         repository.previousSettings().fold(
@@ -189,6 +194,7 @@ class NetworkSettingsViewModel(private val repository: NetworkSettingsRepository
 }
 
 internal fun networkValidationMessage(message: String?): String = when (message) {
+    WEB_DEVICE_ERROR -> message
     "域名不能为空", "域名格式无效", "请填写 HTTPS 域名，不要包含路径、账号或端口",
     "请求版本格式无效", "App 请求版本格式无效", "版本号须为大于 0 的整数",
     "此字段最多 256 个字符，仅支持英文字母、数字、空格和半角符号。",
@@ -201,6 +207,7 @@ internal fun networkValidationMessage(message: String?): String = when (message)
 internal fun networkFieldError(label: String, value: String): String? {
     val failure = runCatching {
         when {
+            label == "Web 设备标识" -> require(isValidWebDeviceId(value)) { WEB_DEVICE_ERROR }
             "域名" in label -> if (value.isNotBlank() || "留空" !in label) PortableNetworkValidation.host(value)
             label == "代理地址" -> PortableNetworkValidation.normalize(NetworkSettings(proxyMode = com.rchdliang.copymanga_neo.domain.model.ProxyMode.MANUAL, proxyAddress = value))
             label == "版本号" -> require((value.toIntOrNull() ?: 0) > 0) { "版本号须为大于 0 的整数" }

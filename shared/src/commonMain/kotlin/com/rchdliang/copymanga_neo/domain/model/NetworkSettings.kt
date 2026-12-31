@@ -92,7 +92,9 @@ data class NetworkSettings(
     val themeFetchConcurrency: Int = ThemeLoadingPolicy.DEFAULT_CONCURRENCY,
     val themeFetchIntervalMillis: Int = ThemeLoadingPolicy.DEFAULT_INTERVAL_MILLIS,
     val comicLoadingMode: ComicLoadingMode = ComicLoadingMode.ON_DEMAND,
-    val comicRefreshInterval: ComicRefreshInterval = ComicRefreshInterval.WEEKLY
+    val comicRefreshInterval: ComicRefreshInterval = ComicRefreshInterval.WEEKLY,
+    /** 首次加载时为缺少标识的配置生成随机值。 */
+    val webDeviceId: String? = null
 ) {
     fun withLoadingSettings(other: NetworkSettings) = copy(
         themeFetchConcurrency = other.themeFetchConcurrency,

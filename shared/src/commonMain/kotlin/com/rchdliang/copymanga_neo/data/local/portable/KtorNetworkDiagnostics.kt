@@ -34,6 +34,7 @@ class KtorNetworkDiagnostics(
                     val (status, body) = client.prepareGet("https://$host/api/v3/system/network21") {
                         parameter("platform", 1)
                         header("version", settings.version)
+                        if (settings.requestMode == RequestMode.WEB) header("device", settings.webDeviceId)
                         header("platform", "1")
                         header("Origin", "https://${settings.wwwHost}")
                         header("User-Agent", com.rchdliang.copymanga_neo.data.remote.portable.CopyMangaNetworkConfig.WEB_API_USER_AGENT)
@@ -97,6 +98,14 @@ class KtorNetworkDiagnostics(
     }
     override fun officialReport(settings: NetworkSettings): String = buildString {
         appendLine("请求模式：${settings.requestMode}")
+        if (settings.requestMode == RequestMode.WEB) {
+            appendLine("API：${settings.apiHosts().joinToString()}")
+            appendLine("登录域名：${settings.loginHost.ifBlank { "跟随 API" }}")
+            appendLine("协议版本：${settings.version}")
+            appendLine("代理模式：${settings.proxyMode}")
+            append("Web 设备标识已设置，报告不显示标识原文。")
+            return@buildString
+        }
         appendLine("API：${settings.officialApp.apiHost}")
         appendLine("登录域名：${settings.officialApp.loginHost}")
         appendLine("协议版本：${settings.officialApp.version} (${settings.officialApp.versionCode})")

@@ -161,6 +161,10 @@ class CopyMangaClient(
                 }
                 headers.keys.filter { key -> transportHeaders.keys.any { it.equals(key,true) } }.forEach(headers::remove)
                 headers.putAll(transportHeaders)
+                if (mode == RequestMode.WEB && request.path.startsWith("/api/v3/")) {
+                    headers.keys.removeAll { it.equals("device", ignoreCase = true) }
+                    settings.webDeviceId?.let { headers["device"] = it }
+                }
                 val noAuth = headers.remove("X-No-Auth") != null
                 headers.remove("X-Copy-Comment")
                 headers.remove("Cookie")

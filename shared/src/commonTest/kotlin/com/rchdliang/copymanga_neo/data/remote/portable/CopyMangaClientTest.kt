@@ -252,7 +252,7 @@ class CopyMangaClientTest {
         override fun dateHeader()="2026.10.14"
         override fun resolve(settings:OfficialAppSettings)=settings.copy(pseudoId="stablePseudoId00",umString="0123456789abcdef0123456789abcdef",device="test-device",deviceInfo="test-model",buildTime="2025.05.22")
     }
-    private fun state(app:Boolean=false,token:String="")=PortableNetworkState(NetworkSnapshot(settings=NetworkSettings(requestMode=if(app)RequestMode.OFFICIAL_APP else RequestMode.WEB),webSession=PortableSession(token),appSession=PortableSession(token)))
+    private fun state(app:Boolean=false,token:String="")=PortableNetworkState(NetworkSnapshot(settings=NetworkSettings(webDeviceId="0123456789ABCDEFGHJK",requestMode=if(app)RequestMode.OFFICIAL_APP else RequestMode.WEB),webSession=PortableSession(token),appSession=PortableSession(token)))
     @Test fun officialDownloadAllowsOmittedBanFlagWithoutReplayingAuthorization() = runTest {
         var calls = 0
         val engine = MockEngine { request ->
@@ -338,6 +338,7 @@ class CopyMangaClientTest {
     @Test fun webHeadersAndSearchPageWindowMatchUpstream()=runTest {
         val engine=MockEngine { request ->
             assertEquals("api.copy5000.com",request.url.host);assertEquals("1",request.headers["platform"])
+            assertEquals("0123456789ABCDEFGHJK", request.headers["device"])
             assertEquals(CopyMangaNetworkConfig.WEB_API_USER_AGENT,request.headers["User-Agent"])
             assertEquals("2026.12.25",request.headers["version"]);assertEquals("author",request.url.parameters["q_type"])
             assertEquals("hello world",request.url.parameters["q"]);assertNull(request.headers["Authorization"])
@@ -350,8 +351,10 @@ class CopyMangaClientTest {
     }
     @Test fun webApiIdentityAppliesToCustomHostsLoginAndMemberWithoutBrowserHeaders()=runTest {
         val observed=mutableListOf<String>()
+        val device = "0123456789ABCDEFGHJK"
         val engine=MockEngine { request ->
             observed+=request.url.host
+            assertEquals(listOf(device), request.headers.getAll("device"))
             assertEquals(listOf(CopyMangaNetworkConfig.WEB_API_USER_AGENT),request.headers.getAll("User-Agent"))
             assertNull(request.headers["Sec-Fetch-Mode"])
             assertNull(request.headers["Cookie"])
@@ -360,7 +363,7 @@ class CopyMangaClientTest {
             respond("""{"code":200,"results":{}}""")
         }
         val settings=NetworkSettings(requestMode=RequestMode.WEB,apiHost="custom-api.example",wwwHost="custom-www.example",loginHost="custom-login.example")
-        val state=PortableNetworkState(NetworkSnapshot(settings=settings,webSession=PortableSession("synthetic-token")))
+        val state=PortableNetworkState(NetworkSnapshot(settings=settings.copy(webDeviceId = device),webSession=PortableSession("synthetic-token")))
         val client=CopyMangaClient(HttpClient(engine),state)
         try {
             client.raw(ApiRequest("/api/v3/member/info",headers=CopyMangaNetworkConfig.apiHeaders()+mapOf("user-agent" to "obsolete")))
@@ -374,6 +377,7 @@ class CopyMangaClientTest {
         val engine=MockEngine { request ->
             calls++
             assertEquals("custom-www.example",request.url.host)
+            assertNull(request.headers["device"])
             assertEquals(RESOURCE_USER_AGENT,request.headers["User-Agent"])
             assertEquals(RESOURCE_LANGUAGE,request.headers["Accept-Language"])
             assertNull(request.headers["Authorization"])
@@ -407,6 +411,7 @@ class CopyMangaClientTest {
         val engine=MockEngine { request ->
             assertEquals("api.copy202601.com",request.url.host);assertEquals("3",request.url.parameters["platform"])
             assertEquals("COPY/3.1.2",request.headers["User-Agent"])
+            assertEquals(listOf("test-device"), request.headers.getAll("device"))
             assertEquals("3.1.2",request.headers["version"])
             assertEquals("86",request.headers["versioncode"])
             assertEquals("com.copymanga.app-3.1.2",request.headers["referer"])

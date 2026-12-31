@@ -46,7 +46,9 @@ class NetworkScreenUiTest {
 
     @Test fun phoneTestsTheUnsavedDraftAndSavesOnlyAfterConfirmation() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
         val repo = FakeNetwork(listOf(NetworkProbe("probe.example.test", 42), NetworkProbe("fast.example.test", 12)))
-        repo.settings.value = repo.settings.value.copy(routes = listOf(listOf("probe.example.test", "fast.example.test")))
+        val initialDevice = "0123456789ABCDEFGHJK"
+        repo.settings.value = repo.settings.value.copy(webDeviceId = initialDevice,
+            routes = listOf(listOf("probe.example.test", "fast.example.test")))
         val vm = NetworkSettingsViewModel(repo); store.put("network", vm)
         val saved = repo.settings.value
         var exits = 0
@@ -101,6 +103,15 @@ class NetworkScreenUiTest {
         onNodeWithText("高级连接配置").performClick()
         runOnIdle { assertTrue(advanced, "点击高级连接配置应进入高级设置") }
         onNodeWithText("服务地址与版本").assertExists()
+        onNodeWithContentDescription("编辑设备字段").performScrollTo().performClick()
+        val manualDevice = "ABCDEFGHJKMNPQRSTVWX"
+        onNodeWithText(initialDevice).performScrollTo().performTextReplacement(manualDevice)
+        runOnIdle { assertEquals(manualDevice, vm.uiState.value.draft.webDeviceId) }
+        onNodeWithContentDescription("重新生成Web 设备标识").performScrollTo().performClick()
+        val newDevice = runOnIdle { assertNotNull(vm.uiState.value.draft.webDeviceId) }
+        assertNotEquals(manualDevice, newDevice)
+        assertNull(networkFieldError("Web 设备标识", newDevice))
+        assertEquals(initialDevice, repo.settings.value.webDeviceId)
         onNodeWithText("配置管理").assertExists()
         for (label in listOf("连接测试", "测试", "测试草稿", "重测", "选择最快项")) {
             onNodeWithText(label).assertDoesNotExist()
@@ -130,6 +141,7 @@ class NetworkScreenUiTest {
         onNodeWithText("保存并返回").performClick()
         waitForIdle()
         assertEquals(1, exits); assertEquals(1, repo.saves)
+        assertEquals(newDevice, repo.settings.value.webDeviceId)
         assertEquals(RequestMode.WEB, repo.settings.value.requestMode)
         assertEquals(ProxyMode.DIRECT, repo.settings.value.proxyMode)
     }
