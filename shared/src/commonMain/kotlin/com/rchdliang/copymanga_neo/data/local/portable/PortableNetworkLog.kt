@@ -1,5 +1,6 @@
 package com.rchdliang.copymanga_neo.data.local.portable
 
+import com.rchdliang.copymanga_neo.data.logging.AppErrorLog
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkDiagnostic
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkFailure
 import com.rchdliang.copymanga_neo.domain.platform.NetworkLogOutputStream
@@ -37,8 +38,14 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
     init {
         scope.launch {
             restored.await()
+            // 启动时存储可能暂不可用。保留有界队列，重试期间不占用锁，允许手动恢复。
+            for (waitMillis in listOf(1_000L, 5_000L)) {
+                if (mutex.withLock { initialized }) break
+                delay(waitMillis)
+                initialize()
+            }
             for (line in events) mutex.withLock {
-                attempt {
+                attempt("追加") {
                     if (!initialized || !settings.state.value.enabled) return@attempt
                     val record = "\n$line\n"
                     val bytes = record.encodeToByteArray().size
@@ -61,7 +68,7 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
     }
 
     suspend fun initialize(): Result<Unit> = mutex.withLock {
-        attempt { initializeLocked() }
+        attempt("初始化") { initializeLocked() }
     }.also { restored.complete(Unit) }
 
     private suspend fun initializeLocked() {
@@ -115,7 +122,7 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
     }
 
     override suspend fun setEnabled(enabled: Boolean) {
-        val result = mutex.withLock { attempt {
+        val result = mutex.withLock { attempt("保存设置") {
             initializeLocked()
             settings.update { it.copy(enabled = enabled) }.fold({}, { throw it })
             publish()
@@ -124,7 +131,7 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
         result.fold({}, { throw it })
     }
 
-    override suspend fun clear(): Result<Unit> = mutex.withLock { attempt {
+    override suspend fun clear(): Result<Unit> = mutex.withLock { attempt("清空") {
         initializeLocked()
         for (slot in sizes.indices) {
             segments.remove(key(slot))
@@ -138,7 +145,7 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
     } }.also { restored.complete(Unit) }
 
     internal suspend fun exportChunks(write: suspend (ByteArray) -> Unit): Result<Unit> = withContext(Dispatchers.Default) {
-        mutex.withLock { attempt {
+        mutex.withLock { attempt("导出") {
             initializeLocked()
             val active = settings.state.value.activeSlot
             // 从最旧分段输出，每次最多读取 256 KiB；解析仅发生在用户主动导出时。
@@ -159,17 +166,21 @@ class PortableNetworkLog(private val storage: DocumentStorage, scope: CoroutineS
 
     override suspend fun export(output: NetworkLogOutputStream): Result<Unit> = withContext(Dispatchers.Default) {
         exportChunks { output.write(it) }.fold(
-            onSuccess = { attempt { output.flush() } },
+            onSuccess = { attempt("刷新导出文件") { output.flush() } },
             onFailure = { Result.failure(it) }
         )
     }
 
     private fun publish() { mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum() + recoveredBytes) }
-    private suspend fun attempt(block: suspend () -> Unit): Result<Unit> = try {
+    private suspend fun attempt(operation: String, block: suspend () -> Unit): Result<Unit> = try {
         block(); Result.success(Unit)
     } catch (cancel: CancellationException) { throw cancel }
     catch (error: Exception) {
-        mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum() + recoveredBytes, "诊断日志读写失败，请检查存储空间后重试")
+        val stage = if (initialized) operation else "初始化"
+        val message = "网络请求日志${stage}失败，请重试"
+        // 避免每个请求都重复写入同一故障，成功后由 publish 清除错误状态。
+        if (mutable.value.error != message) AppErrorLog.record("E", "NetworkLog", message, error)
+        mutable.value = NetworkLogState(settings.state.value.enabled, sizes.sum() + recoveredBytes, message)
         Result.failure(error)
     }
 

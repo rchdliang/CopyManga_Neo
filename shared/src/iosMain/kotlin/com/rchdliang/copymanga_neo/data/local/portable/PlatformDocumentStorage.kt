@@ -42,14 +42,18 @@ actual fun platformDocumentStorage(directory: String): DocumentStorage = object 
         val file = path(key)
         check(files.createDirectoryAtPath(directory, true, null, null)) { "无法创建应用存储目录" }
         val fd = open(file, O_WRONLY or O_CREAT or O_APPEND, 0x180u)
-        check(fd >= 0) { "无法打开日志：$key" }
+        if (fd < 0) error("无法打开日志：$key (errno=$errno)")
         try {
             val bytes = value.encodeToByteArray()
             bytes.usePinned { pinned ->
                 var offset = 0
                 while (offset < bytes.size) {
                     val n = platform.posix.write(fd, pinned.addressOf(offset), (bytes.size - offset).toULong())
-                    if (n < 0 && errno == EINTR) continue
+                    if (n < 0) {
+                        val code = errno
+                        if (code == EINTR) continue
+                        error("追加日志失败：$key (errno=$code)")
+                    }
                     check(n > 0) { "追加日志失败：$key" }
                     offset += n.toInt()
                 }

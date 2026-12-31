@@ -3,6 +3,8 @@ package com.rchdliang.copymanga_neo.data.local.portable
 import com.rchdliang.copymanga_neo.data.remote.portable.NetworkDiagnostic
 import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
@@ -55,6 +57,29 @@ class PortableNetworkLogStartupTest {
         assertEquals("authenticated", row.getValue("auth").jsonPrimitive.content)
         assertTrue(row.getValue("forceRefresh").jsonPrimitive.boolean)
         assertEquals("100", row.getValue("query").jsonObject.getValue("offset").jsonPrimitive.content)
+    }
+
+    @Test fun transientStartupFailureRetriesWithoutLosingQueuedEvents() = runTest {
+        val disk = Disk()
+        val storage = object : DocumentStorage by disk {
+            var unavailable = true
+            override suspend fun read(key: String): String? {
+                check(!unavailable)
+                return disk.read(key)
+            }
+        }
+        val logs = PortableNetworkLog(storage, backgroundScope)
+        logs.record(event())
+        assertTrue(logs.initialize().isFailure)
+        assertContains(assertNotNull(logs.state.value.error), "初始化")
+        runCurrent()
+        assertEquals(0, disk.appends)
+        storage.unavailable = false
+        advanceTimeBy(1_000)
+        logs.state.first { it.error == null }
+        runCurrent()
+        assertNull(logs.state.value.error)
+        assertEquals(1, disk.appends)
     }
 
     @Test fun freshInstallRecordsQueuedAndLaterRequestsWithoutReadingHistory() = runTest {
