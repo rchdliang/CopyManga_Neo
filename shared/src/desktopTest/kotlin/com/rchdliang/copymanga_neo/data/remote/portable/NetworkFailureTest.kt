@@ -6,7 +6,7 @@ import com.rchdliang.copymanga_neo.domain.model.RequestMode
 import com.rchdliang.copymanga_neo.multiplatform.ui.components.userFacingError
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
-import io.ktor.http.HttpStatusCode
+import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import java.net.ConnectException
 import java.net.SocketException
@@ -59,7 +59,50 @@ class NetworkFailureTest {
         } finally { client.close() }
     }
 
-    @Test fun networkTestReportsDnsFailureAndHttpReachability() = kotlinx.coroutines.runBlocking {
+    @Test fun appProbesBothHostsWithPublicVersionQuery() = kotlinx.coroutines.runBlocking {
+        val http = HttpClient(MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v3/system/appVersion/last", request.url.encodedPath)
+            assertEquals("3", request.url.parameters["platform"])
+            assertNull(request.headers["Authorization"])
+            assertNull(request.headers["Cookie"])
+            respond("""{"code":200,"results":{"android":{"version":"3.1.2"}}}""")
+        })
+        try {
+            val settings = NetworkSettings(requestMode = RequestMode.OFFICIAL_APP)
+            val probes = KtorNetworkDiagnostics({ http }, PortableRiskControlGate()) { true }.probe(settings)
+            assertEquals(listOf(settings.officialApp.apiHost, settings.officialApp.loginHost), probes.map { it.host })
+            assertTrue(probes.all { it.status == 200 && it.latencyMillis != null })
+        } finally { http.close() }
+    }
+
+    @Test fun webProbesCheckApiResultsAndWebsiteSeparately() = kotlinx.coroutines.runBlocking {
+        val http = HttpClient(MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            if (request.url.host == "www.example") {
+                assertEquals("/", request.url.encodedPath)
+                respond("<html></html>", headers = headersOf(HttpHeaders.ContentType, "text/html"))
+            } else {
+                assertEquals("/api/v3/system/network21", request.url.encodedPath)
+                assertEquals("1", request.url.parameters["platform"])
+                when (request.url.host) {
+                    "api.example" -> respond("""{"code":200,"results":{"api":[["api.example"]]}}""")
+                    "login.example" -> respond("""{"code":400}""")
+                    else -> respond("<html>error</html>")
+                }
+            }
+        })
+        try {
+            val settings = NetworkSettings(requestMode = RequestMode.WEB, apiHost = "api.example",
+                wwwHost = "www.example", loginHost = "login.example", routes = listOf(listOf("api.example", "bad.example")))
+            val probes = KtorNetworkDiagnostics({ http }, PortableRiskControlGate()) { false }.probe(settings)
+            assertEquals(4, probes.size)
+            assertEquals(setOf("api.example", "www.example"), probes.filter { it.latencyMillis != null }.map { it.host }.toSet())
+            assertContains(probes.single { it.host == "login.example" }.error.orEmpty(), "400")
+        } finally { http.close() }
+    }
+
+    @Test fun networkTestReportsDnsAndHttpFailures() = kotlinx.coroutines.runBlocking {
         val events = mutableListOf<NetworkDiagnostic>()
         val http = HttpClient(MockEngine { request ->
             if (request.url.host == "dns.example") throw UnknownHostException("secret")
@@ -71,7 +114,8 @@ class NetworkFailureTest {
             assertContains(probes.first { it.host == "dns.example" }.error.orEmpty(), "DNS")
             val reachable = probes.first { it.host == "other.example" }
             assertEquals(403, reachable.status)
-            assertNotNull(reachable.latencyMillis)
+            assertNull(reachable.latencyMillis)
+            assertEquals("HTTP 403", reachable.error)
             assertTrue(events.any { it.failureKind == "dns" })
         } finally { http.close() }
     }

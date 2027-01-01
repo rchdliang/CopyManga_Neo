@@ -113,7 +113,7 @@ internal fun NetworkDiagnostics(state: NetworkSettingsUiState, viewModel: Networ
         if (state.probes.isNotEmpty()) {
             var expanded by rememberSaveable { mutableStateOf(false) }
             HorizontalDivider()
-            LabelWithPill("已响应", "${state.probes.count { it.latencyMillis != null }} / ${state.probes.size}",
+            LabelWithPill("测试通过", "${state.probes.count { it.latencyMillis != null }} / ${state.probes.size}",
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, compact = true)
             val results = if (expanded) state.probes else state.probes.take(4)
             results.forEach { probe ->

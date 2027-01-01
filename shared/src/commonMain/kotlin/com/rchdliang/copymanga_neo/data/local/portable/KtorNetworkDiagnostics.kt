@@ -8,6 +8,8 @@ import com.rchdliang.copymanga_neo.domain.repository.RiskControlException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
@@ -56,8 +58,11 @@ class KtorNetworkDiagnostics(
     }
     override suspend fun probe(settings: NetworkSettings): List<NetworkProbe> = supervisorScope {
         val client = clientFactory(settings).config { followRedirects = false; expectSuccess = false }
-        val hosts = (if (settings.requestMode == RequestMode.OFFICIAL_APP) listOf(settings.officialApp.apiHost, settings.officialApp.loginHost)
-            else listOf(settings.apiHost, settings.wwwHost, settings.loginHost) + settings.routes.flatten()).filter { it.isNotBlank() }.distinct().take(60)
+        val app = settings.requestMode == RequestMode.OFFICIAL_APP
+        val routes = settings.routes.flatten()
+        val hosts = (if (app) listOf(settings.officialApp.apiHost, settings.officialApp.loginHost)
+            else listOf(settings.apiHost, settings.wwwHost, settings.loginHost) + routes)
+            .filter { it.isNotBlank() }.distinct().take(60)
         val semaphore = Semaphore(3)
         try { hosts.map { host -> async {
             semaphore.withPermit {
@@ -65,29 +70,60 @@ class KtorNetworkDiagnostics(
                 val job = currentCoroutineContext().job
                 risk.register(job)
                 val id = nextDiagnosticId()
-                fun log(phase: String, status: Int? = null, failure: String? = null) {
+                val page = !app && host == settings.wwwHost && host != settings.apiHost &&
+                    host != settings.loginHost && host !in routes
+                val path = when {
+                    page -> "/"
+                    app -> "/api/v3/system/appVersion/last"
+                    else -> "/api/v3/system/network21"
+                }
+                fun log(phase: String, status: Int? = null, failure: String? = null, code: Int? = null) {
                     bestEffort {
-                        diagnostics(NetworkDiagnostic(phase, "HEAD", host, "/", settings.requestMode, null,
-                            status = status, elapsedMillis = started.elapsedNow().inWholeMilliseconds,
+                        diagnostics(NetworkDiagnostic(phase, "GET", host, path, settings.requestMode, null,
+                            status = status, businessCode = code, elapsedMillis = started.elapsedNow().inWholeMilliseconds,
                             failureKind = failure, requestId = id, operationId = id, source = "probe",
                             trigger = "network_test", auth = "guest"))
                     }
                 }
                 try {
                     log("request")
-                    val response = withTimeoutOrNull(10_000) { client.head("https://$host/") }
-                    if (response == null) {
+                    withTimeoutOrNull(10_000) {
+                        client.prepareGet("https://$host$path") {
+                            if (!page) parameter("platform", if (app) 3 else 1)
+                        }.execute { response ->
+                            val status = response.status.value
+                            val json = if (!page && status == 200) {
+                                val body = readBounded(response, 64 * 1024)
+                                runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+                            } else null
+                            val code = (json?.get("code") as? JsonPrimitive)?.intOrNull
+                            val results = json?.get("results") as? JsonObject
+                            log("response", status, code = code)
+                            if (status == 210 || code == 210) {
+                                val message = "连接测试触发访问限制，请稍后再试"
+                                risk.block(message, job)
+                                throw RiskControlException(message)
+                            }
+                            val error = when {
+                                status != 200 -> "HTTP $status"
+                                page -> if (response.contentType()?.match(ContentType.Text.Html) == true) null else "网页响应异常"
+                                code == null -> "接口响应格式异常"
+                                code != 200 -> "接口返回错误码 $code"
+                                app && results?.get("android") !is JsonObject -> "未返回版本信息"
+                                !app && (results?.get("api") as? JsonArray).isNullOrEmpty() -> "未返回线路信息"
+                                else -> null
+                            }
+                            NetworkProbe(host, if (error == null) started.elapsedNow().inWholeMilliseconds else null, error, status)
+                        }
+                    } ?: run {
                         log("failure", failure = NetworkFailure.TIMEOUT.kind)
                         NetworkProbe(host, null, NetworkFailure.TIMEOUT.description)
-                    } else {
-                        // A non-2xx response still proves that DNS, TCP and TLS succeeded.
-                        val status = response.status.value
-                        log("response", status)
-                        NetworkProbe(host, started.elapsedNow().inWholeMilliseconds, status = status)
                     }
                 } catch (cancel: CancellationException) {
                     log("failure", failure = "cancelled")
                     throw cancel
+                } catch (limited: RiskControlException) {
+                    throw limited
                 } catch (error: Exception) {
                     val failure = networkFailure(error) ?: NetworkFailure.OTHER
                     log("failure", failure = failure.kind)
